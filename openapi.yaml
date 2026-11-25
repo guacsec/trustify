@@ -935,11 +935,11 @@ paths:
           type: string
       responses:
         '200':
-          description: Generated SPDX document when `generate_sbom=true`
+          description: Retrieved latest component(s) located by search
           content:
-            application/spdx+json:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/PaginatedResults_Node'
         '401':
           description: The user did not provide valid authentication credentials
         '403':
@@ -1019,11 +1019,11 @@ paths:
           type: string
       responses:
         '200':
-          description: Generated SPDX document when `generate_sbom=true`
+          description: Retrieved latest component(s) located by an exact match of name, pURL, or CPE
           content:
-            application/spdx+json:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/PaginatedResults_Node'
         '401':
           description: The user did not provide valid authentication credentials
         '403':
@@ -4242,11 +4242,11 @@ paths:
           - 'null'
       responses:
         '200':
-          description: Generated SPDX document when `generate_sbom=true`
+          description: Matching SBOMs
           content:
-            application/spdx+json:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/PaginatedResults_SbomSummary_SbomPackageSummary'
     post:
       tags:
       - sbom
