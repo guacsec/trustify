@@ -165,20 +165,43 @@ pub async fn render_sbom_graph(
     }
 }
 
-#[utoipa::path(
-    tag = "analysis",
-    operation_id = "searchLatestComponent",
-    params(
-        Query,
-        Paginated,
-        QueryOptions,
-        LatestGenerationOptions,
-    ),
-    responses(
-        AuthResponse,
-        (status = 200, description = "Retrieved latest component(s) located by search", body = PaginatedResults<Node>),
-        (status = 200, description = "Generated SPDX document when `generate_sbom=true`", body = String, content_type = "application/spdx+json"),
-    ),
+#[cfg_attr(
+    feature = "latest_sbom_generation",
+    utoipa::path(
+        tag = "analysis",
+        operation_id = "searchLatestComponent",
+        params(
+            Query,
+            Paginated,
+            QueryOptions,
+            LatestGenerationOptions,
+        ),
+        responses(
+            AuthResponse,
+            (status = 200, description = "Retrieved latest component(s) located by search, or a generated SPDX document when `generate_sbom=true`",
+             content(
+                (PaginatedResults<Node> = "application/json"),
+                (String = "application/spdx+json"),
+             )),
+        ),
+    )
+)]
+#[cfg_attr(
+    not(feature = "latest_sbom_generation"),
+    utoipa::path(
+        tag = "analysis",
+        operation_id = "searchLatestComponent",
+        params(
+            Query,
+            Paginated,
+            QueryOptions,
+            LatestGenerationOptions,
+        ),
+        responses(
+            AuthResponse,
+            (status = 200, description = "Retrieved latest component(s) located by search", body = PaginatedResults<Node>),
+        ),
+    )
 )]
 #[get("/v3/analysis/latest/component")]
 /// Retrieve latest SBOM components (packages) by a complex search.
@@ -221,20 +244,43 @@ pub async fn search_latest_component(
     ))
 }
 
-#[utoipa::path(
-    tag = "analysis",
-    operation_id = "getLatestComponent",
-    params(
-        ("key" = String, Path, description = "provide component name, URL-encoded pURL, or CPE itself"),
-        Paginated,
-        QueryOptions,
-        LatestGenerationOptions,
-    ),
-    responses(
-        AuthResponse,
-        (status = 200, description = "Retrieved latest component(s) located by an exact match of name, pURL, or CPE", body = PaginatedResults<Node>),
-        (status = 200, description = "Generated SPDX document when `generate_sbom=true`", body = String, content_type = "application/spdx+json"),
-    ),
+#[cfg_attr(
+    feature = "latest_sbom_generation",
+    utoipa::path(
+        tag = "analysis",
+        operation_id = "getLatestComponent",
+        params(
+            ("key" = String, Path, description = "provide component name, URL-encoded pURL, or CPE itself"),
+            Paginated,
+            QueryOptions,
+            LatestGenerationOptions,
+        ),
+        responses(
+            AuthResponse,
+            (status = 200, description = "Retrieved latest component(s) located by an exact match of name, pURL, or CPE, or a generated SPDX document when `generate_sbom=true`",
+             content(
+                (PaginatedResults<Node> = "application/json"),
+                (String = "application/spdx+json"),
+             )),
+        ),
+    )
+)]
+#[cfg_attr(
+    not(feature = "latest_sbom_generation"),
+    utoipa::path(
+        tag = "analysis",
+        operation_id = "getLatestComponent",
+        params(
+            ("key" = String, Path, description = "provide component name, URL-encoded pURL, or CPE itself"),
+            Paginated,
+            QueryOptions,
+            LatestGenerationOptions,
+        ),
+        responses(
+            AuthResponse,
+            (status = 200, description = "Retrieved latest component(s) located by an exact match of name, pURL, or CPE", body = PaginatedResults<Node>),
+        ),
+    )
 )]
 #[get("/v3/analysis/latest/component/{key}")]
 /// Retrieve latest SBOM components (packages) by name, Package URL, or CPE.

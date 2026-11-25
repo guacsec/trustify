@@ -269,20 +269,43 @@ mod v3 {
     use crate::sbom::model::SbomPackageSummary;
 
     /// List SBOMs
-    #[utoipa::path(
-        tag = "sbom",
-        operation_id = "listSboms",
-        params(
-            Query,
-            Paginated,
-            GroupFilterQuery,
-            CryptoFilterQuery,
-            SbomListParams,
-        ),
-        responses(
-            (status = 200, description = "Matching SBOMs", body = PaginatedResults<SbomSummary<SbomPackageSummary>>),
-            (status = 200, description = "Generated SPDX document when `generate_sbom=true`", body = String, content_type = "application/spdx+json"),
-        ),
+    #[cfg_attr(
+        feature = "sbom_generation",
+        utoipa::path(
+            tag = "sbom",
+            operation_id = "listSboms",
+            params(
+                Query,
+                Paginated,
+                GroupFilterQuery,
+                CryptoFilterQuery,
+                SbomListParams,
+            ),
+            responses(
+                (status = 200, description = "Matching SBOMs, or a generated SPDX document when `generate_sbom=true`",
+                 content(
+                    (PaginatedResults<SbomSummary<SbomPackageSummary>> = "application/json"),
+                    (String = "application/spdx+json"),
+                 )),
+            ),
+        )
+    )]
+    #[cfg_attr(
+        not(feature = "sbom_generation"),
+        utoipa::path(
+            tag = "sbom",
+            operation_id = "listSboms",
+            params(
+                Query,
+                Paginated,
+                GroupFilterQuery,
+                CryptoFilterQuery,
+                SbomListParams,
+            ),
+            responses(
+                (status = 200, description = "Matching SBOMs", body = PaginatedResults<SbomSummary<SbomPackageSummary>>),
+            ),
+        )
     )]
     #[get("/v3/sbom")]
     #[allow(clippy::too_many_arguments)]
