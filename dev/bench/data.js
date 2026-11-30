@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796044870481,
+  "lastUpdate": 1796056862227,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25542,6 +25542,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "af59fccca8c83d640bb820961fc17092338c22a7",
+          "message": "build(deps): refresh lockfile to clear cargo deny advisories",
+          "timestamp": "2026-11-30T15:30:00Z",
+          "tree_id": "1bce41011573727708da2fab9581514f8d77ed97",
+          "url": "https://github.com/guacsec/trustify/commit/af59fccca8c83d640bb820961fc17092338c22a7"
+        },
+        "date": 1796056859704,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
             "unit": "s"
           }
         ]
