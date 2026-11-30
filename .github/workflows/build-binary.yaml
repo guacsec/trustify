@@ -6,6 +6,9 @@ on:
       version:
         required: true
         type: string
+    secrets:
+      MATRIX_BOT_PASSWORD:
+        required: false
 
 jobs:
 
@@ -16,8 +19,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        id: audit
         with:
           command: check
+      - name: Notify Matrix of supply chain audit failure
+        if: >-
+          failure() && steps.audit.outcome == 'failure' &&
+          github.repository == 'guacsec/trustify' &&
+          github.event_name == 'push' && github.ref_type == 'branch' &&
+          !github.event.deleted && env.PASSWORD
+        continue-on-error: true
+        env:
+          USERNAME: "@trustification-bot:matrix.org"
+          PASSWORD: ${{ secrets.MATRIX_BOT_PASSWORD }}
+          ROOM: "#trustification:matrix.org"
+          MESSAGE: "⚠️ Supply chain audit failed in latest-release on ${{ github.ref_name }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          podman run --rm docker.io/matrixcommander/matrix-commander:latest --login password --homeserver https://matrix.org --device github --user-login "$USERNAME" --password "$PASSWORD" --room-default "$ROOM" --message "$MESSAGE" --logout me
 
   vendor:
     needs: supply-chain
