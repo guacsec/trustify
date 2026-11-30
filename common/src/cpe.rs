@@ -463,6 +463,17 @@ fn unescape_cpe23(s: &str) -> String {
     out
 }
 
+fn encode_uri_char(out: &mut String, c: char) {
+    if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') {
+        out.push(c);
+    } else {
+        let mut buf = [0u8; 4];
+        for b in c.encode_utf8(&mut buf).as_bytes() {
+            out.push_str(&format!("%{b:02x}"));
+        }
+    }
+}
+
 /// Percent-encode a decoded component value using CPE 2.2 URI syntax,
 /// mapping the `?`/`*` wildcards to their `%01`/`%02` special encodings.
 fn encode_uri_component(value: &str) -> String {
@@ -471,13 +482,27 @@ fn encode_uri_component(value: &str) -> String {
         match c {
             '?' => out.push_str("%01"),
             '*' => out.push_str("%02"),
-            c if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') => out.push(c),
-            c => {
-                let mut buf = [0u8; 4];
-                for b in c.encode_utf8(&mut buf).as_bytes() {
-                    out.push_str(&format!("%{b:02x}"));
+            c => encode_uri_char(&mut out, c),
+        }
+    }
+    out
+}
+
+/// Percent-encode a raw CPE 2.3 component using CPE 2.2 URI syntax.
+/// Unescaped `?`/`*` are wildcards, while escaped `\?`/`\*` are literals.
+fn encode_cpe23_component(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if let Some(escaped) = chars.next() {
+                    encode_uri_char(&mut out, escaped);
                 }
             }
+            '?' => out.push_str("%01"),
+            '*' => out.push_str("%02"),
+            c => encode_uri_char(&mut out, c),
         }
     }
     out
@@ -489,7 +514,7 @@ fn cpe23_component_to_uri(raw: &str) -> String {
         // ANY is the empty component in URI syntax
         "*" => String::new(),
         "-" => "-".to_string(),
-        _ => encode_uri_component(&unescape_cpe23(raw)),
+        _ => encode_cpe23_component(raw),
     }
 }
 
@@ -836,6 +861,17 @@ mod test {
     fn cpe23_not_applicable() {
         let cpe = Cpe::from_str("cpe:2.3:a:busybox:busybox:-:*:*:*:*:*:*:*").expect("must parse");
         assert!(matches!(cpe.version(), Component::NotApplicable));
+    }
+
+    #[test]
+    fn cpe23_escaped_wildcards() {
+        let mid_star =
+            Cpe::from_str(r"cpe:2.3:a:acme:foo\*bar:1.0:*:*:*:*:*:*:*").expect("must parse");
+        let mid_qmark =
+            Cpe::from_str(r"cpe:2.3:a:acme:foo\?bar:1.0:*:*:*:*:*:*:*").expect("must parse");
+
+        assert_eq!(mid_star.product().as_ref(), "foo*bar");
+        assert_eq!(mid_qmark.product().as_ref(), "foo?bar");
     }
 
     #[test]
