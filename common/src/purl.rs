@@ -180,17 +180,35 @@ impl Purl {
 
     /// Query translator for purl components
     pub fn translate(op: &str, v: &str) -> Option<String> {
+        fn escape_query_value(value: &str) -> String {
+            value
+                .replace('\\', "\\\\")
+                .replace('&', "\\&")
+                .replace('|', "\\|")
+        }
+
         match (op, Purl::from_str(v)) {
             ("=" | "~", Ok(p)) => {
-                let mut q = format!("purl:ty={}&purl:name={}", p.ty, p.name);
+                let mut q = format!(
+                    "purl:ty={}&purl:name={}",
+                    escape_query_value(&p.ty),
+                    escape_query_value(&p.name)
+                );
                 if let Some(ns) = p.namespace {
-                    q.push_str(&format!("&purl:namespace{op}{ns}"));
+                    q.push_str(&format!("&purl:namespace{op}{}", escape_query_value(&ns)));
                 }
                 if let Some(version) = p.version {
-                    q.push_str(&format!("&purl:version{op}{version}"));
+                    q.push_str(&format!(
+                        "&purl:version{op}{}",
+                        escape_query_value(&version)
+                    ));
                 }
                 for (k, v) in p.qualifiers {
-                    q.push_str(&format!("&purl:qualifiers:{k}{op}{v}"));
+                    q.push_str(&format!(
+                        "&purl:qualifiers:{}{op}{}",
+                        escape_query_value(&k),
+                        escape_query_value(&v)
+                    ));
                 }
                 Some(q)
             }
@@ -303,6 +321,7 @@ impl From<PackageUrl<'_>> for Purl {
 
 #[cfg(test)]
 mod tests {
+    use crate::db::query::q;
     use crate::purl::Purl;
     use std::str::FromStr;
     use test_log::test;
@@ -442,6 +461,24 @@ mod tests {
         .unwrap();
         assert_eq!(purl1, purl2);
         Ok(())
+    }
+
+    #[test(tokio::test)]
+    async fn purl_translate_escapes_query_delimiters() {
+        let value = "https://example.com/a?x=1&y=2|z=3\\end";
+        let purl = concat!(
+            "pkg:generic/demo@1.0?download_url=",
+            "https%3A%2F%2Fexample.com%2Fa%3Fx%3D1%26y%3D2%7Cz%3D3%5Cend"
+        );
+        let translated = Purl::translate("=", purl).expect("must translate");
+
+        let constraint = q(&translated)
+            .get_constraint_for_field("purl:qualifiers:download_url")
+            .expect("download_url constraint must remain intact");
+        assert_eq!(
+            constraint.to_string(),
+            format!("purl:qualifiers:download_url={value}")
+        );
     }
 
     #[test(tokio::test)]
