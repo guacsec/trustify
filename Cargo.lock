@@ -6348,15 +6348,15 @@ checksum = "1e91099d4268b0e11973f036e885d652fb0b21fedcf69738c627f94db6a44f42"
 
 [[package]]
 name = "patternfly-yew"
-version = "0.8.8"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df6aed2454c9380cf012da5cd431c92c5533a87fda6148f3d22c5fae8abbe4ba"
+checksum = "b23ac06c0e50b0bdb3a04b9fbc863afda96b1859f04013dc9015d6d20493ac49"
 dependencies = [
- "chrono",
  "gloo-events 0.3.1",
  "gloo-timers 0.4.1",
  "gloo-utils 0.3.1",
  "implicit-clone",
+ "jiff 1.0.3",
  "js-sys",
  "log",
  "num-traits",
@@ -10107,6 +10107,8 @@ name = "trustify-correlation-ui"
 version = "0.7.0-rc.1"
 dependencies = [
  "browser-panic-hook",
+ "build-info",
+ "build-info-build",
  "cpe",
  "csaf-rs",
  "cve",

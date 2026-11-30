@@ -539,7 +539,7 @@ fn use_open_resolution(props: &ResolutionPanelProps) -> Callback<()> {
     let props = props.clone();
     Callback::from(move |()| {
         backdrop.open(Backdrop::new(html! {
-            <Bullseye><ResolutionDialog ..props.clone()/></Bullseye>
+            <Bullseye plain=true><ResolutionDialog ..props.clone()/></Bullseye>
         }));
     })
 }
@@ -679,7 +679,9 @@ fn resolution_dialog(props: &ResolutionPanelProps) -> Html {
         _ => "Current evidence and provider aliases".into(),
     };
     let multiple = summaries.len() > 1;
-    html! {<Modal title="Why this verdict?" variant={ModalVariant::Large} {footer}>
+    html! {<Modal variant={ModalVariant::Large} aria_labelledby="verdict-explanation-title">
+        <ModalHeader title="Why this verdict?" title_id="verdict-explanation-title" />
+        <ModalBody>
         <div class="trustify-verdict-explanation"><Stack gutter=true>
         <StackItem><p class="pf-v6-u-text-color-subtle">{description}</p></StackItem>
         if *loading {<Bullseye><Spinner/></Bullseye>}
@@ -713,6 +715,8 @@ fn resolution_dialog(props: &ResolutionPanelProps) -> Html {
             </Form>
         </details>
         </Stack></div>
+        </ModalBody>
+        <ModalFooter>{footer}</ModalFooter>
     </Modal>}
 }
 

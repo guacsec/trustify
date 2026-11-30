@@ -39,8 +39,10 @@ pub fn confirm_dialog(props: &ConfirmDialogProps) -> Html {
         </>
     };
     html! {
-        <Modal title={props.title.clone()} variant={ModalVariant::Small} {footer}>
-            { props.children.clone() }
+        <Modal variant={ModalVariant::Small} aria_labelledby="confirm-dialog-title">
+            <ModalHeader title={props.title.clone()} title_id="confirm-dialog-title" />
+            <ModalBody>{ props.children.clone() }</ModalBody>
+            <ModalFooter>{ footer }</ModalFooter>
         </Modal>
     }
 }

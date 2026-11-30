@@ -163,7 +163,7 @@ fn importer_actions(props: &ActionsProps) -> Html {
         });
         Callback::from(move |()| {
             backdrop.open(Backdrop::new(html! {
-                <Bullseye>
+                <Bullseye plain=true>
                     <ConfirmDialog title="Delete importer?" confirm="Delete" danger=true on_confirm={on_confirm.clone()}>
                         <p>
                             { "The importer " }<strong>{ &name }</strong>
@@ -260,7 +260,7 @@ pub fn importer_list_page() -> Html {
         let reload = reload.clone();
         Callback::from(move |_: MouseEvent| {
             backdrop.open(Backdrop::new(html! {
-                <Bullseye><CreateImporter on_saved={reload.clone()} /></Bullseye>
+                <Bullseye plain=true><CreateImporter on_saved={reload.clone()} /></Bullseye>
             }));
         })
     };
@@ -421,7 +421,9 @@ fn create_importer(props: &CreateImporterProps) -> Html {
     };
 
     html! {
-        <Modal title="Add importer" variant={ModalVariant::Large} {footer}>
+        <Modal variant={ModalVariant::Large} aria_labelledby="create-importer-title">
+            <ModalHeader title="Add importer" title_id="create-importer-title" />
+            <ModalBody>
             <Form onsubmit={Callback::from(|e: SubmitEvent| e.prevent_default())}>
                 if let Some(err) = &*error {
                     <Alert title="Unable to save" r#type={AlertType::Danger} inline=true><p>{ err }</p></Alert>
@@ -434,6 +436,8 @@ fn create_importer(props: &CreateImporterProps) -> Html {
                     <JsonEditor text={TEMPLATE} {on_ready} />
                 </FormGroup>
             </Form>
+            </ModalBody>
+            <ModalFooter>{ footer }</ModalFooter>
         </Modal>
     }
 }
