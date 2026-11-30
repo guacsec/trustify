@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795789097544,
+  "lastUpdate": 1796036003896,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25484,6 +25484,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "1cb766bf46acf528a16aaf48ef79ab41a19c6eee",
+          "message": "build(deps): bump embedded PostgreSQL to 17.11.1",
+          "timestamp": "2026-11-30T09:28:46Z",
+          "tree_id": "d1ddfb593f3aa79636afdc4b76306b9049bb02dd",
+          "url": "https://github.com/guacsec/trustify/commit/1cb766bf46acf528a16aaf48ef79ab41a19c6eee"
+        },
+        "date": 1796036002168,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
             "unit": "s"
           }
         ]
