@@ -35,21 +35,8 @@ jobs:
 
     steps:
 
-      - name: Maximize build space
-        run: |
-          df -h
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force
-          sudo rm -Rf ${JAVA_HOME_8_X64}
-          sudo rm -Rf ${JAVA_HOME_11_X64}
-          sudo rm -Rf ${JAVA_HOME_17_X64}
-          sudo rm -Rf ${RUBY_PATH}
-          df -h
-
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/maximize-build-space
 
       - name: Ensure PostgreSQL timezone data
         run: |
