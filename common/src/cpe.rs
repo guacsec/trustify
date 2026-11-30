@@ -497,7 +497,13 @@ fn encode_cpe23_component(raw: &str) -> String {
         match c {
             '\\' => {
                 if let Some(escaped) = chars.next() {
-                    encode_uri_char(&mut out, escaped);
+                    if escaped == '-' {
+                        // A bare '-' is the URI not-applicable token; percent-encode it when
+                        // the CPE 2.3 input escaped it as a literal.
+                        out.push_str("%2d");
+                    } else {
+                        encode_uri_char(&mut out, escaped);
+                    }
                 }
             }
             '?' => out.push_str("%01"),
@@ -872,6 +878,10 @@ mod test {
 
         assert_eq!(mid_star.product().as_ref(), "foo*bar");
         assert_eq!(mid_qmark.product().as_ref(), "foo?bar");
+
+        let hyphen = Cpe::from_str(r"cpe:2.3:a:acme:\-:1.0:*:*:*:*:*:*:*").expect("must parse");
+        assert_eq!(hyphen.product().as_ref(), "-");
+        assert!(matches!(hyphen.product(), Component::Value(_)));
     }
 
     #[test]
