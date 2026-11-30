@@ -625,6 +625,7 @@ pub trait CpeCompare: cpe::cpe::Cpe {
 
     fn language_compare(source: &cpe::cpe::Language, target: &cpe::cpe::Language) -> CpeCmp {
         match (source, target) {
+            (cpe::cpe::Language::Any, cpe::cpe::Language::Any) => CpeCmp::Equal,
             (cpe::cpe::Language::Any, _) => CpeCmp::Superset,
             (_, cpe::cpe::Language::Any) => CpeCmp::Subset,
             (
@@ -899,6 +900,12 @@ mod test {
         assert!(!diff.superset());
         assert!(!diff.subset());
         assert!(!en.like("cpe:/a:redhat:enterprise_linux:9::crb:fr"));
+
+        let any = Cpe::from_str("cpe:/a:redhat:enterprise_linux:9").expect("must parse");
+        let same_any = any.uri.compare(&any.uri);
+        assert!(same_any.equal());
+        assert!(same_any.superset());
+        assert!(same_any.subset());
     }
 
     #[test]
