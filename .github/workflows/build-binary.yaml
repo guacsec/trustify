@@ -25,7 +25,6 @@ jobs:
       - name: Notify Matrix of supply chain audit failure
         if: >-
           failure() && steps.audit.outcome == 'failure' &&
-          github.repository == 'guacsec/trustify' &&
           github.event_name == 'push' && github.ref_type == 'branch' &&
           !github.event.deleted && env.PASSWORD
         continue-on-error: true
