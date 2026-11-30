@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796036003896,
+  "lastUpdate": 1796044870481,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25513,6 +25513,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 6,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "distinct": false,
+          "id": "7589ef69e8e81d4612a7178da86d29476130eb36",
+          "message": "fix(cyclonedx): reuse generated node ID for pedigree relationships\n\nPedigree ancestors and variants without a `bom-ref` were assigned two\ndifferent generated UUIDs: one for the relationship target, and another\nfor the node itself inside `add_component`. The relationship then\npointed at a node that was never created, so validation rejected the\nentire document with \"Invalid reference: <uuid>\".\n\n`add_component` now returns the node ID it stored the component under,\nand both the ancestor and variant loops relate to that value instead of\nderiving an ID of their own.\n\nCo-Authored-By: Claude Opus 5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T11:58:05Z",
+          "tree_id": "c4e14c867febc185d77a2c7bbcfdbf6df0a9e37d",
+          "url": "https://github.com/guacsec/trustify/commit/7589ef69e8e81d4612a7178da86d29476130eb36"
+        },
+        "date": 1796044866726,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
