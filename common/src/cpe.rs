@@ -709,7 +709,7 @@ impl CpeCmpResult {
             && matches!(self.version, CpeCmp::Superset | CpeCmp::Equal)
             && matches!(self.update, CpeCmp::Superset | CpeCmp::Equal)
             && matches!(self.edition, CpeCmp::Superset | CpeCmp::Equal)
-            && matches!(self.language, CpeCmp::Superset | CpeCmp::Disjoint)
+            && matches!(self.language, CpeCmp::Superset | CpeCmp::Equal)
     }
 
     pub fn subset(&self) -> bool {
@@ -719,7 +719,7 @@ impl CpeCmpResult {
             && matches!(self.version, CpeCmp::Subset | CpeCmp::Equal)
             && matches!(self.update, CpeCmp::Subset | CpeCmp::Equal)
             && matches!(self.edition, CpeCmp::Subset | CpeCmp::Equal)
-            && matches!(self.language, CpeCmp::Subset | CpeCmp::Disjoint)
+            && matches!(self.language, CpeCmp::Subset | CpeCmp::Equal)
     }
 
     pub fn equal(&self) -> bool {
@@ -729,7 +729,7 @@ impl CpeCmpResult {
             && matches!(self.version, CpeCmp::Equal)
             && matches!(self.update, CpeCmp::Equal)
             && matches!(self.edition, CpeCmp::Equal)
-            && matches!(self.language, CpeCmp::Disjoint)
+            && matches!(self.language, CpeCmp::Equal)
     }
 }
 
@@ -881,6 +881,24 @@ mod test {
         assert_ne!(x86, plain);
         // no extended attributes: same ID as the CPE 2.2 URI
         assert_eq!(plain, uuid("cpe:/a:beckhoff:mdp.dll:1.2.4.0"));
+    }
+
+    #[test]
+    fn cpe_compare_language() {
+        let en = Cpe::from_str("cpe:/a:redhat:enterprise_linux:9::crb:en").expect("must parse");
+        let fr = Cpe::from_str("cpe:/a:redhat:enterprise_linux:9::crb:fr").expect("must parse");
+
+        let same = en.uri.compare(&en.uri);
+        assert!(same.equal());
+        assert!(same.superset());
+        assert!(same.subset());
+        assert!(en.like("cpe:/a:redhat:enterprise_linux:9::crb:en"));
+
+        let diff = en.uri.compare(&fr.uri);
+        assert!(!diff.equal());
+        assert!(!diff.superset());
+        assert!(!diff.subset());
+        assert!(!en.like("cpe:/a:redhat:enterprise_linux:9::crb:fr"));
     }
 
     #[test]
