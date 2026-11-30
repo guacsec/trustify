@@ -130,7 +130,7 @@ pub fn session(props: &SessionProps) -> Html {
     }
 }
 
-/// User actions in the navbar, shown only for an authenticated session.
+/// The user menu item in the navbar, shown only for an authenticated session.
 #[function_component(UserMenu)]
 pub fn user_menu() -> Html {
     let actions = use_context::<SessionActions>();
@@ -144,16 +144,10 @@ pub fn user_menu() -> Html {
     };
 
     html! {
-        <Toolbar full_height=true>
-            <ToolbarContent>
-                <ToolbarGroup modifiers={[ToolbarElementModifier::End]}>
-                    <ToolbarItem>
-                        <Dropdown text={html! { "User" }} icon={html! { {Icon::User} }} aria_label="User menu" position={Position::Right} full_height=true>
-                            <MenuAction onclick={actions.logout}>{ "Log out" }</MenuAction>
-                        </Dropdown>
-                    </ToolbarItem>
-                </ToolbarGroup>
-            </ToolbarContent>
-        </Toolbar>
+        <ToolbarItem>
+            <Dropdown text={html! { "User" }} icon={html! { {Icon::User} }} aria_label="User menu" position={Position::Right} full_height=true>
+                <MenuAction onclick={actions.logout}>{ "Log out" }</MenuAction>
+            </Dropdown>
+        </ToolbarItem>
     }
 }

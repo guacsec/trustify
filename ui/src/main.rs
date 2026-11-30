@@ -1,3 +1,4 @@
+mod about;
 mod advisory;
 mod advisory_list;
 mod api;
@@ -21,6 +22,7 @@ mod sort;
 mod stored;
 mod tools;
 
+use about::HelpMenu;
 use advisory::AdvisoryPage;
 use advisory_list::AdvisoryList;
 use auth::{Session, UserMenu};
@@ -132,7 +134,7 @@ fn app() -> Html {
         let state = state.clone();
         use_effect_with((), move |()| {
             spawn_local(async move {
-                match api::fetch_well_known().await {
+                match api::fetch_well_known(None).await {
                     Ok(info) => state.set(DiscoveryState::Ready(info)),
                     Err(e) => state.set(DiscoveryState::Failed(e.to_string())),
                 }
@@ -385,8 +387,21 @@ fn page(props: &PageProps) -> Html {
         </MastheadBrand>
     };
 
+    let tools = html! {
+        <Toolbar full_height=true>
+            <ToolbarContent>
+                <ToolbarGroup modifiers={[ToolbarElementModifier::End]}>
+                    <ToolbarItem>
+                        <HelpMenu />
+                    </ToolbarItem>
+                    <UserMenu />
+                </ToolbarGroup>
+            </ToolbarContent>
+        </Toolbar>
+    };
+
     html! {
-        <Page {brand} {sidebar} tools={html! { <UserMenu /> }}>
+        <Page {brand} {sidebar} {tools}>
             { for props.children.iter() }
         </Page>
     }
