@@ -321,7 +321,7 @@ impl From<PackageUrl<'_>> for Purl {
 
 #[cfg(test)]
 mod tests {
-    use crate::db::query::q;
+    use crate::db::query::{ValueContext, q};
     use crate::purl::Purl;
     use std::str::FromStr;
     use test_log::test;
@@ -479,6 +479,16 @@ mod tests {
             constraint.to_string(),
             format!("purl:qualifiers:download_url={value}")
         );
+
+        // The display form joins OR alternatives with '|', so it cannot distinguish a
+        // literal pipe from query syntax. Evaluate the parsed query instead.
+        let context = ValueContext::from([
+            ("purl:ty", "generic"),
+            ("purl:name", "demo"),
+            ("purl:version", "1.0"),
+            ("purl:qualifiers:download_url", value),
+        ]);
+        assert!(q(&translated).apply(&context));
     }
 
     #[test(tokio::test)]
