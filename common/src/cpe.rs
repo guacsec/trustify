@@ -477,6 +477,11 @@ fn encode_uri_char(out: &mut String, c: char) {
 /// Percent-encode a decoded component value using CPE 2.2 URI syntax,
 /// mapping the `?`/`*` wildcards to their `%01`/`%02` special encodings.
 fn encode_uri_component(value: &str) -> String {
+    if value == "-" {
+        // A bare '-' is the URI not-applicable token, unlike a decoded literal hyphen.
+        return "%2d".to_string();
+    }
+
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
         match c {
@@ -998,6 +1003,14 @@ mod test {
         assert_eq!(normalized.vendor().as_ref(), "foo:bar");
         assert_eq!(normalized.product().as_ref(), "some+product");
         assert!(matches!(normalized.version(), Component::Any));
+    }
+
+    #[test]
+    fn with_any_version_preserves_literal_hyphen() {
+        let cpe = Cpe::from_str(r"cpe:2.3:a:acme:\-:1.0:*:*:*:*:*:*:*").expect("must parse");
+        let normalized = cpe.with_any_version();
+        assert_eq!(normalized.product().as_ref(), "-");
+        assert!(matches!(normalized.product(), Component::Value(_)));
     }
 
     #[test]
