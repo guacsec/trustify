@@ -405,20 +405,6 @@ fn encode_uri_char(out: &mut String, c: char) {
     }
 }
 
-/// Percent-encode a decoded component value using CPE 2.2 URI syntax,
-/// mapping the `?`/`*` wildcards to their `%01`/`%02` special encodings.
-fn encode_uri_component(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for c in value.chars() {
-        match c {
-            '?' => out.push_str("%01"),
-            '*' => out.push_str("%02"),
-            c => encode_uri_char(&mut out, c),
-        }
-    }
-    out
-}
-
 /// Percent-encode a raw CPE 2.3 component using CPE 2.2 URI syntax.
 /// Unescaped `?`/`*` are wildcards, while escaped `\?`/`\*` are literals.
 fn encode_cpe23_component(raw: &str) -> String {
