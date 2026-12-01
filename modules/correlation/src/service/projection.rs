@@ -32,7 +32,11 @@ use trustify_entity::{
 use uuid::Uuid;
 
 /// Bump in a migration together with changes to the default resolver's semantics.
-const RESOLVER_VERSION: i32 = 2;
+///
+/// 1. The initial resolver (m0002610).
+/// 2. Evidence of deprecated advisories no longer counts (m0002720).
+/// 3. Every verdict of a vulnerability has its scores, and verdicts store their hash (m0002780).
+const RESOLVER_VERSION: i32 = 3;
 const BATCH_SIZE: usize = 1000;
 
 /// Read completion and upstream freshness in a single database snapshot.
