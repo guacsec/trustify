@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:5_3_19-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-spring-expression-5_3_19",
+      "type": "application",
+      "name": "lightwell_bundled_upstream_spring-expression",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "spring-expression-5_3_19",
+      "type": "library",
+      "name": "spring-expression",
+      "version": "5.3.19",
+      "purl": "pkg:maven/org.springframework/spring-expression@5.3.19"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-spring-expression-5_3_19",
+      "dependsOn": [
+        "spring-expression-5_3_19"
+      ]
+    }
+  ]
+}
