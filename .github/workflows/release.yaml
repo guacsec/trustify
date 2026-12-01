@@ -51,6 +51,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
       - name: Setup cargo-binstall
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
