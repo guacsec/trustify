@@ -388,7 +388,7 @@ fn resolve_verdicts(
         mut contexts,
         mut remediations,
         upstream,
-        mut scores,
+        scores,
     } = inputs;
     let node_names: HashMap<&str, &str> = nodes
         .iter()
@@ -491,7 +491,8 @@ fn resolve_verdicts(
                 advisory_identifier: advisory.identifier,
                 advisory_type: advisory.r#type,
                 upstream: upstream_ids.into_iter().cloned().collect(),
-                scores: scores.remove(&key).unwrap_or_default(),
+                // every node with the vulnerability shares its scores
+                scores: scores.get(&key).cloned().unwrap_or_default(),
             },
             status,
             resolution,

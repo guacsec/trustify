@@ -417,6 +417,35 @@ async fn workers_skip_claimed_sboms_and_publish_other_work(
     Ok(())
 }
 
+/// Every node with a vulnerability carries its scores, not only the first one of a batch.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn verdicts_of_a_vulnerability_share_its_scores(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    add_evidence(id, "other-1", &tx).await?;
+    add_evidence(id, "other-2", &tx).await?;
+    publish_for_test(id, &tx).await?;
+    let rows = tx
+        .query_all_raw(sql(
+            "SELECT node_id, jsonb_array_length(snapshot->'vulnerability'->'scores') AS scores FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id",
+            vec![id.into()],
+        ))
+        .await?
+        .iter()
+        .map(|row| Ok((row.try_get::<String>("", "node_id")?, row.try_get::<i32>("", "scores")?)))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    assert_eq!(
+        rows,
+        vec![
+            ("hyper".to_string(), 1),
+            ("other-1".to_string(), 1),
+            ("other-2".to_string(), 1)
+        ]
+    );
+    Ok(())
+}
+
 /// Add evidence for a new node, by copying the SBOM's evidence.
 async fn add_evidence(id: Uuid, node: &str, tx: &impl ConnectionTrait) -> anyhow::Result<()> {
     tx.execute_raw(sql(
