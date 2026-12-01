@@ -209,11 +209,11 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
     publish(ctx).await?;
     assert_current(ctx, sbom, v1, VerdictStatus::Affected).await?;
 
-    // The semantics migration invalidates snapshots and gates incompatible workers.
+    // The latest semantics migration invalidates snapshots and gates incompatible workers.
     let migrations = Migrator::new(ctx.storage.clone(), Options::default()).migrations();
     let migration = migrations
         .iter()
-        .find(|m| m.name() == "m0002720_correlation_current_advisories")
+        .find(|m| m.name() == "m0002780_correlation_verdict_snapshot_hash")
         .unwrap();
     let tx = ctx.db.begin().await?;
     let manager = SchemaManager::new(&tx);
@@ -234,7 +234,7 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
         ))
         .await?
         .unwrap();
-    assert_eq!(revision.try_get::<i32>("", "resolver_version")?, 2);
+    assert_eq!(revision.try_get::<i32>("", "resolver_version")?, 3);
     tx.commit().await?;
     publish(ctx).await?;
     assert_current(ctx, sbom, v1, VerdictStatus::Affected).await?;

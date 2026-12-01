@@ -22,10 +22,25 @@ impl MigrationTrait for Migration {
                     )
                     .to_owned(),
             )
-            .await
+            .await?;
+        // Computing all verdicts again stores their hash, and the scores the resolver left out
+        // for all but one node of a vulnerability in a batch. Keeps older workers from publishing.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "UPDATE correlation_verdict_revision SET resolver_version = 3, revision = revision + 1, changed_at = clock_timestamp()",
+            )
+            .await?;
+        Ok(())
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "UPDATE correlation_verdict_revision SET resolver_version = 2, revision = revision + 1, changed_at = clock_timestamp()",
+            )
+            .await?;
         manager
             .alter_table(
                 Table::alter()
