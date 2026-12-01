@@ -371,11 +371,15 @@ pub async fn run_step(db: &db::ReadWrite, config: &WorkerConfig) -> Result<bool,
 /// Only the SBOM stays locked, matching cascading deletion's lock order and permitting FK checks.
 /// The state row stays free, as evidence writers update it. SBOMs waiting for an extraction, or
 /// with an evidence writer in flight, are skipped: their inputs are about to change again.
+///
+/// Nothing is claimed while advisories wait for extraction: their evidence can change the
+/// verdicts of any SBOM, and a backlog would otherwise recompute the same SBOMs over and over.
+/// Advisories whose extraction failed don't hold back verdicts, as they may keep failing.
 async fn claim(revision: i64, tx: &DatabaseTransaction) -> Result<Option<Uuid>, Error> {
     // rolled back, to release the state row
     let candidate = tx.begin().await?;
     let row = candidate.query_one_raw(sql(
-        "SELECT sbom.sbom_id FROM sbom JOIN correlation_verdict_state s USING(sbom_id) JOIN correlation_extraction_state e USING(sbom_id) WHERE retry_at <= now() AND (s.completed_revision <> $1 OR completed_input_revision <> input_revision) AND e.completed_revision = (SELECT revision FROM correlation_extraction_revision) ORDER BY retry_at,s.sbom_id LIMIT 1 FOR NO KEY UPDATE OF sbom SKIP LOCKED FOR UPDATE OF s SKIP LOCKED",
+        "SELECT sbom.sbom_id FROM sbom JOIN correlation_verdict_state s USING(sbom_id) JOIN correlation_extraction_state e USING(sbom_id) WHERE s.retry_at <= now() AND (s.completed_revision <> $1 OR completed_input_revision <> input_revision) AND e.completed_revision = (SELECT revision FROM correlation_extraction_revision) AND NOT EXISTS (SELECT 1 FROM correlation_extraction_queue q WHERE q.attempts = 0) ORDER BY s.retry_at,s.sbom_id LIMIT 1 FOR NO KEY UPDATE OF sbom SKIP LOCKED FOR UPDATE OF s SKIP LOCKED",
         vec![revision.into()],
     )).await?;
     candidate.rollback().await?;
