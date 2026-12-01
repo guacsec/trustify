@@ -62,7 +62,7 @@ impl TableEntryRenderer<Column> for AdvisoryEntry {
 }
 
 /// A date, or a placeholder.
-fn date(value: Option<impl ToString>) -> String {
+pub(crate) fn date(value: Option<impl ToString>) -> String {
     value
         .map(|value| value.to_string())
         .unwrap_or_else(|| "-".into())

@@ -13,6 +13,7 @@ mod ingest_drop;
 mod model;
 mod number;
 mod options;
+mod organization;
 mod provider_alias;
 mod query;
 mod resolution;
@@ -56,6 +57,10 @@ pub enum AppRoute {
     },
     AdvisoryList,
     Advisory {
+        id: String,
+    },
+    Organizations,
+    Organization {
         id: String,
     },
     Query,
@@ -279,6 +284,10 @@ fn switch_route(target: AppRoute, correlation_enabled: bool) -> Html {
                 <AdvisoryPage advisory_id={id} />
             </AppPage>
         },
+        AppRoute::Organizations => html! { <AppPage><organization::OrganizationList /></AppPage> },
+        AppRoute::Organization { id } => html! {
+            <AppPage><organization::OrganizationPage key={id.clone()} id={id.clone()} /></AppPage>
+        },
         AppRoute::Query => html! {
             <AppPage>
                 <QueryPage />
@@ -330,6 +339,9 @@ fn page(props: &PageProps) -> Html {
                         </NavRouterItem<AppRoute>>
                         <NavRouterItem<AppRoute> to={AppRoute::AdvisoryList}>
                             { "Advisories" }
+                        </NavRouterItem<AppRoute>>
+                        <NavRouterItem<AppRoute> to={AppRoute::Organizations} predicate={Callback::from(|route| matches!(route, AppRoute::Organizations | AppRoute::Organization { .. }))}>
+                            { "Organizations" }
                         </NavRouterItem<AppRoute>>
                         <NavRouterItem<AppRoute> to={AppRoute::Ingest}>
                             { "Ingest" }

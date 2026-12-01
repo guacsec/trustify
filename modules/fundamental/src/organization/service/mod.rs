@@ -1,8 +1,9 @@
 use crate::{
     Error,
+    advisory::model::AdvisoryHead,
     organization::model::{OrganizationDetails, OrganizationSummary},
 };
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
+use sea_orm::{ConnectionTrait, EntityTrait, ModelTrait, QueryOrder};
 use trustify_common::{
     db::{
         limiter::{LimitedResult, LimiterTrait},
@@ -11,7 +12,7 @@ use trustify_common::{
     },
     model::{PaginatedResults, Pagination},
 };
-use trustify_entity::organization;
+use trustify_entity::{advisory, organization};
 use uuid::Uuid;
 
 pub struct OrganizationService {
@@ -48,17 +49,41 @@ impl OrganizationService {
         id: Uuid,
         connection: &C,
     ) -> Result<Option<OrganizationDetails>, Error> {
-        if let Some(organization) = organization::Entity::find()
-            .filter(organization::Column::Id.eq(id))
-            .one(connection)
-            .await?
-        {
+        if let Some(organization) = self.find_organization(id, connection).await? {
             Ok(Some(
                 OrganizationDetails::from_entity(&organization, connection).await?,
             ))
         } else {
             Ok(None)
         }
+    }
+
+    pub async fn find_organization<C: ConnectionTrait>(
+        &self,
+        id: Uuid,
+        connection: &C,
+    ) -> Result<Option<organization::Model>, Error> {
+        Ok(organization::Entity::find_by_id(id).one(connection).await?)
+    }
+
+    pub async fn fetch_advisories<C: ConnectionTrait>(
+        &self,
+        id: Uuid,
+        paginated: impl Pagination,
+        connection: &C,
+    ) -> Result<Option<PaginatedResults<AdvisoryHead>>, Error> {
+        let Some(organization) = self.find_organization(id, connection).await? else {
+            return Ok(None);
+        };
+        let limiter = organization
+            .find_related(advisory::Entity)
+            .order_by_asc(advisory::Column::Id)
+            .limiting(connection, paginated, &self.cache)?;
+        let page = PaginatedResults::<advisory::Model>::new(limiter, paginated).await?;
+        Ok(Some(PaginatedResults {
+            items: AdvisoryHead::from_entities(&page.items, connection).await?,
+            total: page.total,
+        }))
     }
 }
 
