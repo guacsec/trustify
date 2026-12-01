@@ -428,12 +428,12 @@ async fn computation_writes_only_changed_verdicts(ctx: &TrustifyContext) -> anyh
     tx.execute_raw(sql("INSERT INTO correlation_evidence(id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions) SELECT gen_random_uuid(),e.sbom_id,'batch-' || lpad(n::text,4,'0'),advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions FROM correlation_evidence e CROSS JOIN generate_series(1,20) n WHERE sbom_id=$1",vec![id.into()])).await?;
     tx.commit().await?;
 
-    // the verdicts by key, with the transaction which wrote them
+    // the verdicts by key, with the transactions which wrote or locked them
     let verdicts = || async {
         let rows = ctx
             .db
             .query_all_raw(sql(
-                "SELECT node_id, vulnerability_id, xmin::text AS xmin FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id COLLATE \"C\", vulnerability_id COLLATE \"C\"",
+                "SELECT node_id, vulnerability_id, xmin::text || ':' || xmax::text AS xmin FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id COLLATE \"C\", vulnerability_id COLLATE \"C\"",
                 vec![id.into()],
             ))
             .await?;
