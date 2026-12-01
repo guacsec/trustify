@@ -6,7 +6,9 @@ use crate::{
         QueryMatch, QueryResult, QueryVerdict, RangeBound, SbomVerdictCounts, ScoreRef,
         ScoreSeverity, VerdictStatus, combine,
     },
-    service::{CorrelationService, ReportQueryCache, resolution::ProviderSnapshot},
+    service::{
+        CorrelationService, ReportQueryCache, normalize_scores, resolution::ProviderSnapshot,
+    },
 };
 use rstest::rstest;
 use sea_orm::{
@@ -2079,4 +2081,26 @@ async fn empty_lookups(ctx: &TrustifyContext) -> anyhow::Result<()> {
     assert_eq!(super::load_vulnerability_titles(&[], &tx).await?.len(), 0);
     assert_eq!(super::load_scores(&[], &[], &tx).await?.len(), 0);
     Ok(())
+}
+
+/// Scores of the same version and value are ordered by vector, whatever order they were read in,
+/// and repeated vectors are removed.
+#[test]
+fn scores_order_does_not_depend_on_row_order() {
+    let score = |vector: &str| ScoreRef {
+        version: CvssVersion::V3_1,
+        vector: vector.to_string(),
+        score: 9.1,
+        severity: ScoreSeverity::Critical,
+    };
+    let expected = vec![score("CVSS:3.1/A"), score("CVSS:3.1/B")];
+    for rows in [
+        ["CVSS:3.1/A", "CVSS:3.1/B", "CVSS:3.1/A"],
+        ["CVSS:3.1/B", "CVSS:3.1/A", "CVSS:3.1/A"],
+        ["CVSS:3.1/A", "CVSS:3.1/A", "CVSS:3.1/B"],
+    ] {
+        let mut scores = rows.map(score).to_vec();
+        normalize_scores(&mut scores);
+        assert_eq!(scores, expected);
+    }
 }
