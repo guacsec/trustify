@@ -476,14 +476,17 @@ async fn write_verdicts(
     if nodes.is_empty() {
         return Ok(());
     }
-    // The hash of the stored snapshot's text: unlike the serialized value, it doesn't depend on the
-    // order of object keys.
+    // Unchanged verdicts are left out before the insert: `ON CONFLICT DO UPDATE` locks every
+    // conflicting row, even ones its condition doesn't update. Only this computation writes the
+    // SBOM's verdicts, as it holds the SBOM's claim. The hash is of the stored snapshot's text,
+    // which, unlike the serialized value, doesn't depend on the order of object keys.
     tx.execute_raw(sql(
         r#"INSERT INTO correlation_verdict (sbom_id, node_id, vulnerability_id, status, snapshot, remediation_count, snapshot_hash)
-SELECT $1::uuid, node_id, vulnerability_id, status::verdict_status, snapshot, remediation_count, sha256(convert_to(snapshot::text, 'UTF8'))
-FROM unnest($2::text[], $3::text[], $4::text[], $5::jsonb[], $6::bigint[]) AS v(node_id, vulnerability_id, status, snapshot, remediation_count)
-ON CONFLICT (sbom_id, node_id, vulnerability_id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot, remediation_count = excluded.remediation_count, snapshot_hash = excluded.snapshot_hash
-WHERE (correlation_verdict.snapshot_hash, correlation_verdict.status, correlation_verdict.remediation_count) <> (excluded.snapshot_hash, excluded.status, excluded.remediation_count)"#,
+SELECT $1::uuid, v.node_id, v.vulnerability_id, v.status, v.snapshot, v.remediation_count, v.snapshot_hash
+FROM (SELECT node_id, vulnerability_id, status::verdict_status AS status, snapshot, remediation_count, sha256(convert_to(snapshot::text, 'UTF8')) AS snapshot_hash FROM unnest($2::text[], $3::text[], $4::text[], $5::jsonb[], $6::bigint[]) AS u(node_id, vulnerability_id, status, snapshot, remediation_count)) v
+LEFT JOIN correlation_verdict c ON c.sbom_id = $1 AND c.node_id = v.node_id AND c.vulnerability_id = v.vulnerability_id
+WHERE c.sbom_id IS NULL OR (c.snapshot_hash, c.status, c.remediation_count) <> (v.snapshot_hash, v.status, v.remediation_count)
+ON CONFLICT (sbom_id, node_id, vulnerability_id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot, remediation_count = excluded.remediation_count, snapshot_hash = excluded.snapshot_hash"#,
         vec![
             id.into(),
             nodes.into(),
