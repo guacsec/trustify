@@ -19,7 +19,7 @@ use std::{
     thread::available_parallelism,
     time::{Duration, Instant},
 };
-use tokio::task::JoinSet;
+use tokio::{runtime::Handle, task::JoinSet};
 use tracing::log;
 use trustify_module_storage::service::dispatch::DispatchBackend;
 
@@ -299,8 +299,10 @@ impl Progress {
 /// read-only mode for the running instance, this is ok as no additional documents will be
 /// created during the time of processing.
 ///
-/// Next, it is processing all found documents, each one in its own task, so that parsing and
-/// processing them runs on the worker threads of the runtime.
+/// Next, it is processing all found documents, each one on its own thread of the blocking pool,
+/// so that CPU intensive parsing and processing of one document doesn't hold up the others. In a
+/// task, it would block its worker thread, and with it the tasks waiting there, which other worker
+/// threads don't take over.
 ///
 /// Each document is loaded and processed within a dedicated transaction. Commiting the
 /// transaction at the end each step and before moving on the next document.
@@ -343,7 +345,10 @@ where
                 break;
             };
             let (db, storage, f) = (db.clone(), storage.clone(), f.clone());
-            tasks.spawn(async move { process_document(&db, &storage, model, &*f).await });
+            let handle = Handle::current();
+            tasks.spawn_blocking(move || {
+                handle.block_on(async move { process_document(&db, &storage, model, &*f).await })
+            });
         }
 
         let Some(result) = tasks.join_next().await else {
