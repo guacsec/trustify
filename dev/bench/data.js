@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796120239554,
+  "lastUpdate": 1796122624385,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25629,6 +25629,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "6f0627ae25ff7a8d82cf5bd0719ade7d1d87b450",
+          "message": "test(db): assert the exit code of database initialization\n\nThe tests ignored the exit code returned by running the provisioning and\nthe importer initialization, which newer Clippy rejects as an unused\n`must_use` value. Assert that it is a success instead.\n\nAssisted-by: Claude Code (Claude Opus 5.5)\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T09:46:12Z",
+          "tree_id": "b12242523a3e18b3f8cf77243bb53b83e92a0d22",
+          "url": "https://github.com/guacsec/trustify/commit/6f0627ae25ff7a8d82cf5bd0719ade7d1d87b450"
+        },
+        "date": 1796122621307,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
