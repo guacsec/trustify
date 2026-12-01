@@ -428,11 +428,113 @@ async fn correlation_pipeline(
         "evidence_storage": storage,
         "timestamp": time::OffsetDateTime::now_utc().unix_timestamp(),
     });
-    let report = serde_json::to_string(&report)?;
+    write_result(&report)
+}
+
+/// Print a result, and append it to `CORRELATION_BENCH_OUTPUT` if set.
+fn write_result(report: &Value) -> anyhow::Result<()> {
+    let report = serde_json::to_string(report)?;
     println!("\nCORRELATION_BENCH_RESULT {report}");
     if let Some(path) = env::var_os("CORRELATION_BENCH_OUTPUT") {
         let mut file = OpenOptions::new().create(true).append(true).open(path)?;
         writeln!(file, "{report}")?;
     }
     Ok(())
+}
+
+/// Number of batches advisories arrive in, in [`correlation_continuous_import`].
+const IMPORT_BATCHES: usize = 10;
+
+/// Advisories arriving in batches while SBOMs already have verdicts, as in a continuous import.
+///
+/// After each batch, one worker drains all work like `run_extraction_worker`: one step of advisory
+/// extraction, SBOM refresh and verdict computation in turn. Besides the time, it reports how
+/// often verdicts were computed, the WAL written, and how often all verdicts were invalidated.
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "explicit multi-minute correlation import benchmark"]
+async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ensure!(!cfg!(debug_assertions), "run this benchmark with --release");
+    ensure!(
+        env::var_os("EXTERNAL_TEST_DB").is_none(),
+        "benchmark requires isolated embedded PostgreSQL"
+    );
+    let workload = Workload::from_env()?;
+    let documents = Documents::generate(&workload).await?;
+    eprintln!(
+        "Starting continuous_import: {}",
+        serde_json::to_string(&workload)?
+    );
+    ingest(ctx, &documents.sboms).await?;
+    extract(ctx).await?;
+
+    let db = db::ReadWrite::new(ctx.db.clone());
+    let config = WorkerConfig::default();
+    let connection: &DatabaseConnection = &ctx.db;
+    let extractors = Extractors::default()
+        .with_match_batch(config.match_batch)
+        .with_detail_connection(connection.clone());
+    let wal = "SELECT (pg_current_wal_lsn() - '0/0'::pg_lsn)::bigint";
+    let revision = "SELECT revision FROM correlation_verdict_revision";
+    let (wal_start, revision_start) = (count(ctx, wal).await?, count(ctx, revision).await?);
+    let (mut extractions, mut computations) = (0, 0);
+    // advisories come in CSAF/OSV pairs, keep them together
+    let batch = documents
+        .advisories
+        .len()
+        .div_ceil(2 * IMPORT_BATCHES)
+        .max(1)
+        * 2;
+    let start = Instant::now();
+    for advisories in documents.advisories.chunks(batch) {
+        ingest(ctx, advisories).await?;
+        loop {
+            let extracted = extraction::run_step(&db, &extractors, &config).await?;
+            let refreshed = freshness::run_step(&db, &extractors, &config).await?;
+            let computed = projection::run_step(&db, &config).await?;
+            extractions += usize::from(extracted);
+            computations += usize::from(computed);
+            if !(extracted || refreshed || computed) {
+                break;
+            }
+        }
+    }
+    let seconds = start.elapsed().as_secs_f64();
+    let wal_bytes = count(ctx, wal).await? - wal_start;
+    let invalidations = count(ctx, revision).await? - revision_start;
+
+    // Fewer outputs or deferred work must never look like an improvement.
+    let verdicts = count(ctx, "SELECT count(*) FROM correlation_verdict").await?;
+    ensure!(
+        verdicts == i64::try_from(workload.verdicts())?,
+        "unexpected verdict count: {verdicts}"
+    );
+    let tx = ctx.db.begin().await?;
+    let lag = projection::lag(&tx).await?;
+    ensure!(
+        lag.pending == 0 && lag.failed == 0,
+        "incomplete verdict publication: {lag:?}"
+    );
+    // the latest migration tells the schema, and with it the revision, which was measured
+    let migration: String = tx
+        .query_one_raw(sql("SELECT max(version) FROM seaql_migrations", []))
+        .await?
+        .context("missing migrations")?
+        .try_get_by_index(0)?;
+    tx.rollback().await?;
+    eprintln!("migration: {migration}");
+    eprintln!(
+        "continuous_import: {seconds:.3}s, {computations} verdict computations, {extractions} advisory extractions, {wal_bytes} WAL bytes, {invalidations} invalidations of all verdicts"
+    );
+    write_result(&json!({
+        "workload_version": WORKLOAD_VERSION, "scenario": "continuous_import", "workload": workload,
+        "batches": IMPORT_BATCHES, "migration": migration,
+        "git_commit": command_output("git", &["rev-parse", "HEAD"])?,
+        "git_dirty": !command_output("git", &["status", "--porcelain"])?.is_empty(),
+        "machine": env::var("CORRELATION_BENCH_MACHINE").ok(),
+        "seconds": seconds, "verdict_computations": computations,
+        "advisory_extractions": extractions, "wal_bytes": wal_bytes,
+        "verdict_invalidations": invalidations, "verdicts": verdicts,
+        "timestamp": time::OffsetDateTime::now_utc().unix_timestamp(),
+    }))
 }
