@@ -115,6 +115,36 @@ remote downloads, or contention between concurrent importers and workers. It use
 one worker and PostgreSQL's embedded-test settings, independently of Compose.
 `EXTERNAL_TEST_DB` is rejected to keep the workload isolated.
 
+## Continuous import
+
+`correlation_pipeline` computes verdicts once, after all extraction. In production,
+advisories keep arriving while verdicts already exist, and the worker interleaves
+extraction with verdict computation. `correlation_continuous_import` measures that:
+
+1. It ingests and extracts the SBOMs.
+2. It ingests the advisories in 10 batches.
+3. After each batch, one worker drains all work like `run_extraction_worker`: one
+   step each of advisory extraction, SBOM refresh and verdict computation, until
+   none is left.
+
+The timing excludes the SBOMs' ingestion and extraction (step 1). It uses the same
+`CORRELATION_BENCH_CONFIG`, and its result records report:
+
+- `seconds`: the time from the first batch until all verdicts are current.
+- `verdict_computations`: how often an SBOM's verdicts were computed.
+- `wal_bytes`: the WAL written.
+- `verdict_invalidations`: how often the verdicts of all SBOMs were invalidated.
+
+```sh
+RUST_LOG=error \
+CORRELATION_BENCH_CONFIG='{"sboms":10,"packages":1000,"advisory_pairs":200,"targets_per_advisory":20}' \
+  cargo test --release -p trustify-module-correlation --test performance \
+  correlation_continuous_import -- --ignored --nocapture
+```
+
+To compare with another revision, copy `tests/performance.rs` into a worktree of
+it and run the same command there.
+
 ## Evidence storage
 
 Every result includes `evidence_storage`: per-table row counts and PostgreSQL
