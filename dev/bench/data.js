@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796070635996,
+  "lastUpdate": 1796120239554,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25595,6 +25595,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/adb7a5871c340d0f91f69f47dfe0bd55425655e0"
         },
         "date": 1796070633303,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "591273ecd9afc58c37039fca39e3bf0d222642bd",
+          "message": "test(correlation): measure evidence storage and record migration savings\n\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-01T08:50:30Z",
+          "tree_id": "21237594660fd4ea4a109b548b5cafa33bbbae9c",
+          "url": "https://github.com/guacsec/trustify/commit/591273ecd9afc58c37039fca39e3bf0d222642bd"
+        },
+        "date": 1796120236418,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
