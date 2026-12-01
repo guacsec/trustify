@@ -443,6 +443,51 @@ async fn verdict_revision(tx: &impl ConnectionTrait) -> anyhow::Result<i64> {
     Ok(row.try_get("", "revision")?)
 }
 
+/// Only statements changing what verdicts read invalidate them: changing no row, or only columns
+/// verdicts don't read, keeps them current.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn only_changed_inputs_invalidate_all_verdicts(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    fixture(ctx).await?;
+    let statements = [
+        // no rows
+        "INSERT INTO organization(name) SELECT name FROM organization WHERE false",
+        "INSERT INTO assertion_context(id,category,name) SELECT id,category,name FROM assertion_context ON CONFLICT (id) DO NOTHING",
+        "DELETE FROM remediation WHERE false",
+        // columns verdicts don't read
+        "UPDATE advisory SET title = 'changed'",
+        "UPDATE vulnerability SET authoritative_advisory_id = NULL, published = now()",
+        "UPDATE sbom_node SET name = name",
+        // an upsert writing the same values
+        "INSERT INTO vulnerability(id,title) SELECT id,title FROM vulnerability ON CONFLICT (id) DO UPDATE SET title = excluded.title",
+        // changes verdicts read
+        "UPDATE vulnerability SET title = 'changed'",
+        "UPDATE advisory SET deprecated = NOT deprecated",
+        "UPDATE sbom_node SET name = name || ' changed'",
+        "INSERT INTO organization(name) VALUES ('changed')",
+        "DELETE FROM organization WHERE name = 'changed'",
+    ];
+
+    let tx = ctx.db.begin().await?;
+    let mut invalidated = Vec::new();
+    for statement in statements {
+        let before = verdict_revision(&tx).await?;
+        tx.execute_unprepared(statement).await?;
+        invalidated.push((statement, verdict_revision(&tx).await? != before));
+    }
+    tx.rollback().await?;
+
+    assert_eq!(
+        invalidated,
+        statements
+            .iter()
+            .enumerate()
+            .map(|(index, statement)| (*statement, index >= 7))
+            .collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
 /// The nodes of the published verdicts, and the input revisions: completed and current.
 async fn published(id: Uuid, db: &impl ConnectionTrait) -> anyhow::Result<(Vec<String>, i64, i64)> {
     let nodes = db
