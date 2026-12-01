@@ -341,8 +341,9 @@ pub async fn delete_option(id: uuid::Uuid, token: Option<&str>) -> Result<(), Ap
     Ok(())
 }
 
-pub async fn fetch_well_known() -> Result<WellKnownInfo, ApiError> {
-    fetch_json("/.well-known/trustify", None).await
+/// Discover the instance. With a valid token, the response includes the backend's build.
+pub async fn fetch_well_known(token: Option<&str>) -> Result<WellKnownInfo, ApiError> {
+    fetch_json("/.well-known/trustify", token).await
 }
 
 pub async fn preview(

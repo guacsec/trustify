@@ -163,7 +163,7 @@ fn importer_actions(props: &ActionsProps) -> Html {
         });
         Callback::from(move |()| {
             backdrop.open(Backdrop::new(html! {
-                <Bullseye>
+                <Bullseye plain=true>
                     <ConfirmDialog title="Delete importer?" confirm="Delete" danger=true on_confirm={on_confirm.clone()}>
                         <p>
                             { "The importer " }<strong>{ &name }</strong>
@@ -260,7 +260,7 @@ pub fn importer_list_page() -> Html {
         let reload = reload.clone();
         Callback::from(move |_: MouseEvent| {
             backdrop.open(Backdrop::new(html! {
-                <Bullseye><CreateImporter on_saved={reload.clone()} /></Bullseye>
+                <Bullseye plain=true><CreateImporter on_saved={reload.clone()} /></Bullseye>
             }));
         })
     };
@@ -421,7 +421,9 @@ fn create_importer(props: &CreateImporterProps) -> Html {
     };
 
     html! {
-        <Modal title="Add importer" variant={ModalVariant::Large} {footer}>
+        <Modal variant={ModalVariant::Large} aria_labelledby="create-importer-title">
+            <ModalHeader title="Add importer" title_id="create-importer-title" />
+            <ModalBody>
             <Form onsubmit={Callback::from(|e: SubmitEvent| e.prevent_default())}>
                 if let Some(err) = &*error {
                     <Alert title="Unable to save" r#type={AlertType::Danger} inline=true><p>{ err }</p></Alert>
@@ -434,6 +436,8 @@ fn create_importer(props: &CreateImporterProps) -> Html {
                     <JsonEditor text={TEMPLATE} {on_ready} />
                 </FormGroup>
             </Form>
+            </ModalBody>
+            <ModalFooter>{ footer }</ModalFooter>
         </Modal>
     }
 }
@@ -701,6 +705,57 @@ fn last_run(props: &LastRunProps) -> Html {
     }
 }
 
+/// The result of an importer run.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+enum RunResult {
+    /// The run itself failed.
+    Failed,
+    /// The run completed, possibly reporting problems with individual files.
+    Completed(Outcome),
+}
+
+/// The outcome of a completed importer run.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+enum Outcome {
+    Success,
+    /// Errors were reported, e.g. for files which couldn't be processed.
+    WithErrors,
+    /// Warnings, but no errors, were reported.
+    WithWarnings,
+}
+
+impl RunResult {
+    fn of(report: &ImporterReport) -> Self {
+        match report.error {
+            Some(_) => Self::Failed,
+            None => Self::Completed(Outcome::of(report.report.as_ref())),
+        }
+    }
+
+    fn label(self) -> Html {
+        let (label, color) = match self {
+            Self::Failed => ("Failed", Color::Red),
+            Self::Completed(Outcome::WithErrors) => ("Completed with errors", Color::Orange),
+            Self::Completed(Outcome::WithWarnings) => ("Completed with warnings", Color::Yellow),
+            Self::Completed(Outcome::Success) => ("Succeeded", Color::Green),
+        };
+        html! { <Label {label} {color} compact=true /> }
+    }
+}
+
+impl Outcome {
+    fn of(run: Option<&RunReport>) -> Self {
+        let has = |severity: &str| {
+            run.is_some_and(|run| run.messages().any(|(_, _, m)| m.severity == severity))
+        };
+        match (has("error"), has("warning")) {
+            (true, _) => Self::WithErrors,
+            (false, true) => Self::WithWarnings,
+            (false, false) => Self::Success,
+        }
+    }
+}
+
 /// The number of messages of a severity (e.g. `error`) in a run.
 fn message_count(run: Option<&RunReport>, severity: &str) -> String {
     run.map(|r| {
@@ -720,6 +775,7 @@ fn run_details(report: &ImporterReport) -> Html {
             { card_grid([
                 field_card("Run", html! {
                     <>
+                        <DescriptionGroup term="Result">{ RunResult::of(report).label() }</DescriptionGroup>
                         <DescriptionGroup term="Finished">{ timestamp(&report.creation) }</DescriptionGroup>
                         if let Some(run) = run {
                             <DescriptionGroup term="Started">{ timestamp(&run.start_date) }</DescriptionGroup>
@@ -828,16 +884,12 @@ fn reports(props: &ReportsProps) -> Html {
                             expanded_ids.set(ids);
                         })
                     };
-                    let (result, color) = match report.error {
-                        Some(_) => ("Failed", Color::Red),
-                        None => ("Succeeded", Color::Green),
-                    };
                     html! {
                         <TableBody key={report.id.clone()} {expanded}>
                             <TableRow>
                                 <TableData expandable={ExpandParams { r#type: ExpandType::Row, expanded, ontoggle }} />
                                 <TableData data_label="Created">{ timestamp(&report.creation) }</TableData>
-                                <TableData data_label="Result"><Label label={result} {color} compact=true /></TableData>
+                                <TableData data_label="Result">{ RunResult::of(report).label() }</TableData>
                                 <TableData data_label="Items">{ run.map(|r| Number(r.number_of_items).to_string()).unwrap_or("-".into()) }</TableData>
                                 <TableData data_label="Errors">{ message_count(run, "error") }</TableData>
                                 <TableData data_label="Warnings">{ message_count(run, "warning") }</TableData>
