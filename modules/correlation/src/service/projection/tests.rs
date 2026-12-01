@@ -417,6 +417,84 @@ async fn workers_skip_claimed_sboms_and_publish_other_work(
     Ok(())
 }
 
+/// Computing verdicts again only writes the changed ones, and removes the ones without evidence,
+/// across batches.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn computation_writes_only_changed_verdicts(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    tx.execute_raw(sql("INSERT INTO sbom_node(sbom_id,node_id,name) SELECT $1,'batch-' || lpad(n::text,4,'0'),'Batch component' FROM generate_series(1,20) n",vec![id.into()])).await?;
+    tx.execute_raw(sql("INSERT INTO correlation_evidence(id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions) SELECT gen_random_uuid(),e.sbom_id,'batch-' || lpad(n::text,4,'0'),advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions FROM correlation_evidence e CROSS JOIN generate_series(1,20) n WHERE sbom_id=$1",vec![id.into()])).await?;
+    tx.commit().await?;
+
+    // the verdicts by key, with the transaction which wrote them
+    let verdicts = || async {
+        let rows = ctx
+            .db
+            .query_all_raw(sql(
+                "SELECT node_id, vulnerability_id, xmin::text AS xmin FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id COLLATE \"C\", vulnerability_id COLLATE \"C\"",
+                vec![id.into()],
+            ))
+            .await?;
+        rows.iter()
+            .map(|row| {
+                Ok((
+                    (
+                        row.try_get::<String>("", "node_id")?,
+                        row.try_get::<String>("", "vulnerability_id")?,
+                    ),
+                    row.try_get::<String>("", "xmin")?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()
+    };
+    let publish = || async {
+        let tx = ctx.db.begin().await?;
+        publish_in_batches_for_test(id, 7, &tx).await?;
+        tx.commit().await?;
+        verdicts().await
+    };
+
+    let first = publish().await?;
+    assert_eq!(first.len(), 21);
+    assert_eq!(publish().await?, first);
+
+    // remove nodes in the first and last batch, and change one in between
+    let tx = ctx.db.begin().await?;
+    tx.execute_unprepared(
+        "DELETE FROM correlation_evidence WHERE node_id IN ('batch-0003','batch-0015')",
+    )
+    .await?;
+    tx.execute_unprepared("UPDATE sbom_node SET name='Changed' WHERE node_id='batch-0010'")
+        .await?;
+    tx.commit().await?;
+    let changed = publish()
+        .await?
+        .into_iter()
+        .map(|(key, xmin)| {
+            let before = first.iter().find(|(k, _)| *k == key).map(|(_, x)| x);
+            (key.0, before != Some(&xmin))
+        })
+        .collect::<Vec<_>>();
+    let expected = first
+        .iter()
+        .filter(|((node, _), _)| !matches!(node.as_str(), "batch-0003" | "batch-0015"))
+        .map(|((node, _), _)| (node.clone(), node == "batch-0010"))
+        .collect::<Vec<_>>();
+    assert_eq!(changed, expected);
+
+    // without evidence, no verdict remains
+    ctx.db
+        .execute_raw(sql(
+            "DELETE FROM correlation_evidence WHERE sbom_id=$1",
+            vec![id.into()],
+        ))
+        .await?;
+    assert_eq!(publish().await?, Vec::new());
+    Ok(())
+}
+
 /// Every node with a vulnerability carries its scores, not only the first one of a batch.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
