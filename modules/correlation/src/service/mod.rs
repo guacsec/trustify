@@ -1099,15 +1099,24 @@ async fn load_scores(
             .push(row.into());
     }
     for scores in result.values_mut() {
-        scores.sort_by(|a, b| {
-            b.version
-                .cmp(&a.version)
-                .then_with(|| b.score.total_cmp(&a.score))
-        });
-        // e.g. CSAF states a score per product group, often with the same vector
-        scores.dedup_by(|a, b| a.version == b.version && a.vector == b.vector);
+        normalize_scores(scores);
     }
     Ok(result)
+}
+
+/// Order scores as [`VulnerabilityRef::scores`], and remove the ones stating the same vector.
+///
+/// The vector orders scores of the same version and value, so the order doesn't depend on the
+/// order rows were read in, and repeated vectors are next to each other.
+fn normalize_scores(scores: &mut Vec<ScoreRef>) {
+    scores.sort_by(|a, b| {
+        b.version
+            .cmp(&a.version)
+            .then_with(|| b.score.total_cmp(&a.score))
+            .then_with(|| a.vector.cmp(&b.vector))
+    });
+    // e.g. CSAF states a score per product group, often with the same vector
+    scores.dedup_by(|a, b| a.version == b.version && a.vector == b.vector);
 }
 
 /// Remediations of the source assertions that survived matching, keyed by evidence ID.
