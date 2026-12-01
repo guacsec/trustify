@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796122624385,
+  "lastUpdate": 1796143983460,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25658,6 +25658,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "jfuller@redhat.com",
+            "name": "rh-jfuller",
+            "username": "rh-jfuller"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": false,
+          "id": "6ea9d3e0f8698573388e415779b4950543eac695",
+          "message": "docs: add SECURITY.md",
+          "timestamp": "2026-12-01T15:52:11Z",
+          "tree_id": "49ea9128b8309729413c79f41fb91f21089656ce",
+          "url": "https://github.com/guacsec/trustify/commit/6ea9d3e0f8698573388e415779b4950543eac695"
+        },
+        "date": 1796143980009,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 5,
             "unit": "s"
           }
         ]
