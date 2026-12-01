@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3_25_0-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-assertj-core-3_25_0",
+      "type": "application",
+      "name": "lightwell_superseded_rebuild_assertj",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "assertj-core-3_25_0",
+      "type": "library",
+      "name": "assertj-core",
+      "version": "3.25.0",
+      "purl": "pkg:maven/org.assertj/assertj-core@3.25.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-assertj-core-3_25_0",
+      "dependsOn": [
+        "assertj-core-3_25_0"
+      ]
+    }
+  ]
+}

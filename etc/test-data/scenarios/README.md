@@ -53,7 +53,11 @@ remain ignored; `main` was compared through source and expectations, not execute
 
 ## Lightwell OSV scenarios
 
-Spec-first scenarios for Red Hat Lightwell remediated builds (TC-7587). Unlike the numbered
+Spec-first scenarios for Red Hat Lightwell remediated builds ([TC-7587], [TC-7616]).
+See [lightwell_CLARIFICATION.md](lightwell_CLARIFICATION.md) for how the checked-in fixtures
+map to TC-7616 Suites A – E and for the open clarifications (CLAR-1 – CLAR-4).
+
+Unlike the numbered
 scenarios, these are named `lightwell_<behaviour>_<subject>` — behaviour first, subject last and
 dropped when the scenario covers the whole dataset. They carry no catalog index.
 
@@ -65,24 +69,30 @@ and `--rule scoped`. Advisories are vendored verbatim from that snapshot, or reu
 
 | Scenario | State | What it encodes |
 |---|---|---|
-| [scoped ecosystem](lightwell_scoped_ecosystem_woodstox/README.md) | Passing | Matching requires the scoped ecosystem and exact coordinate |
-| [introduced zero](lightwell_introduced_zero_woodstox/README.md) | Passing | `introduced: "0"` is an open low bound, not a literal version |
-| [branch isolation](lightwell_branch_isolation_woodstox/README.md) | Passing | Disjoint intervals; no leakage between base-version lines |
-| [coverage gap](lightwell_coverage_gap_woodstox/README.md) | Passing | **Defect:** empty ≠ safe — 78 uncovered inter-branch gaps |
+| [woodstox](lightwell_woodstox/README.md) | Passing | Three remediated branches: disjoint intervals, coverage gaps, `introduced: "0"` sentinel, scoped ecosystem (consolidates 4 prior scenarios) |
 | [cross-branch per CVE](lightwell_crossbranch_per_cve_logback/README.md) | Passing | **Defect:** suppression is per upstream CVE, not per advisory |
 | [bundled upstream](lightwell_bundled_upstream_spring-expression/README.md) | Passing | 14 upstream IDs collapse to one verdict, losslessly |
 | [PEP 440 local version](lightwell_pep440_local_version_pypdf2/README.md) | Passing | `+rhlw.N` sorts above its base |
 | [upstream false positive](lightwell_upstream_false_positive_woodstox/README.md) | Passing | An unscoped record reports a remediated build as affected |
 | [suffix detection](lightwell_suffix_detection/README.md) | Passing | **Defect:** all three `rhlw` suffix shapes, not just `.rhlw-` |
+| [build collision — disjoint CVEs](lightwell_build_collision_jackson_core/README.md) | Passing | One base, two successive builds, disjoint CVE sets (TC-7616 C-1 – C-3) |
+| [superseded rebuild — same CVE](lightwell_superseded_rebuild_assertj/README.md) | Passing | One base re-fixing the same CVE with no `withdrawn`/`related` (TC-7616 C-4 – C-5) |
+| [withdrawn lifecycle](lightwell_withdrawn_logback/README.md) | Passing | Withdrawn advisory ignored — `1.5.16` only via active `1.5.16.rhlw-00003` (rule 6) |
+| [triple build — overlapping CVEs](lightwell_triple_build_httpclient5/README.md) | Passing | One base, three successive builds, mixed `introduced`, overlapping CVEs |
+| [cross-branch — PyPI awscli](lightwell_crossbranch_awscli/README.md) | Passing | 26 remediated bases on PyPI (`+rhlw.1` local version), multi-SBOM cross-branch |
 
-All nine run in the service harness in both ingestion orders and both SBOM formats, and again
+All eleven run in the service harness in both ingestion orders and both SBOM formats, and again
 through the deprecated purl API in
 [`modules/fundamental/src/correlation/test.rs`](../../../modules/fundamental/src/correlation/test.rs),
 which derives its expectations from the same `expected.json` rather than restating them.
 
 Three defects these scenarios record are to be filed upstream against `lightwell-osv`; see the
-`coverage_gap`, `crossbranch_per_cve` and `suffix_detection` READMEs. The related Maven ordering
-guard lives in
+`woodstox` README (coverage-gap and scoped-ecosystem sections), `crossbranch_per_cve` and
+`suffix_detection` READMEs. Two more are recorded by the build-collision fixtures
+(`lightwell_build_collision_jackson_core` CLAR-1 caveat, `lightwell_superseded_rebuild_assertj`
+missing `withdrawn`); see [lightwell_CLARIFICATION.md](lightwell_CLARIFICATION.md) §5. The
+withdrawn lifecycle (`lightwell_withdrawn_logback`, rule 6) and the `awscli`/`httpclient5` cross-branch patterns are additional coverage, not upstream defects. The
+related Maven ordering guard lives in
 [`modules/ingestor/tests/version/mavenver.rs`](../../../modules/ingestor/tests/version/mavenver.rs).
 
 ## Current coverage
@@ -92,7 +102,7 @@ The [service harness](../../../modules/correlation/src/service/test.rs) covers 2
 new-engine coverage. S18 (digests) and S19 (hardware identifiers) have separate extractor and
 service tests, but no full-verdict manifests in the common harness.
 
-The nine `lightwell_*` scenarios above add nine further manifests, all in both formats and both
+The eleven `lightwell_*` scenarios above add eleven further manifests, all in both formats and both
 ingestion orders.
 
 All migrated original scenarios cover both CycloneDX and SPDX. S20–S22 and S24–S27 currently

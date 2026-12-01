@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:1_42_61-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-awscli-1_42_61",
+      "type": "application",
+      "name": "lightwell_crossbranch_awscli",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "awscli-1_42_61",
+      "type": "library",
+      "name": "awscli",
+      "version": "1.42.61",
+      "purl": "pkg:pypi/awscli@1.42.61"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-awscli-1_42_61",
+      "dependsOn": [
+        "awscli-1_42_61"
+      ]
+    }
+  ]
+}

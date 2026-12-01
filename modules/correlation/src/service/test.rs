@@ -960,18 +960,6 @@ struct Scenario {
 #[case::s27_combined("S27_cve_identifier_synonyms_log4j", "expected.json")]
 #[case::s29_provider("S29_provider_weighting", "expected.json")]
 #[case::s28_regression("S28_fixed_then_regression", "expected.json")]
-#[case::lightwell_scoped_ecosystem("lightwell_scoped_ecosystem_woodstox", "expected.json")]
-#[case::lightwell_introduced_zero("lightwell_introduced_zero_woodstox", "expected.json")]
-#[case::lightwell_branch_isolation("lightwell_branch_isolation_woodstox", "expected.json")]
-#[case::lightwell_coverage_gap("lightwell_coverage_gap_woodstox", "expected.json")]
-#[case::lightwell_crossbranch_per_cve("lightwell_crossbranch_per_cve_logback", "expected.json")]
-#[case::lightwell_bundled_upstream("lightwell_bundled_upstream_spring-expression", "expected.json")]
-#[case::lightwell_pep440_local_version("lightwell_pep440_local_version_pypdf2", "expected.json")]
-#[case::lightwell_upstream_false_positive(
-    "lightwell_upstream_false_positive_woodstox",
-    "expected.json"
-)]
-#[case::lightwell_suffix_detection("lightwell_suffix_detection", "expected.json")]
 #[test_log::test(actix_web::test)]
 async fn scenario(
     ctx: &TrustifyContext,
@@ -1202,18 +1190,6 @@ async fn stored_evidence(
 #[case::s27_combined("S27_cve_identifier_synonyms_log4j", "expected.json")]
 #[case::s29_provider("S29_provider_weighting", "expected.json")]
 #[case::s28_regression("S28_fixed_then_regression", "expected.json")]
-#[case::lightwell_scoped_ecosystem("lightwell_scoped_ecosystem_woodstox", "expected.json")]
-#[case::lightwell_introduced_zero("lightwell_introduced_zero_woodstox", "expected.json")]
-#[case::lightwell_branch_isolation("lightwell_branch_isolation_woodstox", "expected.json")]
-#[case::lightwell_coverage_gap("lightwell_coverage_gap_woodstox", "expected.json")]
-#[case::lightwell_crossbranch_per_cve("lightwell_crossbranch_per_cve_logback", "expected.json")]
-#[case::lightwell_bundled_upstream("lightwell_bundled_upstream_spring-expression", "expected.json")]
-#[case::lightwell_pep440_local_version("lightwell_pep440_local_version_pypdf2", "expected.json")]
-#[case::lightwell_upstream_false_positive(
-    "lightwell_upstream_false_positive_woodstox",
-    "expected.json"
-)]
-#[case::lightwell_suffix_detection("lightwell_suffix_detection", "expected.json")]
 #[test_log::test(actix_web::test)]
 async fn directions_agree(
     ctx: &TrustifyContext,

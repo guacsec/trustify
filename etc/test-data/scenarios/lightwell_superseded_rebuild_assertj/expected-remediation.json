@@ -1,0 +1,104 @@
+{
+  "advisories": [
+    "advisories/RHLW-2026-6c476562c22a0e5c.json",
+    "advisories/RHLW-2026-e6ec7dddaa32b002.json",
+    "advisories/CVE-2026-24400.cve.json",
+    "advisories/GHSA-rqfh-9r24-8c9r.json"
+  ],
+  "sboms": {
+    "sbom_3_24_1.cdx.json": {
+      "assertj-core-3_24_1": {
+        "purl": "pkg:maven/org.assertj/assertj-core@3.24.1",
+        "remediation_report": {
+          "status": "none"
+        },
+        "vulnerabilities": {
+          "CVE-2026-24400": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.24.2.rhlw-00001",
+              "3.24.2.rhlw-00002"
+            ],
+            "upstream_fixed": [
+              "3.27.7"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_24_2.cdx.json": {
+      "assertj-core-3_24_2": {
+        "purl": "pkg:maven/org.assertj/assertj-core@3.24.2",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "3.24.2.rhlw-00002"
+        },
+        "vulnerabilities": {
+          "CVE-2026-24400": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.24.2.rhlw-00001",
+              "3.24.2.rhlw-00002"
+            ],
+            "upstream_fixed": [
+              "3.27.7"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_24_2_rhlw_00001.cdx.json": {
+      "assertj-core-3_24_2_rhlw_00001": {
+        "purl": "pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "3.24.2.rhlw-00002"
+        },
+        "vulnerabilities": {
+          "CVE-2026-24400": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.27.7"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_24_2_rhlw_00002.cdx.json": {
+      "assertj-core-3_24_2_rhlw_00002": {
+        "purl": "pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00002",
+        "remediation_report": {
+          "status": "applied"
+        },
+        "vulnerabilities": {
+          "CVE-2026-24400": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.27.7"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_25_0.cdx.json": {
+      "assertj-core-3_25_0": {
+        "purl": "pkg:maven/org.assertj/assertj-core@3.25.0",
+        "remediation_report": {
+          "status": "none",
+          "fixed_version": null
+        },
+        "vulnerabilities": {
+          "CVE-2026-24400": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.27.7"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

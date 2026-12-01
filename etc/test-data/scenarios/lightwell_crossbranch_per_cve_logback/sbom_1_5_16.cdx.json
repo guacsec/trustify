@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:1_5_16-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-logback-core-1_5_16",
+      "type": "application",
+      "name": "lightwell_crossbranch_per_cve_logback",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "logback-core-1_5_16",
+      "type": "library",
+      "name": "logback-core",
+      "version": "1.5.16",
+      "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-logback-core-1_5_16",
+      "dependsOn": [
+        "logback-core-1_5_16"
+      ]
+    }
+  ]
+}

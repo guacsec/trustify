@@ -1,0 +1,200 @@
+{
+  "advisories": [
+    "advisories/CVE-2026-104721.cve.json",
+    "advisories/CVE-2026-10532.cve.json",
+    "advisories/CVE-2026-19880.cve.json",
+    "advisories/GHSA-jhq6-gfmj-v8fx.json",
+    "advisories/RHLW-2026-4f8afe0cda7c5f03.json",
+    "advisories/RHLW-2026-96d3ee80fb77c7d0.json"
+  ],
+  "withdrawn": {
+    "advisories": [
+      "RHLW-2026-96d3ee80fb77c7d0"
+    ],
+    "suppressed_cves": [
+      "CVE-2026-10532"
+    ],
+    "versions_never_recommended": [
+      "1.5.16.rhlw-00002"
+    ],
+    "note": "Rule 6 - a withdrawn advisory is treated as absent: no interval, no base, no build, no CVE. The versions listed here must never appear as a fixed_version or in any lw_fixed."
+  },
+  "sboms": {
+    "sbom_1_5_15.cdx.json": {
+      "logback-classic-1_5_15": {
+        "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.15",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-104721",
+            "CVE-2026-19880"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2026-104721": {
+            "status": "affected",
+            "lw_fixed": [
+              "1.5.16.rhlw-00003"
+            ],
+            "upstream_fixed": [
+              "1.6.5"
+            ]
+          },
+          "CVE-2026-19880": {
+            "status": "affected",
+            "lw_fixed": [
+              "1.5.16.rhlw-00003"
+            ],
+            "upstream_fixed": [
+              "1.6.3"
+            ]
+          }
+        },
+        "absent_cves": [
+          "CVE-2026-10532"
+        ]
+      }
+    },
+    "sbom_1_5_16.cdx.json": {
+      "logback-classic-1_5_16": {
+        "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.16",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "1.5.16.rhlw-00003",
+          "remediated_cves": [
+            "CVE-2026-104721",
+            "CVE-2026-19880"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2026-104721": {
+            "status": "affected",
+            "lw_fixed": [
+              "1.5.16.rhlw-00003"
+            ],
+            "upstream_fixed": [
+              "1.6.5"
+            ]
+          },
+          "CVE-2026-19880": {
+            "status": "affected",
+            "lw_fixed": [
+              "1.5.16.rhlw-00003"
+            ],
+            "upstream_fixed": [
+              "1.6.3"
+            ]
+          }
+        },
+        "absent_cves": [
+          "CVE-2026-10532"
+        ]
+      }
+    },
+    "sbom_1_5_16_rhlw_00002.cdx.json": {
+      "logback-classic-1_5_16_rhlw_00002": {
+        "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00002",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "1.5.16.rhlw-00003",
+          "remediated_cves": [
+            "CVE-2026-104721",
+            "CVE-2026-19880"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2026-104721": {
+            "status": "affected",
+            "lw_fixed": [
+              "1.5.16.rhlw-00003"
+            ],
+            "upstream_fixed": [
+              "1.6.5"
+            ]
+          },
+          "CVE-2026-19880": {
+            "status": "affected",
+            "lw_fixed": [
+              "1.5.16.rhlw-00003"
+            ],
+            "upstream_fixed": [
+              "1.6.3"
+            ]
+          }
+        },
+        "absent_cves": [
+          "CVE-2026-10532"
+        ]
+      }
+    },
+    "sbom_1_5_16_rhlw_00003.cdx.json": {
+      "logback-classic-1_5_16_rhlw_00003": {
+        "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2026-104721",
+            "CVE-2026-19880"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2026-104721": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "1.6.5"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-19880": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "1.6.3"
+            ],
+            "display": "Applied"
+          }
+        },
+        "absent_cves": [
+          "CVE-2026-10532"
+        ]
+      }
+    },
+    "sbom_1_5_17.cdx.json": {
+      "logback-classic-1_5_17": {
+        "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.17",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-104721",
+            "CVE-2026-19880"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2026-104721": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "1.6.5"
+            ]
+          },
+          "CVE-2026-19880": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "1.6.3"
+            ]
+          }
+        },
+        "absent_cves": [
+          "CVE-2026-10532"
+        ]
+      }
+    }
+  }
+}
