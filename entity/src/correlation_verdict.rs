@@ -14,6 +14,9 @@ pub struct Model {
     #[sea_orm(column_type = "JsonBinary")]
     pub snapshot: Json,
     pub remediation_count: i64,
+    /// SHA-256 of the snapshot's text, telling whether a computation changed it. Empty for
+    /// verdicts not computed since it was introduced.
+    pub snapshot_hash: Vec<u8>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

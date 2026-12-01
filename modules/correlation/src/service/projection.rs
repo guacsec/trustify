@@ -406,16 +406,19 @@ async fn input_revision(id: Uuid, tx: &DatabaseTransaction) -> Result<i64, Error
     Ok(row.try_get("", "input_revision")?)
 }
 
-/// Insert verdicts with one array parameter per column, instead of one parameter per value.
-async fn insert_verdicts(
+/// Store the verdicts of a batch of groups, and remove the stored ones the batch no longer has.
+///
+/// The batch covers the keys after `after`, up to and including `until`; `None` leaves that side
+/// unbounded. Only verdicts whose snapshot changed are written: writing all of them would rewrite
+/// the table and its indexes on every computation. Values are passed as one array parameter per
+/// column, instead of one parameter per value.
+async fn write_verdicts(
     id: Uuid,
     verdicts: Vec<VerdictSummary>,
+    after: Option<&EvidenceGroup>,
+    until: Option<&EvidenceGroup>,
     tx: &DatabaseTransaction,
 ) -> Result<(), Error> {
-    if verdicts.is_empty() {
-        return Ok(());
-    }
-
     // serializing thousands of snapshots is CPU-heavy, keep it off the async runtime
     let (nodes, vulnerabilities, statuses, snapshots, remediation_counts) = on_worker(move || {
         let mut nodes = Vec::with_capacity(verdicts.len());
@@ -445,11 +448,42 @@ async fn insert_verdicts(
     })
     .await?;
 
+    // The keys of the range the batch didn't produce: their groups are gone. Comparing the key
+    // columns after `sbom_id` as a row lets the range bound the scan of the primary key; their
+    // collation is the one of the groups' order.
+    let mut delete = String::from(
+        "DELETE FROM correlation_verdict v WHERE v.sbom_id = $1 AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS k(node_id, vulnerability_id) WHERE k.node_id = v.node_id AND k.vulnerability_id = v.vulnerability_id)",
+    );
+    let mut values: Vec<sea_orm::Value> = vec![
+        id.into(),
+        nodes.clone().into(),
+        vulnerabilities.clone().into(),
+    ];
+    for (bound, operator) in [(after, ">"), (until, "<=")] {
+        if let Some(group) = bound {
+            // only placeholders are added, the values stay parameters
+            delete.push_str(&format!(
+                " AND (v.node_id, v.vulnerability_id) {operator} (${}, ${})",
+                values.len() + 1,
+                values.len() + 2
+            ));
+            values.push(group.node_id.clone().into());
+            values.push(group.vulnerability_id.clone().into());
+        }
+    }
+    tx.execute_raw(sql(&delete, values)).await?;
+
+    if nodes.is_empty() {
+        return Ok(());
+    }
+    // The hash of the stored snapshot's text: unlike the serialized value, it doesn't depend on the
+    // order of object keys.
     tx.execute_raw(sql(
-        "INSERT INTO correlation_verdict (sbom_id, node_id, vulnerability_id, status, snapshot, remediation_count) \
-         SELECT $1::uuid, node_id, vulnerability_id, status::verdict_status, snapshot, remediation_count \
-         FROM unnest($2::text[], $3::text[], $4::text[], $5::jsonb[], $6::bigint[]) \
-         AS v(node_id, vulnerability_id, status, snapshot, remediation_count)",
+        r#"INSERT INTO correlation_verdict (sbom_id, node_id, vulnerability_id, status, snapshot, remediation_count, snapshot_hash)
+SELECT $1::uuid, node_id, vulnerability_id, status::verdict_status, snapshot, remediation_count, sha256(convert_to(snapshot::text, 'UTF8'))
+FROM unnest($2::text[], $3::text[], $4::text[], $5::jsonb[], $6::bigint[]) AS v(node_id, vulnerability_id, status, snapshot, remediation_count)
+ON CONFLICT (sbom_id, node_id, vulnerability_id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot, remediation_count = excluded.remediation_count, snapshot_hash = excluded.snapshot_hash
+WHERE (correlation_verdict.snapshot_hash, correlation_verdict.status, correlation_verdict.remediation_count) <> (excluded.snapshot_hash, excluded.status, excluded.remediation_count)"#,
         vec![
             id.into(),
             nodes.into(),
@@ -463,7 +497,8 @@ async fn insert_verdicts(
     Ok(())
 }
 
-/// Replace an SBOM's snapshot in bounded groups inside the caller's publication transaction.
+/// Replace an SBOM's snapshot in bounded groups inside the caller's publication transaction,
+/// writing only the verdicts which changed.
 async fn rebuild(
     id: Uuid,
     revision: i64,
@@ -473,10 +508,6 @@ async fn rebuild(
     reads: &DatabaseTransaction,
     writes: &DatabaseTransaction,
 ) -> Result<(), Error> {
-    correlation_verdict::Entity::delete_many()
-        .filter(correlation_verdict::Column::SbomId.eq(id))
-        .exec(writes)
-        .await?;
     let service = CorrelationService::default();
     let request = ResolutionRequest {
         include_explanation: true,
@@ -494,12 +525,21 @@ async fn rebuild(
     if let Some(progress) = progress {
         progress.update(total, 0).await;
     }
+    // without groups, no verdict remains
+    if groups.is_empty() {
+        write_verdicts(id, Vec::new(), None, None, writes).await?;
+    }
+    // each batch covers the keys after the previous one, the last one all remaining keys
+    let batches = groups.chunks(batch_size.max(1)).len();
+    let mut after = None;
     for (batch, groups) in groups.chunks(batch_size.max(1)).enumerate() {
         let evidence = pagination::evidence_for_groups(id, groups, reads).await?;
         let verdicts = service
             .verdicts(id, &request, evidence, &mut snapshot, reads)
             .await?;
-        insert_verdicts(id, verdicts, writes).await?;
+        let until = groups.last().filter(|_| batch + 1 < batches);
+        write_verdicts(id, verdicts, after, until, writes).await?;
+        after = groups.last();
         if let Some(progress) = progress {
             progress
                 .update(total, total.min((batch + 1) * batch_size.max(1)))
