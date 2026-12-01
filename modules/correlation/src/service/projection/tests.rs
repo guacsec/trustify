@@ -443,6 +443,46 @@ async fn verdict_revision(tx: &impl ConnectionTrait) -> anyhow::Result<i64> {
     Ok(row.try_get("", "revision")?)
 }
 
+/// Verdicts wait until no advisory waits for extraction, except ones whose extraction failed.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn verdicts_wait_for_queued_advisories(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let db = db::ReadWrite::new(ctx.db.clone());
+    let queued = Uuid::now_v7();
+    db.execute_raw(sql(
+        "INSERT INTO correlation_extraction_queue(id,entity_type,entity_id) VALUES($1,'advisory',$2)",
+        vec![queued.into(), Uuid::now_v7().into()],
+    ))
+    .await?;
+
+    let computed = || async {
+        let tx = ctx.db.begin().await?;
+        Ok::<_, anyhow::Error>(state(&[id], &tx).await?[&id].generation.is_some())
+    };
+    assert_eq!(
+        (
+            run_step(&db, &WorkerConfig::default()).await?,
+            computed().await?
+        ),
+        (false, false)
+    );
+
+    db.execute_raw(sql(
+        "UPDATE correlation_extraction_queue SET attempts=1 WHERE id=$1",
+        vec![queued.into()],
+    ))
+    .await?;
+    assert_eq!(
+        (
+            run_step(&db, &WorkerConfig::default()).await?,
+            computed().await?
+        ),
+        (true, true)
+    );
+    Ok(())
+}
+
 /// Only statements changing what verdicts read invalidate them: changing no row, or only columns
 /// verdicts don't read, keeps them current.
 #[test_context(TrustifyContext)]
