@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796143983460,
+  "lastUpdate": 1796210823427,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25687,6 +25687,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 5,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "e792ec04a22526315416f4f922a16f815e3467ae",
+          "message": "fix(migration): renumber verdict migrations after issuer index\n\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-02T09:57:57Z",
+          "tree_id": "258f70a56799f0d84314495f6f9c1f1c5d1fbe47",
+          "url": "https://github.com/guacsec/trustify/commit/e792ec04a22526315416f4f922a16f815e3467ae"
+        },
+        "date": 1796210820605,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
