@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796210823427,
+  "lastUpdate": 1796217691091,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25716,6 +25716,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "distinct": true,
+          "id": "797952ff0ad866263b60fe038cf4b544770668c2",
+          "message": "ci: use the Matrix secret to enable audit alerts",
+          "timestamp": "2026-12-02T12:24:17Z",
+          "tree_id": "61346fcbe6d6c207029d25b09c737df28e095566",
+          "url": "https://github.com/guacsec/trustify/commit/797952ff0ad866263b60fe038cf4b544770668c2"
+        },
+        "date": 1796217688788,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 5,
             "unit": "s"
           }
         ]
