@@ -236,7 +236,7 @@ jobs:
       - name: Run UI tests
         working-directory: ui
         env:
-          E2E_EXTERNAL_DB_PORT: ${{ job.services.postgres.ports[5432] }}
+          E2E_EXTERNAL_DB_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: npm run test:e2e
       - name: Collect PostgreSQL logs
         if: always()
