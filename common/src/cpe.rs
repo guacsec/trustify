@@ -611,6 +611,10 @@ pub trait CpeCompare: cpe::cpe::Cpe {
         let update = Self::component_compare(self.update(), other.update());
         let edition = Self::component_compare(self.edition(), other.edition());
         let language = Self::language_compare(self.language(), other.language());
+        let sw_edition = Self::component_compare(self.sw_edition(), other.sw_edition());
+        let target_sw = Self::component_compare(self.target_sw(), other.target_sw());
+        let target_hw = Self::component_compare(self.target_hw(), other.target_hw());
+        let other = Self::component_compare(self.other(), other.other());
 
         CpeCmpResult {
             part,
@@ -620,6 +624,10 @@ pub trait CpeCompare: cpe::cpe::Cpe {
             update,
             edition,
             language,
+            sw_edition,
+            target_sw,
+            target_hw,
+            other,
         }
     }
 
@@ -689,6 +697,10 @@ pub struct CpeCmpResult {
     update: CpeCmp,
     edition: CpeCmp,
     language: CpeCmp,
+    sw_edition: CpeCmp,
+    target_sw: CpeCmp,
+    target_hw: CpeCmp,
+    other: CpeCmp,
 }
 
 #[allow(unused)]
@@ -701,6 +713,10 @@ impl CpeCmpResult {
             || matches!(self.update, CpeCmp::Disjoint)
             || matches!(self.edition, CpeCmp::Disjoint)
             || matches!(self.language, CpeCmp::Disjoint)
+            || matches!(self.sw_edition, CpeCmp::Disjoint)
+            || matches!(self.target_sw, CpeCmp::Disjoint)
+            || matches!(self.target_hw, CpeCmp::Disjoint)
+            || matches!(self.other, CpeCmp::Disjoint)
     }
 
     pub fn superset(&self) -> bool {
@@ -711,6 +727,10 @@ impl CpeCmpResult {
             && matches!(self.update, CpeCmp::Superset | CpeCmp::Equal)
             && matches!(self.edition, CpeCmp::Superset | CpeCmp::Equal)
             && matches!(self.language, CpeCmp::Superset | CpeCmp::Equal)
+            && matches!(self.sw_edition, CpeCmp::Superset | CpeCmp::Equal)
+            && matches!(self.target_sw, CpeCmp::Superset | CpeCmp::Equal)
+            && matches!(self.target_hw, CpeCmp::Superset | CpeCmp::Equal)
+            && matches!(self.other, CpeCmp::Superset | CpeCmp::Equal)
     }
 
     pub fn subset(&self) -> bool {
@@ -721,6 +741,10 @@ impl CpeCmpResult {
             && matches!(self.update, CpeCmp::Subset | CpeCmp::Equal)
             && matches!(self.edition, CpeCmp::Subset | CpeCmp::Equal)
             && matches!(self.language, CpeCmp::Subset | CpeCmp::Equal)
+            && matches!(self.sw_edition, CpeCmp::Subset | CpeCmp::Equal)
+            && matches!(self.target_sw, CpeCmp::Subset | CpeCmp::Equal)
+            && matches!(self.target_hw, CpeCmp::Subset | CpeCmp::Equal)
+            && matches!(self.other, CpeCmp::Subset | CpeCmp::Equal)
     }
 
     pub fn equal(&self) -> bool {
@@ -731,6 +755,10 @@ impl CpeCmpResult {
             && matches!(self.update, CpeCmp::Equal)
             && matches!(self.edition, CpeCmp::Equal)
             && matches!(self.language, CpeCmp::Equal)
+            && matches!(self.sw_edition, CpeCmp::Equal)
+            && matches!(self.target_sw, CpeCmp::Equal)
+            && matches!(self.target_hw, CpeCmp::Equal)
+            && matches!(self.other, CpeCmp::Equal)
     }
 }
 
@@ -906,6 +934,29 @@ mod test {
         assert!(same_any.equal());
         assert!(same_any.superset());
         assert!(same_any.subset());
+    }
+
+    #[test]
+    fn cpe_compare_extended_attributes() {
+        let x86 = Cpe::from_str("cpe:2.3:a:beckhoff:mdp.dll:1.2.4.0:*:*:*:*:*:x86:*")
+            .expect("must parse");
+        let arm32 = Cpe::from_str("cpe:2.3:a:beckhoff:mdp.dll:1.2.4.0:*:*:*:*:*:arm32:*")
+            .expect("must parse");
+
+        let same = x86.uri.compare(&x86.uri);
+        assert!(same.equal());
+        assert!(same.superset());
+        assert!(same.subset());
+
+        let diff = x86.uri.compare(&arm32.uri);
+        assert!(!diff.equal());
+        assert!(!diff.superset());
+        assert!(!diff.subset());
+
+        let any =
+            Cpe::from_str("cpe:2.3:a:beckhoff:mdp.dll:1.2.4.0:*:*:*:*:*:*:*").expect("must parse");
+        assert!(any.uri.compare(&x86.uri).superset());
+        assert!(x86.uri.compare(&any.uri).subset());
     }
 
     #[test]
