@@ -2055,6 +2055,413 @@ async fn recommend_report_deduplication(ctx: &TrustifyContext) -> Result<(), any
     Ok(())
 }
 
+/// Ingests the Lightwell build-collision reproducer with independent CVEs in either advisory order.
+async fn ingest_lightwell_fixing_builds(
+    ctx: &TrustifyContext,
+    newest_first: bool,
+) -> anyhow::Result<Uuid> {
+    const UPSTREAM: &str = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+
+    let sbom_id = Uuid::parse_str(
+        &ctx.ingest_json(minimal_cdx(
+            "jackson-core-2.17.3",
+            "00000000-0000-0000-0000-789500000001",
+            &[("jackson-core", "2.17.3", UPSTREAM)],
+        ))
+        .await?
+        .id,
+    )?;
+    let mut fixes = [
+        (
+            "RHLW-2026-18cc190ee66fb1ed",
+            "CVE-2026-68498",
+            "2.17.3.rhlw-00006",
+        ),
+        (
+            "RHLW-2026-7dcb1a44e2edeb0e",
+            "CVE-2026-18401",
+            "2.17.3.rhlw-00005",
+        ),
+    ];
+    if !newest_first {
+        fixes.reverse();
+    }
+    for (advisory, cve, fixed_version) in fixes {
+        ctx.ingest_json(json!({
+            "schema_version": "1.7.3",
+            "id": advisory,
+            "modified": "2026-01-01T00:00:00Z",
+            "aliases": [cve],
+            "affected": [{
+                "package": {
+                    "ecosystem": "Maven",
+                    "name": "com.fasterxml.jackson.core:jackson-core",
+                    "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core"
+                },
+                "ranges": [{
+                    "type": "ECOSYSTEM",
+                    "events": [{"introduced": "2.17.3"}, {"fixed": fixed_version}]
+                }],
+                "versions": ["2.17.3"]
+            }]
+        }))
+        .await?;
+    }
+
+    Ok(sbom_id)
+}
+
+/// Verifies the report keeps both Lightwell fixing builds of one upstream package with their own
+/// advisory evidence instead of collapsing onto the highest build (TC-7852).
+#[test_context(TrustifyContext)]
+#[rstest]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_retains_separate_fixing_builds(
+    ctx: &TrustifyContext,
+    #[values(false, true)] newest_first: bool,
+) -> anyhow::Result<()> {
+    const UPSTREAM: &str = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    const BUILD_5: &str = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005";
+    const BUILD_6: &str = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006";
+
+    // Given two independent fixing builds, in either ingestion order
+    let sbom_id = ingest_lightwell_fixing_builds(ctx, newest_first).await?;
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![Regex::new(r"^(.+)\.rhlw-[0-9]+$")?],
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When generating the report for the upstream package
+    let report = recommend_report_req(&app, &[sbom_id]).await;
+    tracing::info!("{report:#?}");
+
+    // Then both fixing builds remain as separate rows carrying their own evidence
+    let packages = report["packages"].as_array().unwrap();
+    assert_eq!(
+        packages.len(),
+        2,
+        "both fixing builds must be retained: {packages:#?}"
+    );
+    for (build, advisory, cve) in [
+        (BUILD_5, "RHLW-2026-7dcb1a44e2edeb0e", "CVE-2026-18401"),
+        (BUILD_6, "RHLW-2026-18cc190ee66fb1ed", "CVE-2026-68498"),
+    ] {
+        let package = packages
+            .iter()
+            .find(|package| package["recommended_purl"] == build)
+            .unwrap_or_else(|| panic!("missing fixing build {build}: {packages:#?}"));
+        assert_eq!(package["purl"], UPSTREAM);
+        assert_eq!(package["advisory_id"], advisory);
+        assert_eq!(package["vulnerabilities"], json!([cve]));
+        assert_eq!(package["found_in"], json!([sbom_id]));
+    }
+
+    // And the extra row does not inflate distinct counts while both CVEs stay addressed
+    assert_eq!(report["impact_summary"]["sboms_with_recommendations"], 1);
+    assert_eq!(report["impact_summary"]["addressable_packages"], 1);
+    assert_eq!(report["sboms"][0]["addressable_packages"], 1);
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 2);
+
+    Ok(())
+}
+
+/// Verifies ordinary recommendations still select a single best build from the report reproducer.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[test_log::test(actix_web::test)]
+async fn get_recommendations_selects_best_of_separate_fixing_builds(
+    ctx: &TrustifyContext,
+    #[values(false, true)] newest_first: bool,
+) -> anyhow::Result<()> {
+    const UPSTREAM: &str = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    const BUILD_6: &str = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006";
+
+    // Given both ingestion orders, including the lower fixing build being ingested first
+    ingest_lightwell_fixing_builds(ctx, newest_first).await?;
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![Regex::new(r"^(.+)\.rhlw-[0-9]+$")?],
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When requesting ordinary recommendations
+    let recommendations = recommend(&app, &[UPSTREAM]).await;
+
+    // Then the lower fixing build does not displace the single best-build recommendation
+    let entries = recommendations["recommendations"][UPSTREAM]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        entries.len(),
+        1,
+        "ordinary recommendations keep a single best build"
+    );
+    assert_eq!(entries[0]["package"], BUILD_6);
+
+    Ok(())
+}
+
+/// Verifies persisted vendor builds are retained per fixing target across repeated SBOMs, even
+/// when several recommend patterns match the same versions.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn recommend_report_retains_separate_persisted_fixing_builds(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    const UPSTREAM: &str = "pkg:maven/com.example/persisted-builds@2.0.0";
+    const BUILD_1: &str = "pkg:maven/com.example/persisted-builds@2.0.0.rhlw-00001";
+    const BUILD_2: &str = "pkg:maven/com.example/persisted-builds@2.0.0.rhlw-00002";
+
+    // Given two persisted vendor builds, each fixed by its own advisory for a distinct CVE
+    for (advisory, component, purl, cve) in [
+        (
+            "RHLW-2026-PERSISTED-00001",
+            "persisted-builds-00001",
+            BUILD_1,
+            "CVE-2026-70001",
+        ),
+        (
+            "RHLW-2026-PERSISTED-00002",
+            "persisted-builds-00002",
+            BUILD_2,
+            "CVE-2026-70002",
+        ),
+    ] {
+        ctx.ingest_json(minimal_csaf_vex(
+            advisory,
+            "Persisted Builds Product 2.0",
+            &[(component, purl)],
+            &[(cve, "fixed", &[0])],
+        ))
+        .await?;
+    }
+
+    // And the upstream package is repeated across two SBOMs
+    let mut sboms = Vec::new();
+    for (index, serial) in [
+        "00000000-0000-0000-0000-789500000002",
+        "00000000-0000-0000-0000-789500000003",
+    ]
+    .iter()
+    .enumerate()
+    {
+        sboms.push(Uuid::parse_str(
+            &ctx.ingest_json(minimal_cdx(
+                &format!("persisted-builds-{index}"),
+                serial,
+                &[("persisted-builds", "2.0.0", UPSTREAM)],
+            ))
+            .await?
+            .id,
+        )?);
+    }
+    let mut expected_found_in = sboms.clone();
+    expected_found_in.sort();
+
+    // And two overlapping configured patterns both match the same builds
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![
+                Regex::new(r"^(.+)\.rhlw-[0-9]+$")?,
+                Regex::new(r"^(.+)[.-]rhlw-[0-9]+$")?,
+            ],
+            recommend_report_package_limit: 2,
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When generating the report for both SBOMs
+    let report = recommend_report_req(&app, &sboms).await;
+    tracing::info!("{report:#?}");
+
+    // Then each fixing target keeps exactly one row with its own advisory and CVE
+    let packages = report["packages"].as_array().unwrap();
+    assert_eq!(
+        packages.len(),
+        2,
+        "one row per fixing target, without duplicates: {packages:#?}"
+    );
+    for (build, advisory, cve) in [
+        (
+            BUILD_1,
+            "https://test.example.com/#RHLW-2026-PERSISTED-00001",
+            "CVE-2026-70001",
+        ),
+        (
+            BUILD_2,
+            "https://test.example.com/#RHLW-2026-PERSISTED-00002",
+            "CVE-2026-70002",
+        ),
+    ] {
+        let package = packages
+            .iter()
+            .find(|package| package["recommended_purl"] == build)
+            .unwrap_or_else(|| panic!("missing fixing build {build}: {packages:#?}"));
+        assert_eq!(package["purl"], UPSTREAM);
+        assert_eq!(package["advisory_id"], advisory);
+        assert_eq!(package["vulnerabilities"], json!([cve]));
+        assert_eq!(package["found_in"], json!(expected_found_in));
+    }
+
+    // And both SBOMs still count one distinct package and both addressed CVEs
+    assert_eq!(report["impact_summary"]["addressable_packages"], 1);
+    assert_eq!(report["impact_summary"]["sboms_with_recommendations"], 2);
+    for sbom in report["sboms"].as_array().unwrap() {
+        assert_eq!(sbom["addressable_packages"], 1);
+        assert_eq!(sbom["vulnerability_count"], 2);
+    }
+
+    Ok(())
+}
+
+/// Verifies installed vendor builds never receive an older fixing target from the original collision.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::base("2.17.3", &["2.17.3.rhlw-00005", "2.17.3.rhlw-00006"])]
+#[case::normalized_base("v2.17.3", &["2.17.3.rhlw-00005", "2.17.3.rhlw-00006"])]
+#[case::older_build("2.17.3.rhlw-00004", &["2.17.3.rhlw-00005", "2.17.3.rhlw-00006"])]
+#[case::first_fix_installed("2.17.3.rhlw-00005", &["2.17.3.rhlw-00005", "2.17.3.rhlw-00006"])]
+#[case::latest_fix_installed("2.17.3.rhlw-00006", &["2.17.3.rhlw-00006"])]
+#[case::newer_build_installed("2.17.3.rhlw-00007", &[])]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_does_not_downgrade_vendor_builds(
+    ctx: &TrustifyContext,
+    #[case] installed_version: &str,
+    #[case] expected_versions: &[&str],
+) -> anyhow::Result<()> {
+    // Given the two original fixing builds and an SBOM with the selected installed version
+    ingest_lightwell_fixing_builds(ctx, false).await?;
+    let installed_purl =
+        format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{installed_version}");
+    let sbom_id = Uuid::parse_str(
+        &ctx.ingest_json(minimal_cdx(
+            "installed-jackson-core",
+            "00000000-0000-0000-0000-789500000004",
+            &[("jackson-core", installed_version, &installed_purl)],
+        ))
+        .await?
+        .id,
+    )?;
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![Regex::new(r"^(.+)\.rhlw-[0-9]+$")?],
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When generating a report for that installed package
+    let report = recommend_report_req(&app, &[sbom_id]).await;
+
+    // Then only equal or newer fixing builds remain, with membership confined to this SBOM
+    let packages = report["packages"].as_array().unwrap();
+    let actual_targets = packages
+        .iter()
+        .map(|row| row["recommended_purl"].as_str().unwrap().to_string())
+        .collect::<BTreeSet<_>>();
+    let expected_targets = expected_versions
+        .iter()
+        .map(|version| format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{version}"))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(actual_targets, expected_targets);
+    assert_eq!(packages.len(), expected_versions.len());
+    for row in packages {
+        assert_eq!(row["purl"], installed_purl);
+        assert_eq!(row["found_in"], json!([sbom_id]));
+    }
+    assert_eq!(
+        report["impact_summary"]["addressable_packages"],
+        usize::from(!packages.is_empty())
+    );
+    assert_eq!(
+        report["sboms"][0]["vulnerability_count"],
+        expected_versions.len()
+    );
+    Ok(())
+}
+
+/// Verifies candidate expansion is bounded across all report groups, before evidence resolution.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::single_group(1, 1)]
+#[case::multiple_groups(3, 2)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_rejects_candidate_expansion(
+    ctx: &TrustifyContext,
+    #[case] limit: u64,
+    #[case] input_count: usize,
+) -> anyhow::Result<()> {
+    use actix_web::{http::StatusCode, test::read_body_json};
+
+    // Given fewer input packages than the limit, but two fixing targets per version group
+    ingest_lightwell_fixing_builds(ctx, false).await?;
+    let packages = [
+        (
+            "jackson-core",
+            "2.17.3",
+            "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3",
+        ),
+        (
+            "jackson-core",
+            "2.17.3.rhlw-00005",
+            "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+        ),
+    ];
+    let sbom_id = Uuid::parse_str(
+        &ctx.ingest_json(minimal_cdx(
+            "candidate-expansion",
+            "00000000-0000-0000-0000-789500000005",
+            &packages[..input_count],
+        ))
+        .await?
+        .id,
+    )?;
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![Regex::new(r"^(.+)\.rhlw-[0-9]+$")?],
+            recommend_report_package_limit: limit,
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When expansion would exceed the resolution budget
+    let response = app
+        .call_service(
+            TestRequest::post()
+                .uri("/api/v3/purl/recommend/report")
+                .set_json(json!({"sbom_ids": [sbom_id]}))
+                .to_request(),
+        )
+        .await;
+
+    // Then the whole report is rejected rather than truncated or returned partially
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body: Value = read_body_json(response).await;
+    assert_eq!(body["error"], "candidate_limit_exceeded");
+    assert_eq!(
+        body["message"],
+        format!("Remediation report candidate targets exceed maximum ({limit})")
+    );
+    Ok(())
+}
+
 /// Verifies that the report returns 413 package_limit_exceeded when total packages exceed the limit.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
@@ -4166,7 +4573,8 @@ async fn vendor_fix_pass_respects_bind_parameter_limit(
     Ok(())
 }
 
-/// Verifies that an advisory-only fix does not outrank a shipped build outside its affected range.
+/// Verifies that an advisory-only fix does not outrank an unaffected shipped recommendation,
+/// while the report discloses the separate target's own fixing evidence.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
 async fn unshipped_fixed_event_does_not_outrank_persisted_build(
@@ -4174,6 +4582,7 @@ async fn unshipped_fixed_event_does_not_outrank_persisted_build(
 ) -> Result<(), anyhow::Error> {
     const UPSTREAM_PURL: &str = "pkg:maven/org.example/ghost@5.3.18";
     const SHIPPED_PURL: &str = "pkg:maven/org.example/ghost@5.3.18.rhlw-00010";
+    const FIXED_PURL: &str = "pkg:maven/org.example/ghost@5.3.18.rhlw-00099";
 
     // Given an SBOM shipping the upstream and a vendor build, and a third-party OSV record whose
     // fixed event names a higher vendor version that was never shipped
@@ -4231,9 +4640,21 @@ async fn unshipped_fixed_event_does_not_outrank_persisted_build(
     assert_eq!(entries[0]["package"], SHIPPED_PURL);
     assert_eq!(entries[0]["vulnerabilities"], json!([]));
 
-    // And the report does not count the package as addressable
-    assert_eq!(report["packages"], json!([]));
-    assert_eq!(report["impact_summary"]["addressable_packages"], 0);
+    // And report enumeration is independent of best-build promotion: the target has its own
+    // exact fixing evidence, while the evidence-free shipped target gets no addressed row.
+    let expected_packages = [UPSTREAM_PURL, SHIPPED_PURL].map(|purl| {
+        json!({
+            "purl": purl,
+            "recommended_purl": FIXED_PURL,
+            "advisory_id": "GHSA-ghost",
+            "vulnerabilities": ["CVE-2099-0004"],
+            "found_in": [sbom_id]
+        })
+    });
+    assert_eq!(report["packages"], json!(expected_packages));
+    assert_eq!(report["impact_summary"]["addressable_packages"], 2);
+    assert_eq!(report["sboms"][0]["addressable_packages"], 2);
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
 
     Ok(())
 }
@@ -4241,14 +4662,28 @@ async fn unshipped_fixed_event_does_not_outrank_persisted_build(
 /// Verifies that a relevant advisory-only fix beats an affected persisted build, not an unrelated higher fix.
 #[test_context(TrustifyContext)]
 #[rstest]
-#[case::range("Maven", "org.example:partial", "pkg:maven/org.example/partial")]
-#[case::exact_version_fallback("Debian", "partial", "pkg:deb/debian/partial")]
+#[case::range(
+    "Maven",
+    "org.example:partial",
+    "pkg:maven/org.example/partial",
+    &[
+        ("5.3.18.rhlw-00099", "GHSA-unrelated", "CVE-2099-0022"),
+        ("5.3.18.rhlw-00010", "RHLW-partial", "CVE-2099-0021"),
+    ]
+)]
+#[case::exact_version_fallback(
+    "Debian",
+    "partial",
+    "pkg:deb/debian/partial",
+    &[("5.3.18.rhlw-00010", "RHLW-partial", "CVE-2099-0021")]
+)]
 #[test_log::test(actix_web::test)]
 async fn affected_persisted_build_does_not_hide_fix(
     ctx: &TrustifyContext,
     #[case] ecosystem: &str,
     #[case] package_name: &str,
     #[case] base_purl: &str,
+    #[case] expected_fixes: &[(&str, &str, &str)],
 ) -> Result<(), anyhow::Error> {
     let upstream_purl = format!("{base_purl}@5.3.18");
     let old_build = format!("{base_purl}@5.3.18.rhlw-00001");
@@ -4338,22 +4773,33 @@ async fn affected_persisted_build_does_not_hide_fix(
         json!([])
     );
 
-    // And the report addresses that CVE for the upstream and the old affected build
+    // And the report retains every independently evidenced fixing target, not just the promoted
+    // recommendation. The unknown-scheme fallback has no enumerated version matching the second
+    // range's introduced boundary, so that source contributes no fixing candidate in that case.
     let report = recommend_report_req(&app, &[sbom_id]).await;
-    let packages = report["packages"].as_array().unwrap();
-    assert_eq!(packages.len(), 2);
-    for package in packages {
-        assert!(
-            [upstream_purl.as_str(), old_build.as_str()]
-                .contains(&package["purl"].as_str().unwrap())
-        );
-        assert_eq!(package["recommended_purl"], fixed_purl);
-        assert_eq!(package["vulnerabilities"], json!(["CVE-2099-0021"]));
-        assert_eq!(package["advisory_id"], "RHLW-partial");
-        assert_eq!(package["found_in"], json!([sbom_id]));
+    let mut expected_packages = Vec::new();
+    for purl in [&upstream_purl, &old_build] {
+        for (version, advisory, cve) in expected_fixes {
+            expected_packages.push(json!({
+                "purl": purl,
+                "recommended_purl": format!("{base_purl}@{version}"),
+                "advisory_id": advisory,
+                "vulnerabilities": [cve],
+                "found_in": [sbom_id]
+            }));
+        }
     }
+    assert_eq!(report["packages"], json!(expected_packages));
     assert_eq!(report["impact_summary"]["addressable_packages"], 2);
-    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    assert_eq!(report["sboms"][0]["addressable_packages"], 2);
+    let expected_cves = expected_fixes
+        .iter()
+        .map(|(_, _, cve)| cve)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        report["sboms"][0]["vulnerability_count"],
+        json!(expected_cves.len())
+    );
     assert_eq!(
         versioned_purl::Entity::find()
             .filter(versioned_purl::Column::Version.eq("5.3.18.rhlw-00010"))
@@ -4365,7 +4811,8 @@ async fn affected_persisted_build_does_not_hide_fix(
     Ok(())
 }
 
-/// Verifies authority, rather than independent-source dates, controls promotion of a shipped build.
+/// Verifies authority controls recommendation promotion and each report target's own addressability,
+/// without suppressing a different fixing target or double-counting its shared CVE.
 #[test_context(TrustifyContext)]
 #[rstest]
 #[case::fixed("fixed", VexStatus::Fixed)]
@@ -4380,6 +4827,7 @@ async fn authoritative_persisted_assessment_prevents_vendor_fix_promotion(
 ) -> Result<(), anyhow::Error> {
     const UPSTREAM_PURL: &str = "pkg:maven/org.example/partial@5.3.18";
     const SHIPPED_PURL: &str = "pkg:maven/org.example/partial@5.3.18.rhlw-00001";
+    const FIXED_PURL: &str = "pkg:maven/org.example/partial@5.3.18.rhlw-00010";
 
     // Given an old affected assessment with an advisory-only fix
     let sbom_id = Uuid::parse_str(
@@ -4454,29 +4902,32 @@ async fn authoritative_persisted_assessment_prevents_vendor_fix_promotion(
         .expect("authoritative assessment should be reported");
     assert_eq!(assessment["id"], "CVE-2099-0021");
     assert_eq!(assessment["status"], json!(expected_status));
-    // Report addressability follows the authoritative selected verdict, not the conflict flag.
+    // Report addressability follows each target's own resolved verdict. The authoritative
+    // assessment of 00001 must not be transferred to the independently evidenced 00010 target.
     let report = recommend_report_req(&app, &[sbom_id]).await;
-    if expected_status == VexStatus::UnderInvestigation {
-        assert_eq!(report["packages"], json!([]));
-        assert_eq!(report["impact_summary"]["addressable_packages"], 0);
-    } else {
-        let packages = report["packages"].as_array().unwrap();
-        assert_eq!(
-            packages
-                .iter()
-                .map(|package| package["purl"].as_str().unwrap())
-                .collect::<BTreeSet<_>>(),
-            BTreeSet::from([UPSTREAM_PURL, SHIPPED_PURL])
-        );
-        for package in packages {
-            assert_eq!(package["recommended_purl"], SHIPPED_PURL);
-            assert_eq!(
-                package["advisory_id"],
-                "https://www.redhat.com/#TEST-PARTIAL-ASSESSMENT"
-            );
-            assert_eq!(package["vulnerabilities"], json!(["CVE-2099-0021"]));
+    let mut expected_targets = vec![(FIXED_PURL, "RHLW-partial")];
+    if expected_status != VexStatus::UnderInvestigation {
+        expected_targets.push((
+            SHIPPED_PURL,
+            "https://www.redhat.com/#TEST-PARTIAL-ASSESSMENT",
+        ));
+    }
+    let mut expected_packages = Vec::new();
+    for purl in [UPSTREAM_PURL, SHIPPED_PURL] {
+        for (target, advisory) in &expected_targets {
+            expected_packages.push(json!({
+                "purl": purl,
+                "recommended_purl": target,
+                "advisory_id": advisory,
+                "vulnerabilities": ["CVE-2099-0021"],
+                "found_in": [sbom_id]
+            }));
         }
     }
+    assert_eq!(report["packages"], json!(expected_packages));
+    assert_eq!(report["impact_summary"]["addressable_packages"], 2);
+    assert_eq!(report["sboms"][0]["addressable_packages"], 2);
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
 
     Ok(())
 }

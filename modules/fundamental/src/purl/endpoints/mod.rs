@@ -185,7 +185,7 @@ mod v3 {
         request_body = RecommendReportRequest,
         responses(
             (status = 200, description = "Aggregated recommendation report for the requested SBOMs", body = RecommendReportResponse),
-            (status = 413, description = "Total package count across requested SBOMs exceeds the configured limit"),
+            (status = 413, description = "Input package count or expanded candidate target count exceeds the configured report limit"),
             (status = 422, description = "Endpoint disabled — TRUSTD_RECOMMEND_PATTERNS not configured"),
         )
     )]

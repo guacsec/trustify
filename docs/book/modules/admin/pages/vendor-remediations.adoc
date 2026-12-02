@@ -84,6 +84,21 @@ The button is disabled if the total package count across selected SBOMs exceeds 
 ** A *SBOMs with remediations* table listing each selected SBOM and its remediation count.
 ** A *Packages with remediations* table listing each package, its current version, recommended version, impacted SBOMs, and CVEs addressed.
 
+=== Multiple fixing builds
+
+A single upstream package can have more than one applicable fixing build, for example `2.17.3.rhlw-00005` and `2.17.3.rhlw-00006` for `jackson-core@2.17.3`. The report keeps one row per fixing build, because each build carries the evidence of its own advisories: the *Recommended Version*, advisory provenance, and addressed CVEs of a row always belong to that row's build.
+
+Rows for the same upstream package share the *Package* and *Current Version* values and differ in *Recommended Version*. The report never merges one build's CVEs into another build's row.
+
+For an installed vendor build, the report omits older fixing targets using the same build ordering as ordinary recommendations. For example, an installed `2.17.3.rhlw-00006` does not receive a row targeting `2.17.3.rhlw-00005`.
+
+Impact counts remain set-based:
+
+* A repeated upstream package counts once in the addressable package totals, no matter how many fixing-build rows it has.
+* *Vulnerabilities Addressed* counts the distinct CVEs across all retained rows.
+
+The `TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT` setting (default: `10000`) also bounds the total candidate targets resolved across the report's independent provider/product-context groups. Overlapping patterns and repeated SBOMs with equivalent contexts do not duplicate targets. If expansion exceeds this limit, the endpoint returns HTTP 413 with `candidate_limit_exceeded` before evidence resolution; it never returns a truncated report.
+
 === Filtering the report
 
 In the *Packages with remediations* table:
@@ -147,7 +162,7 @@ Generates a remediation report for one or more SBOMs.
 }
 ----
 
-.Error: package count exceeded (400)
+.Error: package count exceeded (413)
 [source,json]
 ----
 {

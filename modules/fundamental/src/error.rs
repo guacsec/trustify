@@ -75,6 +75,9 @@ pub enum Error {
     RevisionNotFound,
     #[error("unavailable")]
     Unavailable,
+    /// A remediation report expanded beyond its configured candidate-resolution budget.
+    #[error("Remediation report candidate targets exceed maximum ({limit})")]
+    ReportCandidateLimit { limit: u64 },
 }
 
 impl Error {
@@ -170,6 +173,8 @@ impl ResponseError for Error {
                 HttpResponse::BadRequest().json(ErrorInformation::new("Label", err))
             }
             Self::Limit(err) => err.error_response(),
+            Self::ReportCandidateLimit { .. } => HttpResponse::PayloadTooLarge()
+                .json(ErrorInformation::new("candidate_limit_exceeded", self)),
             Self::Unavailable => {
                 HttpResponse::ServiceUnavailable().json(ErrorInformation::new("Unavailable", self))
             }

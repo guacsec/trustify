@@ -198,11 +198,16 @@ pub struct RecommendReportSbom {
 }
 
 /// A deduplicated package entry in a recommendation report.
+///
+/// Each entry pairs one upstream package with one fixing target. The same upstream `purl` can
+/// therefore appear in several entries when more than one applicable fixing build exists; each
+/// entry keeps the advisory and vulnerabilities that address its own `recommended_purl`.
 #[derive(Serialize, Deserialize, Debug, ToSchema)]
 pub struct RecommendReportPackage {
     /// The upstream package PURL (type+namespace+name+version, no qualifiers).
     pub purl: String,
-    /// The recommended vendor-rebuilt PURL.
+    /// The vendor-rebuilt PURL of this fixing target. May differ from other entries that share
+    /// the same upstream `purl`.
     pub recommended_purl: String,
     /// Advisory ID that provides provenance for the recommendation.
     #[serde(skip_serializing_if = "Option::is_none")]
