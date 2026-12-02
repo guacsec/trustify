@@ -11,7 +11,7 @@ mod nvd;
 mod osv;
 mod quay;
 mod sbom;
-mod trustify;
+pub mod trustify;
 
 use crate::runner::{common::heartbeat::Heart, report::Report};
 pub use clearly_defined::*;
@@ -25,7 +25,7 @@ pub use nvd::*;
 pub use osv::*;
 pub use quay::*;
 pub use sbom::*;
-pub use trustify::*;
+pub use trustify::TrustifyImporter;
 
 use num_traits::cast::ToPrimitive;
 use std::{

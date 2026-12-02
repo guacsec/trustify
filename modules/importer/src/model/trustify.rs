@@ -1,9 +1,6 @@
-use crate::model::{CommonImporter, auth::CredentialSource};
+use crate::model::{CommonImporter, auth::Oidc};
 use serde::{Deserialize, Deserializer, de::Error};
-use std::{
-    fmt::{self, Debug, Formatter},
-    time::Duration,
-};
+use std::time::Duration;
 use trustify_common::time::duration_serde;
 use url::Url;
 use utoipa::ToSchema;
@@ -21,7 +18,7 @@ pub struct TrustifyImporter {
     pub source: Url,
 
     /// The kind of documents to import in this job.
-    pub r#type: TrustifyDocumentType,
+    pub r#type: DocumentType,
 
     /// How far before the previous successful run to recheck for late commits. Defaults to one hour.
     #[serde(
@@ -35,34 +32,16 @@ pub struct TrustifyImporter {
 
     /// Client credentials for an authenticated source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oidc: Option<TrustifyOidc>,
+    pub oidc: Option<Oidc>,
 }
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize, ToSchema, schemars::JsonSchema,
 )]
 #[serde(rename_all = "camelCase")]
-pub enum TrustifyDocumentType {
+pub enum DocumentType {
     Sbom,
     Advisory,
-}
-
-#[derive(Clone, PartialEq, Eq, Deserialize, serde::Serialize, ToSchema, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct TrustifyOidc {
-    pub issuer_url: Url,
-    pub client_id: String,
-    /// Prefer an environment or file credential reference for production.
-    pub client_secret: CredentialSource,
-}
-
-impl Debug for TrustifyOidc {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TrustifyOidc")
-            .field("issuer_url", &self.issuer_url)
-            .field("client_id", &self.client_id)
-            .finish_non_exhaustive()
-    }
 }
 
 fn default_overlap() -> Duration {

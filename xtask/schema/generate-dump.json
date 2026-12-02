@@ -969,7 +969,7 @@
         },
         "type": {
           "description": "The kind of documents to import in this job.",
-          "$ref": "#/$defs/TrustifyDocumentType"
+          "$ref": "#/$defs/DocumentType"
         },
         "overlap": {
           "description": "How far before the previous successful run to recheck for late commits. Defaults to one hour.",
@@ -980,7 +980,7 @@
           "description": "Client credentials for an authenticated source.",
           "anyOf": [
             {
-              "$ref": "#/$defs/TrustifyOidc"
+              "$ref": "#/$defs/Oidc"
             },
             {
               "type": "null"
@@ -994,14 +994,15 @@
         "type"
       ]
     },
-    "TrustifyDocumentType": {
+    "DocumentType": {
       "type": "string",
       "enum": [
         "sbom",
         "advisory"
       ]
     },
-    "TrustifyOidc": {
+    "Oidc": {
+      "description": "OIDC client credentials for authenticated importer requests.",
       "type": "object",
       "properties": {
         "issuerUrl": {
