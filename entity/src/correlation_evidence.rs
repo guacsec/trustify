@@ -20,6 +20,8 @@ pub struct Model {
     /// The factors of the confidence, see [`super::correlation_confidence_factors`]. Read them with
     /// [`super::correlation_evidence_detail`].
     pub confidence_factors_id: Uuid,
+    /// Optional SBOM-local set of context links, written atomically with this evidence.
+    pub context_set_id: Option<Uuid>,
     /// Source assertions which survived identity, version and product-context matching.
     /// Contains at least one source assertion reference.
     #[sea_orm(column_type = "JsonBinary")]

@@ -25,7 +25,10 @@ use std::{
     mem::take,
 };
 use tracing::{Instrument, info_span, instrument};
-use trustify_common::{db::chunk::chunked_with, purl::Purl};
+use trustify_common::{
+    db::{chunk::chunked_with, sql},
+    purl::Purl,
+};
 use trustify_entity::{
     advisory, advisory_vulnerability_score, advisory_vulnerability_upstream, assertion_context,
     correlation_evidence::AssertionStatus, correlation_evidence_context,
@@ -341,8 +344,7 @@ impl CorrelationService {
             .load_advisories(connection, advisory_ids.iter().copied())
             .await?;
         let vuln_titles = load_vulnerability_titles(&vuln_ids, connection).await?;
-        let contexts =
-            load_evidence_contexts(evidence_rows.iter().map(|e| e.id), connection).await?;
+        let contexts = load_evidence_contexts(sbom_id, evidence_rows, connection).await?;
         let remediations = load_evidence_remediations(evidence_rows, connection).await?;
         let upstream = load_upstream(evidence_rows, connection).await?;
         let scores = load_scores(&advisory_ids, &vuln_ids, connection).await?;
@@ -1151,35 +1153,81 @@ async fn load_evidence_remediations(
 
 /// The contexts of evidence, keyed by evidence ID, best confidence first.
 async fn load_evidence_contexts(
-    evidence_ids: impl IntoIterator<Item = Uuid>,
+    sbom_id: Uuid,
+    evidence: &[correlation_evidence_detail::Model],
     connection: &impl ConnectionTrait,
 ) -> Result<HashMap<Uuid, Vec<EvidenceContext>>, Error> {
-    let evidence_ids = evidence_ids.into_iter().collect::<Vec<_>>();
     let mut result = HashMap::<_, Vec<_>>::new();
-    for chunk in evidence_ids.chunks(5000) {
-        let links = correlation_evidence_context::Entity::find()
-            .filter(correlation_evidence_context::Column::EvidenceId.is_in(chunk.iter().copied()))
-            .find_also_related(assertion_context::Entity)
-            .all(connection)
-            .instrument(info_span!("loading evidence contexts"))
-            .await?;
-        for (link, context) in links {
-            let (name, category) = context
-                .map(|context| (context.name, context.category.map(Into::into)))
-                .unwrap_or_default();
+    #[derive(FromQueryResult)]
+    struct LinkDetail {
+        #[sea_orm(nested)]
+        link: correlation_evidence_context::Model,
+        name: Option<String>,
+        category: Option<assertion_context::AssertionContextCategory>,
+    }
+    impl LinkDetail {
+        fn into_context(self) -> Result<EvidenceContext, Error> {
+            Ok(EvidenceContext {
+                context_id: self.link.context_id,
+                name: self.name.unwrap_or_default(),
+                category: self.category.map(Into::into),
+                source: self.link.source.into(),
+                distance: u32::try_from(self.link.distance)?,
+                node_identifier: self.link.node_identifier,
+                context_identifier: self.link.context_identifier,
+                confidence: self.link.confidence,
+            })
+        }
+    }
+    let mut members = HashMap::<_, Vec<_>>::new();
+    for row in evidence {
+        if let Some(set_id) = row.context_set_id {
+            members.entry(set_id).or_default().push(row.id);
+        }
+    }
+    let sets: Vec<_> = members.keys().copied().collect();
+    for chunk in sets.chunks(5000) {
+        let links = LinkDetail::find_by_statement(sql(
+            "SELECT l.set_id AS evidence_id, l.context_id, l.source::text AS source, \
+                    l.distance, l.node_identifier, l.context_identifier, l.confidence, c.name, \
+                    c.category::text AS category \
+             FROM correlation_evidence_context_set_link l \
+             LEFT JOIN assertion_context c ON c.id = l.context_id \
+             WHERE l.sbom_id = $1 AND l.set_id = ANY($2::uuid[])",
+            [sbom_id.into(), chunk.to_vec().into()],
+        ))
+        .all(connection)
+        .instrument(info_span!("loading distinct evidence context sets"))
+        .await?;
+        for detail in links {
+            let set_id = detail.link.evidence_id;
+            let context = detail.into_context()?;
+            for evidence_id in &members[&set_id] {
+                result
+                    .entry(*evidence_id)
+                    .or_default()
+                    .push(context.clone());
+            }
+        }
+    }
+    // Ordinary/advisory writes can add links to evidence which also has a shared set.
+    for chunk in evidence.chunks(5000) {
+        let ids: Vec<_> = chunk.iter().map(|row| row.id).collect();
+        let links = LinkDetail::find_by_statement(sql(
+            "SELECT l.evidence_id, l.context_id, l.source::text AS source, l.distance, \
+                    l.node_identifier, l.context_identifier, l.confidence, c.name, c.category::text AS category \
+             FROM correlation_evidence_context l LEFT JOIN assertion_context c ON c.id = l.context_id \
+             WHERE l.evidence_id = ANY($1::uuid[])",
+            [ids.into()],
+        ))
+        .all(connection)
+        .instrument(info_span!("loading evidence contexts"))
+        .await?;
+        for detail in links {
             result
-                .entry(link.evidence_id)
+                .entry(detail.link.evidence_id)
                 .or_default()
-                .push(EvidenceContext {
-                    context_id: link.context_id,
-                    name,
-                    category,
-                    source: link.source.into(),
-                    distance: u32::try_from(link.distance)?,
-                    node_identifier: link.node_identifier,
-                    context_identifier: link.context_identifier,
-                    confidence: link.confidence,
-                });
+                .push(detail.into_context()?);
         }
     }
     for contexts in result.values_mut() {
@@ -1187,6 +1235,8 @@ async fn load_evidence_contexts(
             b.confidence
                 .total_cmp(&a.confidence)
                 .then_with(|| a.node_identifier.cmp(&b.node_identifier))
+                .then_with(|| a.context_id.cmp(&b.context_id))
+                .then_with(|| a.context_identifier.cmp(&b.context_identifier))
         });
     }
     Ok(result)

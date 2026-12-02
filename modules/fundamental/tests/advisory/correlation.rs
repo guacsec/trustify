@@ -211,13 +211,18 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
 
     // The latest semantics migration invalidates snapshots and gates incompatible workers.
     let migrations = Migrator::new(ctx.storage.clone(), Options::default()).migrations();
-    let migration = migrations
+    let context_sets = migrations
         .iter()
-        .find(|m| m.name() == "m0002790_correlation_verdict_snapshot_hash")
+        .find(|m| m.name() == "m0002810_share_evidence_context_sets")
+        .unwrap();
+    let evidence_view = migrations
+        .iter()
+        .find(|m| m.name() == "m0002840_evidence_detail_context_set")
         .unwrap();
     let tx = ctx.db.begin().await?;
     let manager = SchemaManager::new(&tx);
-    migration.down(&manager).await?;
+    evidence_view.down(&manager).await?;
+    context_sets.down(&manager).await?;
     tx.commit().await?;
     let db = ReadWrite::new(ctx.db.clone());
     assert!(!projection::run_step(&db, &WorkerConfig::default()).await?);
@@ -226,7 +231,9 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
         projection::state(&[sbom], &tx).await?[&sbom].status,
         FreshnessStatus::Stale
     );
-    migration.up(&SchemaManager::new(&tx)).await?;
+    let manager = SchemaManager::new(&tx);
+    context_sets.up(&manager).await?;
+    evidence_view.up(&manager).await?;
     let revision = tx
         .query_one_raw(sql(
             "SELECT resolver_version FROM correlation_verdict_revision",
@@ -234,7 +241,7 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
         ))
         .await?
         .unwrap();
-    assert_eq!(revision.try_get::<i32>("", "resolver_version")?, 3);
+    assert_eq!(revision.try_get::<i32>("", "resolver_version")?, 4);
     tx.commit().await?;
     publish(ctx).await?;
     assert_current(ctx, sbom, v1, VerdictStatus::Affected).await?;

@@ -589,6 +589,7 @@ async fn evidence_produces_verdict(ctx: &TrustifyContext) -> anyhow::Result<()> 
         extractor: Set("digest".to_string()),
         matched_value_id: Set(None),
         created_at: Set(time::OffsetDateTime::now_utc()),
+        context_set_id: Set(None),
         confidence_factors_id: Set(trustify_entity::correlation_confidence_factors::store(
             &ctx.db,
             serde_json::json!([]),
@@ -636,6 +637,7 @@ async fn include_unmatched_returns_components_without_evidence(
         extractor: Set("digest".to_string()),
         matched_value_id: Set(None),
         created_at: Set(time::OffsetDateTime::now_utc()),
+        context_set_id: Set(None),
         confidence_factors_id: Set(trustify_entity::correlation_confidence_factors::store(
             &ctx.db,
             serde_json::json!([]),

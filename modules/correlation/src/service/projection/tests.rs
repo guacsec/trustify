@@ -495,6 +495,83 @@ async fn computation_writes_only_changed_verdicts(ctx: &TrustifyContext) -> anyh
     Ok(())
 }
 
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn incremental_publication_leaves_unqueued_groups_and_consumes_only_seen_keys(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let db = db::ReadWrite::new(ctx.db.clone());
+    assert!(run_step(&db, &WorkerConfig::default()).await?);
+    let (initial, _, _) = published(id, &ctx.db).await?;
+    assert_eq!(initial.len(), 1);
+
+    add_evidence(id, "before-snapshot", &ctx.db).await?;
+    let reads = db.begin_read().await?;
+    let inputs = verdict_inputs(id, &reads).await?;
+    assert!(inputs.full_input_revision <= inputs.completed_input_revision);
+    assert!(
+        !published(id, &reads)
+            .await?
+            .0
+            .contains(&"before-snapshot".into())
+    );
+
+    add_evidence(id, "after-snapshot", &ctx.db).await?;
+    // A marker on an unqueued snapshot lets the test distinguish incremental resolving from
+    // a full pass, even if both only write changed snapshots.
+    ctx.db
+        .execute_raw(sql(
+            "UPDATE correlation_verdict SET snapshot_hash=''::bytea WHERE sbom_id=$1",
+            [id.into()],
+        ))
+        .await?;
+    let writes = ctx.db.begin().await?;
+    rebuild(
+        id,
+        verdict_revision(&reads).await?,
+        inputs,
+        1,
+        None,
+        &reads,
+        &writes,
+    )
+    .await?;
+    reads.rollback().await?;
+    writes.commit().await?;
+
+    let queued = EvidenceGroup::find_by_statement(sql(
+        "SELECT node_id, vulnerability_id FROM correlation_verdict_dirty_group WHERE sbom_id=$1",
+        [id.into()],
+    ))
+    .all(&ctx.db)
+    .await?;
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].node_id, "after-snapshot");
+    let (nodes, completed, current) = published(id, &ctx.db).await?;
+    assert!(nodes.contains(&"before-snapshot".into()));
+    assert!(!nodes.contains(&"after-snapshot".into()));
+    assert!(completed < current);
+    let untouched = ctx
+        .db
+        .query_one_raw(sql(
+            "SELECT count(*) FROM correlation_verdict WHERE sbom_id=$1 AND snapshot_hash=''::bytea",
+            [id.into()],
+        ))
+        .await?
+        .unwrap();
+    assert_eq!(untouched.try_get_by_index::<i64>(0)?, 1);
+
+    assert!(run_step(&db, &WorkerConfig::default()).await?);
+    assert!(
+        published(id, &ctx.db)
+            .await?
+            .0
+            .contains(&"after-snapshot".into())
+    );
+    Ok(())
+}
+
 /// Every node with a vulnerability carries its scores, not only the first one of a batch.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
@@ -698,7 +775,8 @@ async fn computation_publishes_its_snapshot(
     let db = db::ReadWrite::new(ctx.db.clone());
 
     let reads = db.begin_read().await?;
-    let seen = input_revision(id, &reads).await?;
+    let inputs = verdict_inputs(id, &reads).await?;
+    let seen = inputs.input_revision;
     let revision = verdict_revision(&reads).await?;
     if global_change {
         ctx.db
@@ -711,7 +789,7 @@ async fn computation_publishes_its_snapshot(
     }
 
     let writes = ctx.db.begin().await?;
-    rebuild(id, revision, seen, BATCH_SIZE, None, &reads, &writes).await?;
+    rebuild(id, revision, inputs, BATCH_SIZE, None, &reads, &writes).await?;
     reads.rollback().await?;
     writes.commit().await?;
 
@@ -754,7 +832,7 @@ async fn resolver_upgrade_during_computation_rejects_publication(
     let before = state(&[id], &ctx.db).await?.remove(&id).unwrap();
     let original = published(id, &ctx.db).await?;
     let reads = db.begin_read().await?;
-    let seen = input_revision(id, &reads).await?;
+    let inputs = verdict_inputs(id, &reads).await?;
     let revision = verdict_revision(&reads).await?;
     ctx.db
         .execute_unprepared(
@@ -763,7 +841,7 @@ async fn resolver_upgrade_during_computation_rejects_publication(
         .await?;
 
     let writes = ctx.db.begin().await?;
-    let result = rebuild(id, revision, seen, BATCH_SIZE, None, &reads, &writes).await;
+    let result = rebuild(id, revision, inputs, BATCH_SIZE, None, &reads, &writes).await;
     assert!(matches!(result, Err(Error::Conflict(_))));
     writes.rollback().await?;
     reads.rollback().await?;
