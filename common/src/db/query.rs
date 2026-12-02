@@ -89,32 +89,70 @@ impl Query {
         #[allow(clippy::unwrap_used)]
         let regex = LOCK.get_or_init(|| Regex::new(RE).unwrap());
 
-        fn encode(s: &str) -> String {
-            s.replace(r"\&", "\x07").replace(r"\|", "\x08")
+        fn split_escaped(s: &str, delimiter: char, omit_trailing_empty: bool) -> Vec<&str> {
+            let mut parts = Vec::new();
+            let mut start = 0;
+            let mut backslashes = 0;
+
+            for (index, ch) in s.char_indices() {
+                if ch == delimiter && backslashes % 2 == 0 {
+                    parts.push(&s[start..index]);
+                    start = index + ch.len_utf8();
+                }
+
+                if ch == '\\' {
+                    backslashes += 1;
+                } else {
+                    backslashes = 0;
+                }
+            }
+
+            let tail = &s[start..];
+            if !tail.is_empty() || !omit_trailing_empty {
+                parts.push(tail);
+            }
+            parts
         }
+
         fn decode(s: &str) -> String {
-            s.replace('\x07', "&")
-                .replace('\x08', "|")
-                .replace(r"\\", "\x08")
-                .replace('\\', "")
-                .replace('\x08', r"\")
+            let mut decoded = String::new();
+            let mut chars = s.chars();
+
+            while let Some(ch) = chars.next() {
+                if ch == '\\' {
+                    if let Some(escaped) = chars.next() {
+                        decoded.push(escaped);
+                    }
+                } else {
+                    decoded.push(ch);
+                }
+            }
+
+            decoded
         }
-        encode(&self.q)
-            .split_terminator('&')
+
+        split_escaped(&self.q, '&', true)
+            .into_iter()
             .map(|s| {
                 if let Some(capture) = regex.captures(s) {
                     // We have a filter: {field}{op}{value}
                     let field = Some(capture["field"].into());
                     #[allow(clippy::unwrap_used)] // regex ensures we won't panic
                     let op = Some(Operator::from_str(&capture["op"]).unwrap());
-                    let value = capture["value"].split('|').map(decode).collect();
+                    let value = split_escaped(&capture["value"], '|', false)
+                        .into_iter()
+                        .map(decode)
+                        .collect();
                     Constraint { field, op, value }
                 } else {
                     // We have a full-text search
                     Constraint {
                         field: None,
                         op: None,
-                        value: s.split('|').map(decode).collect(),
+                        value: split_escaped(s, '|', false)
+                            .into_iter()
+                            .map(decode)
+                            .collect(),
                     }
                 }
             })

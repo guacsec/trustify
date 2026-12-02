@@ -492,6 +492,39 @@ mod tests {
     }
 
     #[test(tokio::test)]
+    async fn purl_translate_does_not_swallow_constraint_after_trailing_backslash() {
+        let value = r"https://example.com/path\";
+        let purl = concat!(
+            "pkg:generic/demo@1.0?download_url=",
+            "https%3A%2F%2Fexample.com%2Fpath%5C&zz=last"
+        );
+        let translated = Purl::translate("=", purl).expect("must translate");
+        let parsed = q(&translated);
+
+        let trailing = parsed
+            .get_constraint_for_field("purl:qualifiers:download_url")
+            .expect("download_url constraint must remain intact");
+        assert_eq!(
+            trailing.to_string(),
+            format!("purl:qualifiers:download_url={value}")
+        );
+
+        let following = parsed
+            .get_constraint_for_field("purl:qualifiers:zz")
+            .expect("following constraint must not be swallowed");
+        assert_eq!(following.to_string(), "purl:qualifiers:zz=last");
+
+        let context = ValueContext::from([
+            ("purl:ty", "generic"),
+            ("purl:name", "demo"),
+            ("purl:version", "1.0"),
+            ("purl:qualifiers:download_url", value),
+            ("purl:qualifiers:zz", "last"),
+        ]);
+        assert!(parsed.apply(&context));
+    }
+
+    #[test(tokio::test)]
     async fn purl_encoding() -> Result<(), anyhow::Error> {
         let purl = Purl::from_str("pkg:npm/@fastify/this@that@3.8-%236.el8")?;
         assert_eq!(
