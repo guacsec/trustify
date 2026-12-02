@@ -15,7 +15,7 @@ pub struct TrustifyImporter {
     #[serde(flatten)]
     pub common: CommonImporter,
 
-    /// URL of the source instance, including any deployment path prefix.
+    /// HTTPS URL of the source instance, including any deployment path prefix.
     pub source: Url,
 
     /// The kind of documents to import in this job.
@@ -46,7 +46,7 @@ pub struct TrustifyImporter {
     #[schema(value_type = String, default = "30s")]
     timeout: StdDuration,
 
-    /// Client credentials for an authenticated source.
+    /// Client credentials for an authenticated source. The issuer must use HTTPS.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oidc: Option<Oidc>,
 }

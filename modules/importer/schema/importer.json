@@ -942,7 +942,7 @@
           "$ref": "#/$defs/Labels"
         },
         "source": {
-          "description": "URL of the source instance, including any deployment path prefix.",
+          "description": "HTTPS URL of the source instance, including any deployment path prefix.",
           "type": "string",
           "format": "uri"
         },
@@ -968,7 +968,7 @@
           "default": "30s"
         },
         "oidc": {
-          "description": "Client credentials for an authenticated source.",
+          "description": "Client credentials for an authenticated source. The issuer must use HTTPS.",
           "anyOf": [
             {
               "$ref": "#/$defs/Oidc"

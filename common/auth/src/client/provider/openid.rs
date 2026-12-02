@@ -191,8 +191,15 @@ impl OpenIdTokenProvider {
     }
 
     pub async fn with_config(config: OpenIdTokenProviderConfig) -> anyhow::Result<Self> {
+        Self::with_config_and_client_builder(config, reqwest::Client::builder()).await
+    }
+
+    /// Discover the issuer and obtain tokens using the caller's HTTP client policy.
+    pub async fn with_config_and_client_builder(
+        config: OpenIdTokenProviderConfig,
+        mut client: reqwest::ClientBuilder,
+    ) -> anyhow::Result<Self> {
         let issuer = Url::parse(&config.issuer_url).context("Parse issuer URL")?;
-        let mut client = reqwest::ClientBuilder::new();
 
         if config.tls_insecure {
             log::warn!("Using insecure TLS when contacting the OIDC issuer");

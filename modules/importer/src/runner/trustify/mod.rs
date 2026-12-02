@@ -14,7 +14,7 @@ use crate::{
     },
     server::RunOutput,
 };
-use reqwest::{Client, Response, StatusCode, header::ACCEPT_ENCODING};
+use reqwest::{Client, ClientBuilder, Response, StatusCode, header::ACCEPT_ENCODING};
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, JoinType, QueryFilter, QuerySelect, RelationTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -33,6 +33,8 @@ use uuid::Uuid;
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod tls_test;
 
 /// Watermark for the last completed run against this source and document type.
 #[derive(Deserialize, Serialize)]
@@ -56,7 +58,7 @@ struct Document {
 /// A failure that stops the run and retains its previous checkpoint.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    #[error("{0} must be an HTTP(S) URL without user info, query or fragment")]
+    #[error("{0} must be an HTTPS URL without user info, query or fragment")]
     Url(&'static str),
     #[error("ingestion cutoff is out of range")]
     Cutoff,
@@ -286,7 +288,10 @@ impl<'a> Source<'a> {
             Some(
                 timeout(
                     request_timeout,
-                    OpenIdTokenProvider::with_config(oidc.provider_config(credentials)?),
+                    OpenIdTokenProvider::with_config_and_client_builder(
+                        oidc.provider_config(credentials)?,
+                        https_client(),
+                    ),
                 )
                 .await?
                 .map_err(Error::Discovery)?,
@@ -294,7 +299,7 @@ impl<'a> Source<'a> {
         } else {
             None
         };
-        let client = Client::builder()
+        let client = https_client()
             .connect_timeout(request_timeout.min(Duration::from_secs(10)))
             .read_timeout(request_timeout)
             .build()?;
@@ -408,9 +413,17 @@ impl<'a> Source<'a> {
     }
 }
 
-/// Accept HTTP(S) base URLs without embedded credentials, queries or fragments.
+/// Require HTTPS for source and issuer requests and any redirects they follow.
+fn https_client() -> ClientBuilder {
+    let client = Client::builder().https_only(true);
+    #[cfg(test)]
+    let client = tls_test::trust_test_certificate(client);
+    client
+}
+
+/// Accept HTTPS base URLs without embedded credentials, queries or fragments.
 fn validate_url(url: &Url, field: &'static str) -> Result<(), Error> {
-    if matches!(url.scheme(), "http" | "https")
+    if url.scheme() == "https"
         && url.host().is_some()
         && url.username().is_empty()
         && url.password().is_none()

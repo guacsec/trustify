@@ -11405,7 +11405,7 @@ components:
           oidc:
             oneOf:
             - $ref: '#/components/schemas/Oidc'
-              description: Client credentials for an authenticated source.
+              description: Client credentials for an authenticated source. The issuer must use HTTPS.
             - type: 'null'
           overlap:
             type: string
@@ -11420,7 +11420,7 @@ components:
           source:
             type: string
             format: uri
-            description: URL of the source instance, including any deployment path prefix.
+            description: HTTPS URL of the source instance, including any deployment path prefix.
           timeout:
             type: string
             description: A positive duration for source reads and OIDC requests. Defaults to 30 seconds.
