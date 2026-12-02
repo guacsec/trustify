@@ -112,15 +112,6 @@ impl Loaded {
     }
 }
 
-fn job_label(status: RefreshJobStatus) -> &'static str {
-    match status {
-        RefreshJobStatus::Queued => "Queued",
-        RefreshJobStatus::Running => "Running",
-        RefreshJobStatus::Completed => "Completed",
-        RefreshJobStatus::Superseded => "Restarted for new settings",
-    }
-}
-
 /// Whether the job is still queued or running.
 fn is_active(job: &RefreshJob) -> bool {
     matches!(
@@ -145,41 +136,6 @@ fn eta(job: &RefreshJob, checked_at: OffsetDateTime) -> String {
     match job.estimated_completion_at {
         Some(at) => format!("{} remaining", approximate(at - checked_at)),
         None => "Estimating remaining time…".to_string(),
-    }
-}
-
-/// The progress of the active refresh job.
-///
-/// Documents ingested or invalidated while the job runs are added to its remaining work.
-fn job_progress(job: &RefreshJob) -> Html {
-    let done = job.processed + job.failed;
-    let total = done + job.remaining;
-    let value = if total == 0 {
-        1.0
-    } else {
-        done as f64 / total as f64
-    };
-    let variant = match job.failed {
-        0 => ProgressVariant::Default,
-        _ => ProgressVariant::Warning,
-    };
-    let value_text = match job.failed {
-        0 => format!("{} of {}", Number(done), Number(total)),
-        failed => format!(
-            "{} of {} ({} failed)",
-            Number(done),
-            Number(total),
-            Number(failed)
-        ),
-    };
-    html! {
-        <Progress
-            {value}
-            description={job_label(job.status)}
-            {variant}
-            {value_text}
-            size={ProgressSize::Small}
-        />
     }
 }
 
@@ -213,14 +169,53 @@ impl StageState {
     }
 }
 
-fn summary_card(title: &'static str, state: StageState) -> Html {
+/// A stage's state, and its overall progress below.
+fn summary_card(title: &'static str, state: StageState, progress: Html) -> Html {
     html! {
         <GridItem cols={[12.all(), 4.md()]}>
             <Card size={CardSize::Compact} full_height=true>
                 <CardTitle>{ title }</CardTitle>
-                <CardBody>{ state.label() }</CardBody>
+                <CardBody>
+                    <Stack gutter=true>
+                        <StackItem>{ state.label() }</StackItem>
+                        <StackItem>{ progress }</StackItem>
+                    </Stack>
+                </CardBody>
             </Card>
         </GridItem>
+    }
+}
+
+/// How many of all SBOMs are current in a stage, while some are pending. Without a total (from
+/// servers not reporting it), only the pending ones.
+fn coverage(description: &'static str, pending: u64, total: u64, failed: u64) -> Html {
+    if total == 0 {
+        return self::pending(pending);
+    }
+    if pending == 0 {
+        return Html::default();
+    }
+    let done = total.saturating_sub(pending);
+    let variant = match failed {
+        0 => ProgressVariant::Default,
+        _ => ProgressVariant::Warning,
+    };
+    html! {
+        <Progress
+            value={done as f64 / total as f64}
+            {description}
+            {variant}
+            value_text={format!("{} of {}", Number(done), Number(total))}
+            size={ProgressSize::Small}
+        />
+    }
+}
+
+/// Outstanding work without a known total, e.g. "1,234 pending".
+fn pending(count: u64) -> Html {
+    match count {
+        0 => Html::default(),
+        count => html! { <>{ Number(count) }{ " pending" }</> },
     }
 }
 
@@ -237,13 +232,14 @@ fn summary(overview: &FreshnessOverview) -> Html {
         .map_or(StageState::Unavailable, |lag| {
             StageState::of(lag.pending_advisories, lag.failed)
         });
-    let verdict = StageState::of(overview.verdict_lag.pending, overview.verdict_lag.failed);
+    let lag = &overview.verdict_lag;
+    let verdict = StageState::of(lag.pending, lag.failed);
     html! {
         <section aria-label="Correlation summary">
             <Grid gutter=true>
-                { summary_card("SBOM extraction", sbom) }
-                { summary_card("Advisory extraction", advisory) }
-                { summary_card("Verdicts", verdict) }
+                { summary_card("SBOM extraction", sbom, coverage("SBOMs extracted with current settings", overview.needs_refresh, overview.total, sbom_failures)) }
+                { summary_card("Advisory extraction", advisory, pending(overview.extraction_lag.as_ref().map_or(0, |lag| lag.pending_advisories))) }
+                { summary_card("Verdicts", verdict, coverage("SBOMs with current verdicts", lag.pending, lag.total, lag.failed)) }
             </Grid>
         </section>
     }
@@ -306,22 +302,36 @@ fn sbom_details(overview: &FreshnessOverview, job: Option<&RefreshJob>) -> Html 
             no_activity()
         };
     };
+    // The overall progress is shown in the summary card.
     html! {
-        <Stack gutter=true>
-            <StackItem>{ job_progress(job) }</StackItem>
+        <Stack>
             <StackItem>{ eta(job, overview.checked_at) }</StackItem>
             { for job.current.iter().map(|current| current_document("Refreshing", current, overview.checked_at)) }
         </Stack>
     }
 }
 
-/// How long the advisory rate is measured over.
+/// How long the rate of a queue is measured over.
 const RATE_WINDOW: Duration = Duration::minutes(5);
-/// How long the advisory rate must be measured for, to be meaningful.
+/// How long the rate of a queue must be measured for, to be meaningful.
 const RATE_MINIMUM: Duration = Duration::seconds(30);
 
-/// The number of pending advisories over time.
+/// The number of pending items of a queue over time.
 type PendingSamples = Vec<(OffsetDateTime, u64)>;
+
+/// The samples of the queues whose progress is only known from their size.
+#[derive(Default)]
+struct Queues {
+    advisories: PendingSamples,
+    verdicts: PendingSamples,
+}
+
+/// The net rates of [`Queues`], see [`queue_rate`].
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Rates {
+    advisories: Option<f64>,
+    verdicts: Option<f64>,
+}
 
 /// Add a sample, dropping the ones outside of the window.
 fn add_sample(samples: &mut PendingSamples, at: OffsetDateTime, pending: u64) {
@@ -329,9 +339,9 @@ fn add_sample(samples: &mut PendingSamples, at: OffsetDateTime, pending: u64) {
     samples.push((at, pending));
 }
 
-/// Net decrease in pending advisories per minute. Queue growth is a negative rate;
-/// completions cannot be inferred from queue size while new advisories arrive.
-fn advisory_rate(samples: &[(OffsetDateTime, u64)]) -> Option<f64> {
+/// Net decrease in pending items per minute. Queue growth is a negative rate;
+/// completions cannot be inferred from queue size while new work arrives.
+fn queue_rate(samples: &[(OffsetDateTime, u64)]) -> Option<f64> {
     let (first, last) = (samples.first()?.0, samples.last()?.0);
     let span = last - first;
     if span < RATE_MINIMUM {
@@ -349,12 +359,10 @@ fn rate_text(rate: Option<f64>, pending: u64) -> Option<String> {
     Some(match rate {
         None => "Measuring queue growth…".to_string(),
         Some(rate) if rate < 0.0 => format!(
-            "Queue growing by about {} per minute; new advisories are arriving faster than extraction completes",
+            "Queue growing by about {} per minute; new work is arriving faster than it completes",
             Number((-rate).round() as u64)
         ),
-        Some(0.0) => {
-            "Queue size unchanged; new arrivals may offset completed extractions".to_string()
-        }
+        Some(0.0) => "Queue size unchanged; new arrivals may offset completed work".to_string(),
         Some(rate) => format!(
             "Queue shrinking by about {} per minute, {} remaining at this rate",
             Number(rate.round() as u64),
@@ -377,34 +385,45 @@ fn advisory_details(
     }
     html! {
         <Stack gutter=true>
-            if let Some(text) = rate_text(rate, lag.pending_advisories) {
-                <StackItem>{ text }</StackItem>
-            }
+            <StackItem>
+                <Stack>
+                    if let Some(text) = rate_text(rate, lag.pending_advisories) {
+                        <StackItem>{ text }</StackItem>
+                    }
+                    { for lag.current.iter().map(|current| html! {
+                        <StackItem>
+                            { format!(
+                                "Extracting {}, started {} ago",
+                                current.identifier,
+                                approximate(checked_at - current.started_at)
+                            ) }
+                        </StackItem>
+                    }) }
+                </Stack>
+            </StackItem>
             { oldest("Oldest pending change", lag.oldest_pending_at.as_ref()) }
             if lag.failed > 0 {
                 <StackItem>{ format!("{} waiting for retry; see server logs.", Number(lag.failed)) }</StackItem>
             }
-            { for lag.current.iter().map(|current| html! {
-                <StackItem>
-                    { format!(
-                        "Extracting {}, started {} ago",
-                        current.identifier,
-                        approximate(checked_at - current.started_at)
-                    ) }
-                </StackItem>
-            }) }
         </Stack>
     }
 }
 
 /// Verdict computation: snapshots resolved from the extracted evidence.
-fn verdict_details(lag: &VerdictLag, checked_at: OffsetDateTime) -> Html {
+fn verdict_details(lag: &VerdictLag, rate: Option<f64>, checked_at: OffsetDateTime) -> Html {
     if lag.current.is_empty() && lag.oldest_pending_at.is_none() && lag.failed == 0 {
         return no_activity();
     }
     html! {
         <Stack gutter=true>
-            { for lag.current.iter().map(|current| current_document("Computing the verdicts of", current, checked_at)) }
+            <StackItem>
+                <Stack>
+                    if let Some(text) = rate_text(rate, lag.pending) {
+                        <StackItem>{ text }</StackItem>
+                    }
+                    { for lag.current.iter().map(|current| current_document("Computing the verdicts of", current, checked_at)) }
+                </Stack>
+            </StackItem>
             { oldest("Oldest outstanding work", lag.oldest_pending_at.as_ref()) }
             if lag.failed > 0 {
                 <StackItem>{ format!("{} waiting for retry; see server logs.", Number(lag.failed)) }</StackItem>
@@ -584,8 +603,8 @@ pub fn freshness_page() -> Html {
     let in_flight = use_mut_ref(|| 0usize);
     // The last loaded view, readable by the request without re-running the effect.
     let last = use_mut_ref(|| None::<View>);
-    let samples = use_mut_ref(PendingSamples::new);
-    let rate = use_state(|| None::<f64>);
+    let samples = use_mut_ref(Queues::default);
+    let rate = use_state(Rates::default);
     let total = view.as_ref().and_then(|v| v.total);
     let pagination = use_stored_pagination("correlation-status", total);
     let failure_page = use_state(|| 0usize);
@@ -665,15 +684,17 @@ pub fn freshness_page() -> Html {
                     if !pending.get() {
                         match loaded {
                             Ok(data) => {
+                                let mut samples = samples.borrow_mut();
+                                let at = data.overview.checked_at;
+                                let mut rates = Rates::default();
                                 if let Some(lag) = &data.overview.extraction_lag {
-                                    let mut samples = samples.borrow_mut();
-                                    add_sample(
-                                        &mut samples,
-                                        data.overview.checked_at,
-                                        lag.pending_advisories,
-                                    );
-                                    rate.set(advisory_rate(&samples));
+                                    add_sample(&mut samples.advisories, at, lag.pending_advisories);
+                                    rates.advisories = queue_rate(&samples.advisories);
                                 }
+                                let pending = data.overview.verdict_lag.pending;
+                                add_sample(&mut samples.verdicts, at, pending);
+                                rates.verdicts = queue_rate(&samples.verdicts);
+                                rate.set(rates);
                                 *last.borrow_mut() = Some(data.clone());
                                 view.set(Some(data));
                                 error.set(None);
@@ -737,14 +758,14 @@ pub fn freshness_page() -> Html {
                             title={tab_title("Advisory extraction", data.overview.extraction_lag.as_ref().map(|lag| lag.pending_advisories))}>
                             if *tab == StatusTab::AdvisoryExtraction {
                                 <div class="pf-v6-u-pt-md">
-                                    { advisory_details(data.overview.extraction_lag.as_ref(), *rate, data.overview.checked_at) }
+                                    { advisory_details(data.overview.extraction_lag.as_ref(), rate.advisories, data.overview.checked_at) }
                                 </div>
                             }
                         </Tab<StatusTab>>
                         <Tab<StatusTab> index={StatusTab::Verdicts} title={tab_title("Verdicts", Some(data.overview.verdict_lag.pending))}>
                             if *tab == StatusTab::Verdicts {
                                 <div class="pf-v6-u-pt-md">
-                                    { verdict_details(&data.overview.verdict_lag, data.overview.checked_at) }
+                                    { verdict_details(&data.overview.verdict_lag, rate.verdicts, data.overview.checked_at) }
                                 </div>
                             }
                         </Tab<StatusTab>>
@@ -854,30 +875,30 @@ fn pending_documents(
 
 #[cfg(test)]
 mod test {
-    use super::{PendingSamples, add_sample, advisory_rate, approximate, rate_text};
+    use super::{PendingSamples, add_sample, approximate, queue_rate, rate_text};
     use time::{Duration, OffsetDateTime};
 
     #[test]
-    fn advisory_rates() {
+    fn queue_rates() {
         let start = OffsetDateTime::UNIX_EPOCH;
         let mut samples = PendingSamples::new();
         add_sample(&mut samples, start, 1000);
-        assert_eq!(advisory_rate(&samples), None);
+        assert_eq!(queue_rate(&samples), None);
 
         // New arrivals outweigh completed extractions, even with decreases between polls.
         add_sample(&mut samples, start + Duration::seconds(30), 990);
         add_sample(&mut samples, start + Duration::seconds(60), 1500);
         add_sample(&mut samples, start + Duration::seconds(120), 1480);
-        assert_eq!(advisory_rate(&samples), Some(-240.0));
+        assert_eq!(queue_rate(&samples), Some(-240.0));
 
         // old samples drop out of the window
         add_sample(&mut samples, start + Duration::minutes(10), 1480);
         add_sample(&mut samples, start + Duration::minutes(11), 1480);
         assert_eq!(samples.len(), 2);
-        assert_eq!(advisory_rate(&samples), Some(0.0));
+        assert_eq!(queue_rate(&samples), Some(0.0));
 
         add_sample(&mut samples, start + Duration::minutes(12), 1360);
-        assert_eq!(advisory_rate(&samples), Some(60.0));
+        assert_eq!(queue_rate(&samples), Some(60.0));
     }
 
     #[test]
@@ -889,12 +910,12 @@ mod test {
         );
         assert_eq!(
             rate_text(Some(0.0), 5).as_deref(),
-            Some("Queue size unchanged; new arrivals may offset completed extractions")
+            Some("Queue size unchanged; new arrivals may offset completed work")
         );
         assert_eq!(
             rate_text(Some(-20.0), 5).as_deref(),
             Some(
-                "Queue growing by about 20 per minute; new advisories are arriving faster than extraction completes"
+                "Queue growing by about 20 per minute; new work is arriving faster than it completes"
             )
         );
         assert!(rate_text(Some(15.0), 1800).is_some_and(|text| {

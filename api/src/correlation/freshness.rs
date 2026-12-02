@@ -61,6 +61,9 @@ pub struct VerdictFreshness {
 pub struct VerdictLag {
     /// Includes work currently being processed and work implied by global invalidation.
     pub pending: u64,
+    /// All SBOMs with verdicts to compute, pending or not. Zero from servers that don't report it.
+    #[serde(default)]
+    pub total: u64,
     pub failed: u64,
     pub oldest_pending_at: Option<OffsetDateTime>,
     /// The SBOMs whose verdicts are being computed right now, by when they started, with the
