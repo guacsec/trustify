@@ -4034,7 +4034,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecommendReportResponse'
         '413':
-          description: Total package count across requested SBOMs exceeds the configured limit
+          description: Input package count or expanded candidate target count exceeds the configured report limit
         '422':
           description: Endpoint disabled — TRUSTD_RECOMMEND_PATTERNS not configured
   /api/v3/purl/{key}:
@@ -10182,7 +10182,12 @@ components:
           minimum: 0
     RecommendReportPackage:
       type: object
-      description: A deduplicated package entry in a recommendation report.
+      description: |-
+        A deduplicated package entry in a recommendation report.
+
+        Each entry pairs one upstream package with one fixing target. The same upstream `purl` can
+        therefore appear in several entries when more than one applicable fixing build exists; each
+        entry keeps the advisory and vulnerabilities that address its own `recommended_purl`.
       required:
       - purl
       - recommended_purl
@@ -10205,7 +10210,9 @@ components:
           description: The upstream package PURL (type+namespace+name+version, no qualifiers).
         recommended_purl:
           type: string
-          description: The recommended vendor-rebuilt PURL.
+          description: |-
+            The vendor-rebuilt PURL of this fixing target. May differ from other entries that share
+            the same upstream `purl`.
         vulnerabilities:
           type: array
           items:

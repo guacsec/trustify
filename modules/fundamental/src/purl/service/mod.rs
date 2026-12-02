@@ -146,8 +146,11 @@ struct VersionGroup {
     sbom_ids: Vec<Uuid>,
 }
 
-/// A winning vendor recommendation for an upstream package, assembled during report generation.
-struct ReportWinner {
+/// A vendor fixing target retained for an upstream package during report generation.
+///
+/// Several targets can share the same `upstream_purl`, each carrying the evidence of its own
+/// advisory instead of evidence merged from another build.
+struct ReportFixingTarget {
     upstream_purl: String,
     recommended_purl: String,
     verdicts: Vec<QueryVerdict>,
@@ -161,7 +164,7 @@ enum ReportVerdictStatus {
     NotAffected,
 }
 
-/// Group key for report rows, preserving the correlation winner's status and provenance.
+/// Group key for report rows, preserving each target's resolved status and provenance.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct ReportPackageKey {
     purl: String,
@@ -1691,7 +1694,9 @@ impl PurlService {
     ///
     /// For each SBOM package whose upstream version can be matched to a vendor rebuild via
     /// `recommend_patterns`, the report collects: the recommended vendor PURL, associated
-    /// vulnerabilities, the advisory that reported the status, and which SBOMs contain the package.
+    /// vulnerabilities, the advisory that reported the status, and which SBOMs contain the
+    /// package. Every applicable fixing build is retained as its own row, so a single upstream
+    /// package can appear once per fixing target while the impact summary still counts it once.
     #[instrument(skip(self, connection), err(level=tracing::Level::INFO))]
     pub async fn report_for_sboms(
         &self,
@@ -1800,17 +1805,43 @@ impl PurlService {
             .await?;
         let candidates = Self::fetch_versioned_purls_by_base(&base_purls, connection).await?;
 
-        // Pattern-match each (base, version) to find its matching candidates, highest first.
+        // Bound the total context/target expansion before cloning or resolving fixing evidence.
+        // Matching patterns and equivalent SBOM contexts do not multiply the same target.
         let mut groups = Vec::with_capacity(version_groups.len());
+        let mut candidate_count = 0;
         for (key, group) in &version_groups {
             let Ok(input_version) = lenient_semver::parse(&key.version) else {
                 continue;
             };
-            let matching = Self::matching_candidates(
-                &self.recommend_patterns,
-                &input_version,
-                candidates.by_base.get(&key.base_purl_id),
-            );
+            let installed_vendor_build = self
+                .recommend_patterns
+                .iter()
+                .any(|pattern| Self::matches_vendor_patch(pattern, &input_version, &key.version));
+            let mut matching = Vec::new();
+            for candidate in candidates
+                .by_base
+                .get(&key.base_purl_id)
+                .into_iter()
+                .flatten()
+            {
+                if !self.recommend_patterns.iter().any(|pattern| {
+                    Self::matches_vendor_patch(pattern, &input_version, &candidate.version)
+                }) {
+                    continue;
+                }
+                // Preserve the existing recommendation build ordering, but never expose an older
+                // target for an installed vendor build. Unrebuilt inputs still retain every fix.
+                if installed_vendor_build && candidate.version < key.version {
+                    continue;
+                }
+                if candidate_count == self.report_package_limit {
+                    return Err(Error::ReportCandidateLimit {
+                        limit: self.report_package_limit,
+                    });
+                }
+                candidate_count += 1;
+                matching.push(candidate);
+            }
             if !matching.is_empty() {
                 groups.push((key, group, matching));
             }
@@ -1822,15 +1853,16 @@ impl PurlService {
             .map(|base| (base.id, base))
             .collect::<HashMap<_, _>>();
         let correlation = CorrelationService::default();
+        // Reports enumerate every matching target instead of selecting a single best build.
+        // Prepare evidence once, then keep only effective Fixed/NotAffected targets per context.
         let queries = groups
             .iter()
             .flat_map(|(key, _, matching)| {
                 let Some(base) = bases_by_id.get(&key.base_purl_id) else {
                     return Vec::new();
                 };
-                candidates
-                    .selection_candidates(matching)
-                    .into_iter()
+                matching
+                    .iter()
                     .map(|vp| candidates.candidate_query(base, vp))
                     .collect::<Vec<_>>()
             })
@@ -1838,20 +1870,23 @@ impl PurlService {
         let prepared = correlation
             .prepare_purl_candidates(&queries, connection)
             .await?;
-        let mut winners: Vec<ReportWinner> = Vec::new();
+        let mut fixing_targets: Vec<ReportFixingTarget> = Vec::new();
 
         for (key, group, matching) in groups {
             let Some(base) = bases_by_id.get(&key.base_purl_id) else {
                 continue;
             };
-            let targets = candidates
-                .selection_candidates(&matching)
+            let targets = matching
                 .into_iter()
-                .map(|vp| candidates.candidate_query(base, vp).0)
+                .map(|vp| (vp, candidates.candidate_query(base, vp).0))
+                .collect::<Vec<_>>();
+            let target_purls = targets
+                .iter()
+                .map(|(_, purl)| purl.clone())
                 .collect::<Vec<_>>();
             let mut verdicts = CorrelationService::query_prepared_purl_candidates(
                 &prepared,
-                &targets,
+                &target_purls,
                 &ResolutionRequest {
                     component_provider: group.component_provider.clone(),
                     ..Default::default()
@@ -1864,9 +1899,6 @@ impl PurlService {
             .into_iter()
             .map(|(purl, result)| (purl.version_uuid(), result))
             .collect::<HashMap<_, _>>();
-            let Some(winner_vp) = candidates.select_winner(&matching, &verdicts) else {
-                continue;
-            };
 
             let upstream_purl = Purl {
                 ty: group.purl_type.clone(),
@@ -1877,27 +1909,30 @@ impl PurlService {
             }
             .to_string();
 
-            let recommended_purl = Purl {
-                ty: group.purl_type.clone(),
-                namespace: group.namespace.clone(),
-                name: group.name.clone(),
-                version: Some(winner_vp.version.clone()),
-                qualifiers: Default::default(),
+            for (target, purl) in targets {
+                let Some(result) = verdicts.remove(&target.id) else {
+                    continue;
+                };
+                // Only an effective Fixed/NotAffected verdict addresses this build. Affected and
+                // UnderInvestigation verdicts stay unaddressed, exactly as before.
+                if !result.verdicts.iter().any(|verdict| {
+                    matches!(
+                        verdict.status,
+                        VerdictStatus::Fixed | VerdictStatus::NotAffected
+                    )
+                }) {
+                    continue;
+                }
+                fixing_targets.push(ReportFixingTarget {
+                    upstream_purl: upstream_purl.clone(),
+                    recommended_purl: purl.to_string(),
+                    verdicts: result.verdicts,
+                    found_in: group.sbom_ids.clone(),
+                });
             }
-            .to_string();
-
-            winners.push(ReportWinner {
-                upstream_purl,
-                recommended_purl,
-                verdicts: verdicts
-                    .remove(&winner_vp.id)
-                    .map(|result| result.verdicts)
-                    .unwrap_or_default(),
-                found_in: group.sbom_ids.clone(),
-            });
         }
 
-        if winners.is_empty() {
+        if fixing_targets.is_empty() {
             let sboms = sbom_ids
                 .iter()
                 .map(|id| RecommendReportSbom {
@@ -1917,12 +1952,12 @@ impl PurlService {
         let mut sbom_addressable: HashMap<Uuid, HashSet<String>> = HashMap::new();
         let mut sbom_vulns: HashMap<Uuid, HashSet<String>> = HashMap::new();
         let mut package_rows = HashMap::<ReportPackageKey, ReportPackageAccumulator>::new();
-        for winner in &winners {
-            // Reuse the selected result from this exact provider/product context; never
-            // re-extract the winner or turn raw fixing metadata into addressability.
+        for target in &fixing_targets {
+            // Reuse the resolved result from this exact provider/product context; never
+            // re-extract the target or turn raw fixing metadata into addressability.
             let mut resolved_groups =
                 HashMap::<(ReportVerdictStatus, Option<String>), BTreeSet<String>>::new();
-            for verdict in &winner.verdicts {
+            for verdict in &target.verdicts {
                 let status = match verdict.status {
                     VerdictStatus::Fixed => ReportVerdictStatus::Fixed,
                     VerdictStatus::NotAffected => ReportVerdictStatus::NotAffected,
@@ -1945,11 +1980,11 @@ impl PurlService {
                 continue;
             }
 
-            for sbom_id in &winner.found_in {
+            for sbom_id in &target.found_in {
                 sbom_addressable
                     .entry(*sbom_id)
                     .or_default()
-                    .insert(winner.upstream_purl.clone());
+                    .insert(target.upstream_purl.clone());
                 for vulnerabilities in resolved_groups.values() {
                     for vuln in vulnerabilities {
                         sbom_vulns.entry(*sbom_id).or_default().insert(vuln.clone());
@@ -1959,11 +1994,11 @@ impl PurlService {
 
             for ((status, advisory_id), vulnerabilities) in resolved_groups {
                 let key = ReportPackageKey {
-                    purl: winner.upstream_purl.clone(),
-                    recommended_purl: winner.recommended_purl.clone(),
+                    purl: target.upstream_purl.clone(),
+                    recommended_purl: target.recommended_purl.clone(),
                     status,
                     advisory_id,
-                    found_in: winner.found_in.clone(),
+                    found_in: target.found_in.clone(),
                 };
                 let package = package_rows.entry(key).or_default();
                 package.vulnerabilities.extend(vulnerabilities);
