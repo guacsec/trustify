@@ -1,3 +1,4 @@
+use super::tls_test::MockServer;
 use super::*;
 use crate::{
     model::{ImporterConfiguration, auth::CredentialConfig},
@@ -8,7 +9,7 @@ use test_log::test;
 use trustify_common::db::ReadWrite;
 use trustify_test_context::TrustifyContext;
 use wiremock::{
-    Mock, MockBuilder, MockServer, ResponseTemplate,
+    Mock, MockBuilder, ResponseTemplate,
     matchers::{body_string, header, method, path, query_param},
 };
 
@@ -66,7 +67,7 @@ fn document(resource: &str, id: Uuid) -> MockBuilder {
 
 #[test(tokio::test)]
 async fn configuration_validates_and_round_trips_settings() -> anyhow::Result<()> {
-    let server = MockServer::start().await;
+    let server = MockServer::start().await?;
     let mut value = configuration(&server, "sbom");
     let parsed = parse_configuration(value.clone())?;
     assert_eq!(parsed.overlap(), time::Duration::hours(1));
@@ -94,7 +95,7 @@ async fn configuration_validates_and_round_trips_settings() -> anyhow::Result<()
 
 #[test(tokio::test)]
 async fn source_read_honors_configured_timeout() -> anyhow::Result<()> {
-    let server = MockServer::start().await;
+    let server = MockServer::start().await?;
     let mut config = configuration(&server, "sbom");
     config["trustify"]["timeout"] = json!("200ms");
     let config = parse_configuration(config)?;
@@ -117,7 +118,7 @@ async fn source_read_honors_configured_timeout() -> anyhow::Result<()> {
 
 #[test(tokio::test)]
 async fn source_follows_redirects() -> anyhow::Result<()> {
-    let server = MockServer::start().await;
+    let server = MockServer::start().await?;
     let config = parse_configuration(configuration(&server, "sbom"))?;
     list("/source/api/v3/sbom", "sbom_id", "", 100)
         .respond_with(ResponseTemplate::new(302).insert_header("location", "/redirected"))
@@ -135,12 +136,52 @@ async fn source_follows_redirects() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[test(tokio::test)]
+async fn source_rejects_plain_http_and_downgrade_redirects() -> anyhow::Result<()> {
+    let server = MockServer::start().await?;
+    let http = wiremock::MockServer::start().await;
+    let mut config = configuration(&server, "sbom");
+    config["trustify"]["source"] = json!(http.uri());
+    let insecure = parse_configuration(config)?;
+    assert!(matches!(
+        Source::new(&insecure, &CredentialConfig::default()).await,
+        Err(Error::Url("source"))
+    ));
+
+    let mut config = configuration(&server, "sbom");
+    config["trustify"]["oidc"] = json!({
+        "issuerUrl": http.uri(),
+        "clientId": "client",
+        "clientSecret": { "type": "inline", "value": "secret" }
+    });
+    let insecure = parse_configuration(config)?;
+    assert!(matches!(
+        Source::new(&insecure, &CredentialConfig::default()).await,
+        Err(Error::Url("OIDC issuer"))
+    ));
+
+    list("/source/api/v3/sbom", "sbom_id", "", 100)
+        .respond_with(ResponseTemplate::new(302).insert_header("location", http.uri()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let config = parse_configuration(configuration(&server, "sbom"))?;
+    let mut source = Source::new(&config, &CredentialConfig::default()).await?;
+    assert!(source.list("", None).await.is_err());
+    assert!(
+        http.received_requests()
+            .await
+            .is_some_and(|requests| requests.is_empty())
+    );
+    Ok(())
+}
+
 #[test_context(TrustifyContext)]
 #[test(tokio::test)]
 async fn imports_all_pages_and_downloads_only_missing_sboms(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
-    let server = MockServer::start().await;
+    let server = MockServer::start().await?;
     let resource = "/source/api/v3/sbom";
     let first = Uuid::from_u128(1);
     let second = Uuid::from_u128(2);
@@ -215,7 +256,7 @@ async fn imports_all_pages_and_downloads_only_missing_sboms(
 async fn imports_late_advisory_through_legacy_api_with_oidc(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
-    let server = MockServer::start().await;
+    let server = MockServer::start().await?;
     let resource = "/source/api/v2/advisory";
     let mut config = configuration(&server, "advisory");
     let issuer = format!("{}/issuer", server.uri());
@@ -334,7 +375,7 @@ async fn imports_late_advisory_through_legacy_api_with_oidc(
 async fn preserves_checkpoint_on_failure_or_cancellation(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
-    let server = MockServer::start().await;
+    let server = MockServer::start().await?;
     let resource = "/source/api/v3/sbom";
     let config = parse_configuration(configuration(&server, "sbom"))?;
     let checkpoint = json!({ "trustify": {

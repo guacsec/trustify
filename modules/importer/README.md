@@ -61,7 +61,8 @@ The entries land in the `exploit` table and are exposed by
 
 Create one job for each document type at `POST /api/v3/importer/{name}` on the
 destination. The source URL is the instance root, including any deployment
-prefix. The importer supports the current v3 API and the v2 API in Trustify 0.4.
+prefix. Use HTTPS for the source and for any OIDC issuer. The importer
+supports the current v3 API and the v2 API in Trustify 0.4.
 
 For `source-sboms`, send the following JSON.
 
