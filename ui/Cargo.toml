@@ -12,7 +12,7 @@ web = [
     "dep:build-info", "dep:build-info-build",
     "dep:cpe", "dep:packageurl", "dep:browser-panic-hook", "dep:csaf-rs", "dep:cve", "dep:cvss", "dep:gloo-file",
     "dep:gloo-net", "dep:gloo-timers", "dep:gloo-utils", "dep:js-sys", "dep:log",
-    "dep:monaco-yew", "dep:osv", "dep:patternfly-yew", "dep:serde", "dep:serde_json",
+    "dep:monaco-yaml", "dep:monaco-yew", "dep:osv", "dep:patternfly-yew", "dep:serde", "dep:serde_json",
     "dep:serde-saphyr", "dep:thiserror", "dep:time", "dep:tracing", "dep:trustify-api",
     "dep:trustify-client", "dep:url", "dep:uuid", "dep:wasm-bindgen",
     "dep:wasm-bindgen-futures", "dep:wasm-logger", "dep:web-sys", "dep:yew",
@@ -42,6 +42,7 @@ gloo-timers = { version = "0.4", optional = true }
 gloo-utils = { version = "0.3", optional = true }
 js-sys = { version = "0.3", optional = true }
 log = { version = "0.4", optional = true }
+monaco-yaml = { workspace = true, optional = true }
 monaco-yew = { workspace = true, optional = true }
 osv = { workspace = true, features = ["schema"], optional = true }
 patternfly-yew = { version = "0.10", features = ["tree"], optional = true }
