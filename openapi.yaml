@@ -11408,8 +11408,14 @@ components:
             - type: 'null'
           overlap:
             type: string
-            description: How far before the previous successful run to recheck for late commits. Defaults to one hour.
+            description: A positive duration to recheck before the previous successful run. Defaults to one hour.
             default: 1h
+          pageSize:
+            type: integer
+            format: int64
+            description: Maximum number of documents to request per page.
+            default: 100
+            minimum: 1
           source:
             type: string
             format: uri

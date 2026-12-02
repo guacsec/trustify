@@ -971,8 +971,15 @@
           "description": "The kind of documents to import in this job.",
           "$ref": "#/$defs/DocumentType"
         },
+        "pageSize": {
+          "description": "Maximum number of documents to request per page.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1,
+          "default": 100
+        },
         "overlap": {
-          "description": "How far before the previous successful run to recheck for late commits. Defaults to one hour.",
+          "description": "A positive duration to recheck before the previous successful run. Defaults to one hour.",
           "$ref": "#/$defs/DurationString",
           "default": "1h"
         },

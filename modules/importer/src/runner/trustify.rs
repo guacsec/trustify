@@ -1,5 +1,9 @@
 use crate::{
-    model::{TrustifyImporter, auth::AuthError, trustify::DocumentType},
+    model::{
+        TrustifyImporter,
+        auth::{AuthError, CredentialConfig},
+        trustify::DocumentType,
+    },
     runner::{
         ImportRunner,
         context::RunContext,
@@ -12,14 +16,12 @@ use reqwest::{Client, Response, StatusCode, header::ACCEPT_ENCODING, redirect::P
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, JoinType, QueryFilter, QuerySelect, RelationTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashSet, time::Duration};
+use std::{collections::HashSet, num::NonZeroU64, time::Duration};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::time::{error::Elapsed, timeout};
-use trustify_auth::client::{
-    Error as TokenError, OpenIdTokenProvider, TokenInjector, TokenProvider,
-};
-use trustify_common::model::PaginatedResults;
-use trustify_entity::{advisory, sbom, source_document};
+use trustify_auth::client::{Error as TokenError, OpenIdTokenProvider, TokenInjector};
+use trustify_common::{db::chunk::chunked_with, model::PaginatedResults};
+use trustify_entity::{advisory, labels::Labels, sbom, source_document};
 use trustify_module_ingestor::{
     graph::Graph,
     service::{Cache, Error as IngestError, Format, IngestorService},
@@ -30,7 +32,6 @@ use uuid::Uuid;
 #[cfg(test)]
 mod test;
 
-const PAGE_SIZE: usize = 100;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Deserialize, Serialize)]
@@ -54,8 +55,8 @@ struct Document {
 enum Error {
     #[error("{0} must be an HTTP(S) URL without user info, query or fragment")]
     Url(&'static str),
-    #[error("overlap is zero or out of range")]
-    Overlap,
+    #[error("ingestion cutoff is out of range")]
+    Cutoff,
     #[error("invalid Trustify importer checkpoint")]
     Checkpoint(#[from] serde_json::Error),
     #[error("failed to format the ingestion cutoff")]
@@ -136,152 +137,30 @@ impl ImportRunner {
         report: &mut ReportBuilder,
     ) -> Result<Value, Error> {
         context.check_canceled(|| Error::Canceled).await?;
-        validate_url(&config.source, "source")?;
-        let previous: Option<Checkpoint> = continuation
-            .get("trustify")
-            .map(Checkpoint::deserialize)
-            .transpose()?;
-        let overlap = time::Duration::try_from(config.overlap).map_err(|_| Error::Overlap)?;
-        if overlap.is_zero() {
-            return Err(Error::Overlap);
-        }
-        let lower_bound = match previous.filter(|previous| {
-            previous.source == config.source && previous.document_type == config.r#type
-        }) {
-            Some(previous) => {
-                // The source assigns ingested before commit. Reread this window for late rows.
-                let cutoff = previous
-                    .run_start
-                    .checked_sub(overlap)
-                    .ok_or(Error::Overlap)?;
-                format!("ingested>={}", cutoff.format(&Rfc3339)?)
-            }
-            None => String::new(),
-        };
-
-        let provider = match &config.oidc {
-            Some(oidc) => {
-                validate_url(&oidc.issuer_url, "OIDC issuer")?;
-                Some(
-                    timeout(
-                        REQUEST_TIMEOUT,
-                        OpenIdTokenProvider::with_config(
-                            oidc.provider_config(&self.credential_config)?,
-                        ),
-                    )
-                    .await?
-                    .map_err(Error::Discovery)?,
-                )
-            }
-            None => None,
-        };
-        let token_provider: &dyn TokenProvider = match &provider {
-            Some(provider) => provider,
-            None => &(),
-        };
-        let client = Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(REQUEST_TIMEOUT)
-            .redirect(Policy::none())
-            .build()?;
-        let (resource, id_field, format) = match config.r#type {
-            DocumentType::Sbom => ("sbom", "sbom_id", Format::SBOM),
-            DocumentType::Advisory => ("advisory", "id", Format::Advisory),
-        };
+        let lower_bound = ingestion_filter(config, continuation)?;
+        let mut source = Source::new(config, &self.credential_config).await?;
         let ingestor =
             IngestorService::new(Graph::new(), self.storage.clone(), self.analysis.clone());
-        let mut version = "v3";
-        let mut cursor: Option<Uuid> = None;
+        let mut cursor = None;
+
         loop {
             context.check_canceled(|| Error::Canceled).await?;
-            let mut list_url = endpoint(&config.source, version, resource)?;
-            let mut query = lower_bound.clone();
-            if let Some(cursor) = cursor {
-                if !query.is_empty() {
-                    query.push('&');
-                }
-                query.push_str(&format!("{id_field}>{cursor}"));
-            }
-            list_url
-                .query_pairs_mut()
-                .append_pair("q", &query)
-                .append_pair("sort", id_field)
-                .append_pair("limit", &PAGE_SIZE.to_string());
-            if config.r#type == DocumentType::Advisory {
-                list_url
-                    .query_pairs_mut()
-                    .append_pair("deprecated", "Consider");
-            }
-            let response = get(&client, token_provider, list_url).await?;
-            if cursor.is_none() && version == "v3" && response.status() == StatusCode::NOT_FOUND {
-                version = "v2";
-                continue;
-            }
-            let page: PaginatedResults<Document> = success(response)?.json().await?;
-            if page.items.is_empty() {
+            let page = source.list(&lower_bound, cursor).await?;
+            let Some(last) = page.last() else {
                 break;
-            }
-            let mut digests = Vec::with_capacity(page.items.len());
-            for entry in &page.items {
-                if cursor.is_some_and(|cursor| entry.id <= cursor) {
-                    return Err(Error::PageOrder(entry.id));
-                }
-                cursor = Some(entry.id);
-                let digest = entry
-                    .sha256
-                    .strip_prefix("sha256:")
-                    .filter(|value| {
-                        value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
-                    })
-                    .ok_or(Error::Digest(entry.id))?;
-                digests.push(digest.to_ascii_lowercase());
-            }
-            let relation = match config.r#type {
-                DocumentType::Sbom => sbom::Relation::SourceDocument.def(),
-                DocumentType::Advisory => advisory::Relation::SourceDocument.def(),
             };
-            let existing: HashSet<_> = source_document::Entity::find()
-                .join(JoinType::InnerJoin, relation.rev())
-                .select_only()
-                .column(source_document::Column::Sha256)
-                .filter(source_document::Column::Sha256.is_in(digests.iter().cloned()))
-                .into_tuple::<String>()
-                .all(&self.db)
-                .await?
-                .into_iter()
-                .collect();
-            for (entry, digest) in page.items.into_iter().zip(digests) {
-                context.check_canceled(|| Error::Canceled).await?;
-                if existing.contains(&digest) {
-                    continue;
-                }
-                let mut url = endpoint(&config.source, version, resource)?;
-                url.path_segments_mut()
-                    .map_err(|_| Error::Url("source"))?
-                    .push(&entry.id.urn().to_string())
-                    .push("download");
-                let data = download(&client, token_provider, url, &entry, digest).await?;
-                self.db
-                    .transaction(async |tx| {
-                        ingestor
-                            .ingest(
-                                &data,
-                                format,
-                                config.common.labels.clone(),
-                                None,
-                                Cache::Skip,
-                                tx,
-                            )
-                            .await
-                    })
-                    .await
-                    .map_err(|error| Error::Ingest {
-                        id: entry.id,
-                        error: Box::new(error),
-                    })?;
-                report.tick();
-            }
+            cursor = Some(last.id);
+            self.ingest_page(
+                context,
+                &source,
+                &ingestor,
+                &config.common.labels,
+                page,
+                report,
+            )
+            .await?;
         }
+
         context.check_canceled(|| Error::Canceled).await?;
         let checkpoint = serde_json::to_value(Checkpoint {
             source: config.source.clone(),
@@ -289,6 +168,228 @@ impl ImportRunner {
             run_start,
         })?;
         Ok(json!({ "trustify": checkpoint }))
+    }
+
+    async fn ingest_page(
+        &self,
+        context: &impl RunContext,
+        source: &Source<'_>,
+        ingestor: &IngestorService,
+        labels: &Labels,
+        documents: Vec<Document>,
+        report: &mut ReportBuilder,
+    ) -> Result<(), Error> {
+        let digests = documents
+            .iter()
+            .map(Document::digest)
+            .collect::<Result<Vec<_>, _>>()?;
+        let (relation, format) = match source.document_type {
+            DocumentType::Sbom => (sbom::Relation::SourceDocument.def(), Format::SBOM),
+            DocumentType::Advisory => (advisory::Relation::SourceDocument.def(), Format::Advisory),
+        };
+        let query = source_document::Entity::find()
+            .join(JoinType::InnerJoin, relation.rev())
+            .select_only()
+            .column(source_document::Column::Sha256);
+        let mut existing = HashSet::new();
+        for batch in chunked_with(1, digests.iter().cloned()) {
+            existing.extend(
+                query
+                    .clone()
+                    .filter(source_document::Column::Sha256.is_in(batch))
+                    .into_tuple::<String>()
+                    .all(&self.db)
+                    .await?,
+            );
+        }
+
+        for (document, digest) in documents.into_iter().zip(digests) {
+            context.check_canceled(|| Error::Canceled).await?;
+            if existing.contains(&digest) {
+                continue;
+            }
+
+            let data = source.download(&document, digest).await?;
+            self.db
+                .transaction(async |tx| {
+                    ingestor
+                        .ingest(&data, format, labels.clone(), None, Cache::Skip, tx)
+                        .await
+                })
+                .await
+                .map_err(|error| Error::Ingest {
+                    id: document.id,
+                    error: Box::new(error),
+                })?;
+            report.tick();
+        }
+        Ok(())
+    }
+}
+
+fn ingestion_filter(config: &TrustifyImporter, continuation: &Value) -> Result<String, Error> {
+    let previous = continuation
+        .get("trustify")
+        .map(Checkpoint::deserialize)
+        .transpose()?;
+    let Some(previous) = previous.filter(|previous| {
+        previous.source == config.source && previous.document_type == config.r#type
+    }) else {
+        return Ok(String::new());
+    };
+
+    // The source assigns ingested before commit. Reread this window for late rows.
+    let cutoff = previous
+        .run_start
+        .checked_sub(config.overlap())
+        .ok_or(Error::Cutoff)?;
+    Ok(format!("ingested>={}", cutoff.format(&Rfc3339)?))
+}
+
+impl Document {
+    fn digest(&self) -> Result<String, Error> {
+        self.sha256
+            .strip_prefix("sha256:")
+            .filter(|value| value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(str::to_ascii_lowercase)
+            .ok_or(Error::Digest(self.id))
+    }
+}
+
+struct Source<'a> {
+    url: &'a Url,
+    document_type: DocumentType,
+    page_size: NonZeroU64,
+    version: &'static str,
+    client: Client,
+    provider: Option<OpenIdTokenProvider>,
+}
+
+impl<'a> Source<'a> {
+    async fn new(
+        config: &'a TrustifyImporter,
+        credentials: &CredentialConfig,
+    ) -> Result<Self, Error> {
+        validate_url(&config.source, "source")?;
+        let provider = if let Some(oidc) = &config.oidc {
+            validate_url(&oidc.issuer_url, "OIDC issuer")?;
+            Some(
+                timeout(
+                    REQUEST_TIMEOUT,
+                    OpenIdTokenProvider::with_config(oidc.provider_config(credentials)?),
+                )
+                .await?
+                .map_err(Error::Discovery)?,
+            )
+        } else {
+            None
+        };
+        let client = Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(REQUEST_TIMEOUT)
+            .redirect(Policy::none())
+            .build()?;
+        Ok(Self {
+            url: &config.source,
+            document_type: config.r#type,
+            page_size: config.page_size,
+            version: "v3",
+            client,
+            provider,
+        })
+    }
+
+    fn endpoint(&self) -> Result<Url, Error> {
+        let resource = match self.document_type {
+            DocumentType::Sbom => "sbom",
+            DocumentType::Advisory => "advisory",
+        };
+        let mut url = self.url.clone();
+        url.path_segments_mut()
+            .map_err(|_| Error::Url("source"))?
+            .pop_if_empty()
+            .extend(["api", self.version, resource]);
+        Ok(url)
+    }
+
+    async fn get(&self, url: Url) -> Result<Response, Error> {
+        let mut request = self.client.get(url).header(ACCEPT_ENCODING, "identity");
+        if let Some(provider) = &self.provider {
+            request = timeout(REQUEST_TIMEOUT, request.inject_token(provider)).await??;
+        }
+        Ok(request.send().await?)
+    }
+
+    async fn list(
+        &mut self,
+        lower_bound: &str,
+        cursor: Option<Uuid>,
+    ) -> Result<Vec<Document>, Error> {
+        let id_field = match self.document_type {
+            DocumentType::Sbom => "sbom_id",
+            DocumentType::Advisory => "id",
+        };
+        let mut query = lower_bound.to_string();
+        if let Some(cursor) = cursor {
+            if !query.is_empty() {
+                query.push('&');
+            }
+            query.push_str(&format!("{id_field}>{cursor}"));
+        }
+        loop {
+            let mut url = self.endpoint()?;
+            url.query_pairs_mut()
+                .append_pair("q", &query)
+                .append_pair("sort", id_field)
+                .append_pair("limit", &self.page_size.to_string());
+            if self.document_type == DocumentType::Advisory {
+                url.query_pairs_mut().append_pair("deprecated", "Consider");
+            }
+            let response = self.get(url).await?;
+            if cursor.is_none()
+                && self.version == "v3"
+                && response.status() == StatusCode::NOT_FOUND
+            {
+                self.version = "v2";
+                continue;
+            }
+            let page = success(response)?
+                .json::<PaginatedResults<Document>>()
+                .await?;
+            let mut previous = cursor;
+            for document in &page.items {
+                if previous.is_some_and(|id| document.id <= id) {
+                    return Err(Error::PageOrder(document.id));
+                }
+                previous = Some(document.id);
+            }
+            return Ok(page.items);
+        }
+    }
+
+    async fn download(&self, document: &Document, digest: String) -> Result<Vec<u8>, Error> {
+        let mut url = self.endpoint()?;
+        url.path_segments_mut()
+            .map_err(|_| Error::Url("source"))?
+            .push(&document.id.urn().to_string())
+            .push("download");
+        let mut response = success(self.get(url.clone()).await?)?;
+        let mut data = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            if data.len() as u64 + chunk.len() as u64 > document.size {
+                return Err(Error::Size(document.id, document.size));
+            }
+            data.extend_from_slice(&chunk);
+        }
+        verify_integrity(
+            &data,
+            &DiscoveredFile {
+                url,
+                sha256: Some(digest),
+                size: Some(document.size),
+            },
+        )?;
+        Ok(data)
     }
 }
 
@@ -306,21 +407,6 @@ fn validate_url(url: &Url, field: &'static str) -> Result<(), Error> {
     }
 }
 
-fn endpoint(source: &Url, version: &str, resource: &str) -> Result<Url, Error> {
-    let mut url = source.clone();
-    url.path_segments_mut()
-        .map_err(|_| Error::Url("source"))?
-        .pop_if_empty()
-        .extend(["api", version, resource]);
-    Ok(url)
-}
-
-async fn get(client: &Client, provider: &dyn TokenProvider, url: Url) -> Result<Response, Error> {
-    let request = client.get(url).header(ACCEPT_ENCODING, "identity");
-    let request = timeout(REQUEST_TIMEOUT, request.inject_token(provider)).await??;
-    Ok(request.send().await?)
-}
-
 fn success(response: Response) -> Result<Response, Error> {
     let status = response.status();
     if status.is_success() {
@@ -331,30 +417,4 @@ fn success(response: Response) -> Result<Response, Error> {
             url: Box::new(response.url().clone()),
         })
     }
-}
-
-async fn download(
-    client: &Client,
-    provider: &dyn TokenProvider,
-    url: Url,
-    entry: &Document,
-    digest: String,
-) -> Result<Vec<u8>, Error> {
-    let mut response = success(get(client, provider, url.clone()).await?)?;
-    let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if data.len() as u64 + chunk.len() as u64 > entry.size {
-            return Err(Error::Size(entry.id, entry.size));
-        }
-        data.extend_from_slice(&chunk);
-    }
-    verify_integrity(
-        &data,
-        &DiscoveredFile {
-            url,
-            sha256: Some(digest),
-            size: Some(entry.size),
-        },
-    )?;
-    Ok(data)
 }

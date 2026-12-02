@@ -71,6 +71,7 @@ For `source-sboms`, send the following JSON.
     "source": "https://source.example.com/trustify",
     "type": "sbom",
     "period": "15m",
+    "pageSize": 100,
     "overlap": "1h",
     "oidc": {
       "issuerUrl": "https://sso.example.com/realms/trustify",
@@ -87,6 +88,9 @@ The OIDC client uses the client credentials grant and needs `read.sbom` or
 reference above, set `IMPORTER_ENV_PREFIXES=IMPORTER_AUTH_` and provide the
 secret in the importer's environment. Omit `oidc` if the source permits
 anonymous reads.
+
+Set `pageSize` to a positive integer to control how many documents the
+importer requests per page. It defaults to 100.
 
 The first run lists all available documents. Subsequent runs list documents
 ingested since the previous successful run's start, minus the overlap.
