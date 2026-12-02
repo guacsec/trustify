@@ -14,6 +14,7 @@ pub mod progress;
 pub mod quay;
 pub mod report;
 pub mod sbom;
+mod trustify;
 
 use crate::{
     model::{ImporterConfiguration, auth::CredentialConfig},
@@ -77,6 +78,10 @@ impl ImportRunner {
             }
             ImporterConfiguration::Http(http) => {
                 self.run_once_http(context, http, continuation).await
+            }
+            ImporterConfiguration::Trustify(trustify) => {
+                self.run_once_trustify(context, trustify, continuation)
+                    .await
             }
         }
     }

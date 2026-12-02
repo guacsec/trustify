@@ -8198,6 +8198,12 @@ components:
         properties:
           http:
             $ref: '#/components/schemas/HttpImporter'
+      - type: object
+        required:
+        - trustify
+        properties:
+          trustify:
+            $ref: '#/components/schemas/TrustifyImporter'
     ImporterData:
       type: object
       required:
@@ -11366,6 +11372,51 @@ components:
       - exact
       - major
       - minor
+    TrustifyDocumentType:
+      type: string
+      enum:
+      - sbom
+      - advisory
+    TrustifyImporter:
+      allOf:
+      - $ref: '#/components/schemas/CommonImporter'
+      - type: object
+        required:
+        - source
+        - type
+        properties:
+          oidc:
+            oneOf:
+            - $ref: '#/components/schemas/TrustifyOidc'
+              description: Client credentials for an authenticated source.
+            - type: 'null'
+          overlap:
+            type: string
+            description: How far before the previous successful run to recheck for late commits. Defaults to one hour.
+            default: 1h
+          source:
+            type: string
+            format: uri
+            description: URL of the source instance, including any deployment path prefix.
+          type:
+            $ref: '#/components/schemas/TrustifyDocumentType'
+            description: The kind of documents to import in this job.
+      description: Import original documents from another Trustify instance.
+    TrustifyOidc:
+      type: object
+      required:
+      - issuerUrl
+      - clientId
+      - clientSecret
+      properties:
+        clientId:
+          type: string
+        clientSecret:
+          $ref: '#/components/schemas/CredentialSource'
+          description: Prefer an environment or file credential reference for production.
+        issuerUrl:
+          type: string
+          format: uri
     Update:
       type: object
       description: |
