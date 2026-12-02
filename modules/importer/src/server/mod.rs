@@ -13,7 +13,6 @@ use crate::{
 };
 use opentelemetry::global;
 use std::{path::PathBuf, time::Duration};
-use time::OffsetDateTime;
 use tokio::{task::LocalSet, time::MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::instrument;
@@ -185,12 +184,13 @@ impl Server {
                     .take(self.concurrency - count)
                     .map(|importer| {
                         let token = CancellationToken::new();
-                        Heart::new(
-                            importer.clone(),
-                            runner.db.clone(),
-                            import(runner.clone(), importer, service.clone(), token.clone()),
-                            token,
-                        )
+                        let run = import(
+                            runner.clone(),
+                            importer.name.clone(),
+                            service.clone(),
+                            token.clone(),
+                        );
+                        Heart::new(importer, runner.db.clone(), run, token)
                     }),
             );
         }
@@ -199,18 +199,14 @@ impl Server {
 
 async fn import(
     runner: ImportRunner,
-    importer: Importer,
+    name: String,
     service: ImporterService,
     cancel: CancellationToken,
 ) -> Result<(), Error> {
-    log::debug!("  {}: {:?}", importer.name, importer.data.configuration);
+    let importer = service.update_start(&name).await?;
+    tracing::debug!("  {}: {:?}", importer.name, importer.data.configuration);
 
-    service.update_start(&importer.name, None).await?;
-
-    // record timestamp before processing, so that we can use it as "since" marker
-    let last_run = OffsetDateTime::now_utc();
-
-    log::info!("Starting run: {}", importer.name);
+    tracing::info!("Starting run: {}", importer.name);
 
     let context = ServiceRunContext::new(service.clone(), importer.name.clone(), cancel);
 
@@ -237,13 +233,12 @@ async fn import(
         Err(ScannerError::Critical(err)) => (Some(err.to_string()), None, None),
     };
 
-    log::info!("Import run complete: {last_error:?}");
+    tracing::info!("Import run complete: {last_error:?}");
 
     service
         .update_finish(
             &importer.name,
             None,
-            last_run,
             last_error,
             continuation,
             report.and_then(|report| serde_json::to_value(report).ok()),
@@ -258,7 +253,7 @@ async fn reap(importers: &[Importer], service: &ImporterService) -> anyhow::Resu
         .iter()
         .filter(|i| i.data.state == State::Running && !i.is_running())
     {
-        log::info!(
+        tracing::info!(
             "Reaping stale importer job: {} (since: {})",
             importer.name,
             importer.data.last_change
@@ -267,7 +262,6 @@ async fn reap(importers: &[Importer], service: &ImporterService) -> anyhow::Resu
             .update_finish(
                 &importer.name,
                 None,
-                importer.data.last_run.unwrap_or(importer.data.last_change),
                 Some("Import aborted".into()),
                 None,
                 None,

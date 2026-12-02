@@ -1,8 +1,11 @@
 #![cfg(test)]
 
-use super::model::{
-    CommonImporter, HttpDiscovery, HttpImporter, Importer, ImporterConfiguration, ImporterData,
-    SbomImporter, State,
+use super::{
+    model::{
+        CommonImporter, HttpDiscovery, HttpImporter, Importer, ImporterConfiguration, ImporterData,
+        SbomImporter, State,
+    },
+    service::ImporterService,
 };
 use actix_http::{Request, body::BoxBody};
 use actix_web::{
@@ -81,6 +84,63 @@ async fn app_with(
             .into_app(),
     )
     .await
+}
+
+#[test_context(TrustifyContext, skip_teardown)]
+#[test(actix_web::test)]
+async fn force_during_a_run_preserves_the_reset(ctx: TrustifyContext) -> anyhow::Result<()> {
+    let app = app(&ctx).await;
+    let service = ImporterService::new(
+        db::ReadWrite::new(ctx.db.clone()),
+        PaginationCache::for_test(),
+        VariantFilter::default(),
+    );
+    let name = "force-during-run";
+    let configuration = serde_json::from_value(json!({
+        "trustify": {
+            "source": "https://example.com",
+            "type": "advisory",
+            "period": "1h"
+        }
+    }))?;
+    service.create(name.into(), configuration).await?;
+
+    let first = service.update_start(name).await?;
+    let checkpoint = json!({ "cursor": 1 });
+    service
+        .update_finish(name, None, None, Some(checkpoint.clone()), None)
+        .await?;
+    let active = service.update_start(name).await?;
+    assert_eq!(active.data.continuation, checkpoint);
+    assert_eq!(active.data.last_success, first.data.last_run);
+    assert!(active.data.last_success.is_some());
+
+    let request = actix::TestRequest::post()
+        .uri("/api/v3/importer/force-during-run/force")
+        .to_request();
+    assert_eq!(
+        actix::call_service(&app, request).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    service.update_progress(name, None, 1, 1).await?;
+    service
+        .update_finish(name, None, None, Some(json!({ "cursor": 2 })), None)
+        .await?;
+
+    let saved = service
+        .read(name)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("importer disappeared"))?
+        .value;
+    assert_eq!(saved.data.state, State::Waiting);
+    assert!(saved.is_due());
+    assert!(saved.data.last_run.is_none());
+    assert_eq!(saved.data.last_success, first.data.last_run);
+    assert!(saved.data.continuation.is_null());
+
+    let next = service.update_start(name).await?;
+    assert!(next.data.continuation.is_null());
+    Ok(())
 }
 
 #[test_context(TrustifyContext, skip_teardown)]
