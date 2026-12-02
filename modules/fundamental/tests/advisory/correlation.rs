@@ -213,7 +213,7 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
     let migrations = Migrator::new(ctx.storage.clone(), Options::default()).migrations();
     let migration = migrations
         .iter()
-        .find(|m| m.name() == "m0002780_correlation_verdict_snapshot_hash")
+        .find(|m| m.name() == "m0002790_correlation_verdict_snapshot_hash")
         .unwrap();
     let tx = ctx.db.begin().await?;
     let manager = SchemaManager::new(&tx);

@@ -122,8 +122,8 @@ mod m0002740_preload_nist_crypto_remediation;
 mod m0002750_legacy_context_purl;
 mod m0002760_correlation_evidence_details;
 mod m0002770_advisory_issuer_index;
-mod m0002770_correlation_verdict_input_changes;
-mod m0002780_correlation_verdict_snapshot_hash;
+mod m0002780_correlation_verdict_input_changes;
+mod m0002790_correlation_verdict_snapshot_hash;
 
 pub trait MigratorExt: Send {
     fn build_migrations() -> Migrations;
@@ -261,8 +261,8 @@ impl MigratorExt for Migrator {
             .normal(m0002750_legacy_context_purl::Migration)
             .normal(m0002760_correlation_evidence_details::Migration)
             .normal(m0002770_advisory_issuer_index::Migration)
-            .normal(m0002770_correlation_verdict_input_changes::Migration)
-            .normal(m0002780_correlation_verdict_snapshot_hash::Migration)
+            .normal(m0002780_correlation_verdict_input_changes::Migration)
+            .normal(m0002790_correlation_verdict_snapshot_hash::Migration)
     }
 }
 
