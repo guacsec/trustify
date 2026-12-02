@@ -1784,13 +1784,19 @@ async fn batches_match_like_a_single_batch(ctx: &TrustifyContext) -> anyhow::Res
         matches.sort_by_cached_key(|m| format!("{m:?}"));
         matches
     };
-    let batched = async |components: &[Vec<IdentifierRef>], batch_size, fetch| {
+    let batched = async |components: &[Vec<IdentifierRef>], batch_size, fetch, grouping| {
         let mut matches = CollectMatches::default();
-        match_batched(components, batch_size, fetch, &mut matches, &tx)
-            .await
-            .map(|()| matches.0)
+        match_batched(
+            components,
+            batch_size,
+            Cursor { fetch, grouping },
+            &mut matches,
+            &tx,
+        )
+        .await
+        .map(|()| matches.0)
     };
-    let single = sorted(batched(&identifiers, usize::MAX, 1_000_000).await?);
+    let single = sorted(batched(&identifiers, usize::MAX, 1_000_000, Grouping::AfterRules).await?);
     assert!(single.iter().any(|m| m.component == identifiers.len() - 1));
     for (batch_size, fetch) in [
         (1, 1_000_000),
@@ -1799,12 +1805,15 @@ async fn batches_match_like_a_single_batch(ctx: &TrustifyContext) -> anyhow::Res
         (usize::MAX, 2),
     ] {
         assert_eq!(
-            sorted(batched(&identifiers, batch_size, fetch).await?),
+            sorted(batched(&identifiers, batch_size, fetch, Grouping::BeforeRules).await?),
             single,
             "batch size {batch_size}, fetch {fetch}"
         );
     }
-    assert_eq!(batched(&[], 1, 1).await?, Vec::<ComponentMatch>::new());
+    assert_eq!(
+        batched(&[], 1, 1, Grouping::BeforeRules).await?,
+        Vec::<ComponentMatch>::new()
+    );
     Ok(())
 }
 
@@ -2004,6 +2013,49 @@ async fn advisory_rows<'a>(
     .flatten()
     .collect();
     Ok(rows)
+}
+
+/// A batch can contain both shared qualified PURLs and legacy rows for the same base package.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn stated_packages_keep_legacy_and_qualified_rows(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    use sea_orm::ActiveValue::Set;
+
+    let advisory_id = Uuid::parse_str(&ctx.ingest_document(S5_VEX).await?.id)?;
+    let tx = ctx.db.begin().await?;
+    let original = purl_status::Entity::find()
+        .filter(purl_status::Column::AdvisoryId.eq(advisory_id))
+        .filter(purl_status::Column::QualifiedPurlId.is_not_null())
+        .one(&tx)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("fixture has no qualified PURL"))?;
+    let original_id = original.id;
+    let copy_id = Uuid::new_v4();
+    let legacy_id = Uuid::new_v4();
+    let mut copy = purl_status::ActiveModel::from(original);
+    copy.id = Set(copy_id);
+    let mut legacy = copy.clone();
+    legacy.id = Set(legacy_id);
+    legacy.qualified_purl_id = Set(None);
+    purl_status::Entity::insert_many([copy, legacy])
+        .exec_without_returning(&tx)
+        .await?;
+
+    let rows = load_stated(
+        purl_status::Column::Id.is_in([original_id, copy_id, legacy_id]),
+        &tx,
+    )
+    .await?;
+    assert_eq!(rows.len(), 3);
+    let qualified = &rows[&original_id].package;
+    assert!(Arc::ptr_eq(qualified, &rows[&copy_id].package));
+    assert!(qualified.qualifiers.is_some());
+    let legacy = &rows[&legacy_id].package;
+    assert_eq!(legacy.qualifiers, None);
+    assert_eq!(legacy.identifier, qualified.base.to_string());
+    Ok(())
 }
 
 fn sorted_matches(mut matches: Vec<NodeMatch>) -> Vec<NodeMatch> {

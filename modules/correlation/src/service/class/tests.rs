@@ -179,11 +179,15 @@ async fn copies_share_evidence_and_verdicts(ctx: &TrustifyContext) -> anyhow::Re
                 node_id: Some("c".into()),
                 ..Default::default()
             },
-            Paginated::default(),
+            Paginated {
+                total: true,
+                ..Default::default()
+            },
             &cache,
             &tx,
         )
         .await?;
+    assert_eq!(page.total, Some(1));
     assert_eq!(keys(&page.items), vec![affected("c")]);
 
     let counts = projection::counts(&[sbom_id], &tx).await?;

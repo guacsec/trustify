@@ -27,6 +27,8 @@ pub struct Model {
     /// Contains at least one source assertion reference.
     #[sea_orm(column_type = "JsonBinary")]
     pub source_assertions: serde_json::Value,
+    /// Shared context links within this SBOM, if present.
+    pub context_set_id: Option<Uuid>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

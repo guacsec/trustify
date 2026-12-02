@@ -81,6 +81,7 @@ mod test {
             extractor: Set("purl".into()),
             matched_value_id: Set(Some(referenced)),
             confidence_factors_id: Set(factors),
+            context_set_id: Set(None),
             source_assertions: Set(json!([{"kind": "purl", "id": Uuid::new_v4()}])),
             created_at: Set(time::OffsetDateTime::now_utc()),
         }

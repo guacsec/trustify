@@ -2,7 +2,7 @@ use super::{
     Assertion, Extractor, MatchPart, MatchSink, NodeIdentifier, NodeMatch, NodeRef,
     SourceAssertionRef,
     class::{classify, members},
-    context::{self, NodeCpe, Scope, Scoper},
+    context::{self, FlushScopeCache, NodeCpe, Scope, Scoper},
     cpe::CpeExtractor,
     digest::DigestExtractor,
     product_identifier::ProductIdentifierExtractor,
@@ -22,11 +22,11 @@ use crate::{
 use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::{
     borrow::Borrow,
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     mem::take,
     sync::Arc,
 };
-use tracing::{Span, field, instrument};
+use tracing::{Span, field, info_span, instrument};
 use trustify_common::purl::Purl;
 use uuid::Uuid;
 
@@ -107,6 +107,7 @@ impl Extractors {
         Target {
             tx,
             details: self.details.as_ref(),
+            share_contexts_for: None,
         }
     }
 
@@ -122,13 +123,37 @@ impl Extractors {
     }
 
     /// Like [`Self::extract_for_sbom`], reporting the chunks extracted to `progress`.
-    #[instrument(skip(self, progress, tx), err(level = tracing::Level::INFO))]
     pub async fn extract_for_sbom_reporting(
         &self,
         sbom_id: Uuid,
         progress: &dyn ExtractionProgress,
         tx: &DatabaseTransaction,
     ) -> Result<usize, Error> {
+        self.extract_sbom(sbom_id, progress, self.target(tx)).await
+    }
+
+    /// The refresh has removed old evidence and can store complete context sets.
+    pub(crate) async fn extract_for_refresh(
+        &self,
+        sbom_id: Uuid,
+        progress: &dyn ExtractionProgress,
+        tx: &DatabaseTransaction,
+    ) -> Result<usize, Error> {
+        let target = Target {
+            share_contexts_for: Some(sbom_id),
+            ..self.target(tx)
+        };
+        self.extract_sbom(sbom_id, progress, target).await
+    }
+
+    #[instrument(name = "extract_for_sbom_reporting", skip(self, progress, target), err(level = tracing::Level::INFO))]
+    async fn extract_sbom(
+        &self,
+        sbom_id: Uuid,
+        progress: &dyn ExtractionProgress,
+        target: Target<'_>,
+    ) -> Result<usize, Error> {
+        let tx = target.tx;
         lock_revision(tx).await?;
         lock_sboms(tx, vec![sbom_id]).await?;
         // the other members of a class have the same evidence as its representative
@@ -161,7 +186,7 @@ impl Extractors {
                     (index, total_chunks),
                     &mut scoper,
                     self.match_batch,
-                    self.target(tx),
+                    target,
                 )
                 .await?;
                 done += 1;
@@ -674,12 +699,36 @@ where
         .await?;
 
     let moved = take(scoper);
+    let parent = Span::current();
     let (moved, writer) = on_worker(move || {
+        let scope_span = info_span!(
+            parent: &parent,
+            "scoping and merging evidence",
+            scope_calls = matches.len(),
+            distinct_scope_inputs = field::Empty,
+            scope_cache_hits = field::Empty,
+            scope_cache_misses = field::Empty,
+        );
+        let _entered = scope_span.enter();
+        if !scope_span.is_disabled() {
+            // Borrow node IDs and release the set before constructing evidence.
+            let _counting = info_span!("counting scope inputs").entered();
+            let distinct = matches
+                .iter()
+                .map(|(node, assertion)| {
+                    let node: &NodeRef = node.borrow();
+                    (node, assertion.context_id, assertion.requires_context)
+                })
+                .collect::<HashSet<_>>()
+                .len();
+            scope_span.record("distinct_scope_inputs", distinct);
+        }
         let scoper = moved;
+        let mut cache = FlushScopeCache::new(&scoper);
         let mut writer = EvidenceWriter::new();
         for (node, assertion) in matches {
             let node = node.borrow();
-            let scope = scoper.scope(node, &assertion);
+            let scope = cache.scope(node, &assertion);
             if matches!(scope, Scope::Dropped) {
                 continue;
             }
@@ -696,6 +745,8 @@ where
                 }
             }
         }
+        scope_span.record("scope_cache_hits", cache.hits);
+        scope_span.record("scope_cache_misses", cache.misses);
         Ok((scoper, writer))
     })
     .await?;
@@ -749,6 +800,41 @@ mod test {
             version_range_id: None,
             source_assertions: BTreeSet::from([SourceAssertionRef::Purl(Uuid::from_u128(source))]),
         }
+    }
+
+    #[test]
+    fn scope_cache_keys_and_bypass() {
+        let scoper = Scoper::default();
+        let mut cache = FlushScopeCache::new(&scoper);
+        let node = identifier("node", "pkg:cargo/sample").node;
+        let mut assertion = scoped_assertion(1);
+        assertion.context_id = None;
+        for required in [false, true] {
+            assertion.requires_context = required;
+            assert_eq!(
+                cache.scope(&node, &assertion),
+                scoper.scope(&node, &assertion)
+            );
+        }
+        assert_eq!((cache.hits, cache.misses), (0, 0));
+
+        assertion.context_id = Some(Uuid::from_u128(1));
+        for required in [false, true, false, true] {
+            assertion.requires_context = required;
+            assert_eq!(
+                cache.scope(&node, &assertion),
+                scoper.scope(&node, &assertion)
+            );
+        }
+        assert_eq!((cache.hits, cache.misses), (2, 2));
+        let other = NodeRef {
+            sbom_id: Uuid::from_u128(2),
+            ..node.clone()
+        };
+        cache.scope(&other, &assertion);
+        assertion.context_id = Some(Uuid::from_u128(3));
+        cache.scope(&node, &assertion);
+        assert_eq!((cache.hits, cache.misses), (2, 4));
     }
 
     /// Equal assertions merge their sources within one candidate, never across candidates.

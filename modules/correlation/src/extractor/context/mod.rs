@@ -905,6 +905,50 @@ impl Scoper {
     }
 }
 
+/// Reuse context comparisons only within one `write_scoped` batch. The borrowed scoper has
+/// already loaded the node CPEs, identifiers and assertion contexts; none change during a
+/// flush. A later flush may prepare different inputs, so it gets a fresh cache.
+pub(super) struct FlushScopeCache<'a> {
+    scoper: &'a Scoper,
+    by_context: HashMap<(Uuid, bool), HashMap<NodeRef, Scope>>,
+    pub(super) hits: usize,
+    pub(super) misses: usize,
+}
+
+impl<'a> FlushScopeCache<'a> {
+    pub(super) fn new(scoper: &'a Scoper) -> Self {
+        Self {
+            scoper,
+            by_context: HashMap::new(),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    pub(super) fn scope(&mut self, node: &NodeRef, assertion: &Assertion) -> Scope {
+        let Some(context_id) = assertion.context_id else {
+            // No identifiers need comparing. Still let `scope` drop a missing required context.
+            return scope(None, &[], &[], assertion.requires_context);
+        };
+        // Required and optional contexts can produce different decisions for the same node.
+        // NodeRef includes the SBOM, which matters for advisory batches spanning documents.
+        let nodes = self
+            .by_context
+            .entry((context_id, assertion.requires_context))
+            .or_default();
+        if let Some(found) = nodes.get(node) {
+            self.hits += 1;
+            return found.clone();
+        }
+        self.misses += 1;
+        let result = self.scoper.scope(node, assertion);
+        // Cache dropped matches too. The writer owns each assertion's links and merges its
+        // source IDs separately; only the scoping decision and its links are shared here.
+        nodes.insert(node.clone(), result.clone());
+        result
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::*;

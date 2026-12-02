@@ -2,7 +2,7 @@
 use super::*;
 
 use sea_orm::{
-    ExprTrait, QueryOrder, QuerySelect, QueryTrait, Select, Value,
+    DbBackend, ExprTrait, QueryOrder, QuerySelect, QueryTrait, Select, Value,
     sea_query::{Expr, Order},
 };
 use trustify_common::{
@@ -17,6 +17,77 @@ mod tests;
 pub(super) struct EvidenceGroup {
     pub(super) node_id: String,
     pub(super) vulnerability_id: String,
+}
+
+/// Read one ordered pass over eligible evidence. A cursor lets the worker load the
+/// rest of the inputs using the same snapshot between fetches.
+pub(super) async fn open_verdict_evidence(
+    sbom_id: Uuid,
+    connection: &DatabaseTransaction,
+) -> Result<(), Error> {
+    let mut statement = eligible_evidence(sbom_id)
+        // Use the column collation so the existing evidence-group index can provide
+        // the first two sort keys. Verdicts use C collation; only group equality
+        // matters here, because obsolete verdicts are selected separately.
+        .order_by_asc(correlation_evidence_detail::Column::NodeId)
+        .order_by_asc(correlation_evidence_detail::Column::VulnerabilityId)
+        .order_by_asc(correlation_evidence_detail::Column::Id)
+        .build(DbBackend::Postgres);
+    statement
+        .sql
+        .insert_str(0, "DECLARE verdict_evidence NO SCROLL CURSOR FOR ");
+    connection.execute_raw(statement).await?;
+    Ok(())
+}
+
+#[derive(Default)]
+pub(super) struct VerdictEvidence {
+    pending: std::collections::VecDeque<correlation_evidence_detail::Model>,
+    exhausted: bool,
+}
+
+impl VerdictEvidence {
+    /// Return up to `batch_size` complete groups. A lookahead distinguishes a
+    /// group that crosses a fetch boundary from the last group of the SBOM.
+    pub(super) async fn next_batch(
+        &mut self,
+        batch_size: usize,
+        connection: &DatabaseTransaction,
+    ) -> Result<(Vec<correlation_evidence_detail::Model>, usize), Error> {
+        const FETCH: usize = 1000;
+        let mut rows = Vec::<correlation_evidence_detail::Model>::new();
+        let mut groups = 0;
+        loop {
+            if self.pending.is_empty() && !self.exhausted {
+                let page = correlation_evidence_detail::Model::find_by_statement(
+                    trustify_common::db::sql("FETCH 1000 FROM verdict_evidence", []),
+                )
+                .all(connection)
+                .instrument(info_span!("fetching verdict evidence"))
+                .await?;
+                self.exhausted = page.len() < FETCH;
+                self.pending = page.into();
+            }
+            let Some(next) = self.pending.front() else {
+                break;
+            };
+            if rows.last().is_none_or(|previous| {
+                previous.node_id != next.node_id
+                    || previous.vulnerability_id != next.vulnerability_id
+            }) {
+                if groups == batch_size {
+                    break;
+                }
+                groups += 1;
+            }
+            rows.extend(self.pending.pop_front());
+        }
+        Ok((rows, groups))
+    }
+
+    pub(super) fn finished(&self) -> bool {
+        self.exhausted && self.pending.is_empty()
+    }
 }
 
 /// Stored statements remain facts; only current advisories participate in resolution.
@@ -53,21 +124,6 @@ pub(super) fn evidence_query(
             query.filter(correlation_evidence_detail::Column::VulnerabilityId.eq(vulnerability));
     }
     query
-}
-
-/// Select distinct verdict keys in case-sensitive node and vulnerability order.
-pub(super) fn groups(
-    sbom_id: Uuid,
-    request: &ResolutionRequest,
-) -> Select<correlation_evidence_detail::Entity> {
-    evidence_query(sbom_id, request)
-        .select_only()
-        .column(correlation_evidence_detail::Column::NodeId)
-        .column(correlation_evidence_detail::Column::VulnerabilityId)
-        .group_by(correlation_evidence_detail::Column::NodeId)
-        .group_by(correlation_evidence_detail::Column::VulnerabilityId)
-        .order_by(Expr::cust("node_id COLLATE \"C\""), Order::Asc)
-        .order_by(Expr::cust("vulnerability_id COLLATE \"C\""), Order::Asc)
 }
 
 /// Load all evidence for the selected verdict keys, ordered by evidence ID.
