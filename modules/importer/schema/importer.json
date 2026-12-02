@@ -133,6 +133,18 @@
         "http"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "trustify": {
+          "$ref": "#/$defs/TrustifyImporter"
+        }
+      },
+      "required": [
+        "trustify"
+      ],
+      "additionalProperties": false
     }
   ],
   "$defs": {
@@ -903,6 +915,90 @@
             "type"
           ]
         }
+      ]
+    },
+    "TrustifyImporter": {
+      "description": "Import original documents from another Trustify instance.",
+      "type": "object",
+      "properties": {
+        "disabled": {
+          "description": "A flag to disable the importer, without deleting it.",
+          "type": "boolean",
+          "default": false
+        },
+        "period": {
+          "description": "The period the importer should be run.",
+          "$ref": "#/$defs/DurationString"
+        },
+        "description": {
+          "description": "A description for users.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "description": "Labels which will be applied to the ingested documents.",
+          "$ref": "#/$defs/Labels"
+        },
+        "source": {
+          "description": "URL of the source instance, including any deployment path prefix.",
+          "type": "string",
+          "format": "uri"
+        },
+        "type": {
+          "description": "The kind of documents to import in this job.",
+          "$ref": "#/$defs/TrustifyDocumentType"
+        },
+        "overlap": {
+          "description": "How far before the previous successful run to recheck for late commits. Defaults to one hour.",
+          "$ref": "#/$defs/DurationString",
+          "default": "1h"
+        },
+        "oidc": {
+          "description": "Client credentials for an authenticated source.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrustifyOidc"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "period",
+        "source",
+        "type"
+      ]
+    },
+    "TrustifyDocumentType": {
+      "type": "string",
+      "enum": [
+        "sbom",
+        "advisory"
+      ]
+    },
+    "TrustifyOidc": {
+      "type": "object",
+      "properties": {
+        "issuerUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "description": "Prefer an environment or file credential reference for production.",
+          "$ref": "#/$defs/CredentialSource"
+        }
+      },
+      "required": [
+        "issuerUrl",
+        "clientId",
+        "clientSecret"
       ]
     }
   }

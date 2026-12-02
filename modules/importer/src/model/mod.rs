@@ -11,6 +11,7 @@ mod nvd;
 mod osv;
 mod quay;
 mod sbom;
+mod trustify;
 
 use crate::runner::{common::heartbeat::Heart, report::Report};
 pub use clearly_defined::*;
@@ -24,6 +25,7 @@ pub use nvd::*;
 pub use osv::*;
 pub use quay::*;
 pub use sbom::*;
+pub use trustify::*;
 
 use num_traits::cast::ToPrimitive;
 use std::{
@@ -196,6 +198,7 @@ pub enum ImporterConfiguration {
     Kev(KevImporter),
     Quay(QuayImporter),
     Http(HttpImporter),
+    Trustify(TrustifyImporter),
 }
 
 impl Deref for ImporterConfiguration {
@@ -214,6 +217,7 @@ impl Deref for ImporterConfiguration {
             Self::Kev(importer) => &importer.common,
             Self::Quay(importer) => &importer.common,
             Self::Http(importer) => &importer.common,
+            Self::Trustify(importer) => &importer.common,
         }
     }
 }
@@ -232,6 +236,7 @@ impl DerefMut for ImporterConfiguration {
             Self::Kev(importer) => &mut importer.common,
             Self::Quay(importer) => &mut importer.common,
             Self::Http(importer) => &mut importer.common,
+            Self::Trustify(importer) => &mut importer.common,
         }
     }
 }
