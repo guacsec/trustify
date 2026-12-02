@@ -2,11 +2,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use test_context::test_context;
 use test_log::test;
-use trustify_test_context::{
-    TrustifyContext,
-    call::CallService,
-    document_bytes,
-};
+use trustify_test_context::{TrustifyContext, call::CallService, document_bytes};
 
 #[derive(Deserialize)]
 struct ExpectedRemediation {
@@ -15,6 +11,7 @@ struct ExpectedRemediation {
 }
 
 #[derive(Deserialize)]
+#[allow(dead_code)]
 struct ComponentExpected {
     purl: String,
     remediation_report: RemediationReport,
@@ -24,6 +21,7 @@ struct ComponentExpected {
 }
 
 #[derive(Deserialize)]
+#[allow(dead_code)]
 struct RemediationReport {
     status: String,
     #[serde(default)]
@@ -31,6 +29,7 @@ struct RemediationReport {
 }
 
 #[derive(Deserialize)]
+#[allow(dead_code)]
 struct VulnExpected {
     status: String,
     #[serde(default)]
@@ -68,7 +67,8 @@ async fn lightwell_expected_remediation_structural(_ctx: &TrustifyContext) -> an
         for (sbom, comps) in &exp.sboms {
             for (comp, data) in comps {
                 assert!(
-                    ["none", "recommended", "applied"].contains(&data.remediation_report.status.as_str()),
+                    ["none", "recommended", "applied"]
+                        .contains(&data.remediation_report.status.as_str()),
                     "{scenario} {sbom}/{comp} invalid remediation status {}",
                     data.remediation_report.status
                 );
@@ -98,7 +98,8 @@ async fn lightwell_harness_template(ctx: &TrustifyContext) -> anyhow::Result<()>
     for scenario in ["lightwell_triple_build_httpclient5", "lightwell_woodstox"] {
         let exp = load_expected(scenario).await;
         for adv in &exp.advisories {
-            ctx.ingest_document(&format!("scenarios/{scenario}/{adv}")).await?;
+            ctx.ingest_document(&format!("scenarios/{scenario}/{adv}"))
+                .await?;
         }
         let mut sbom_ids = Vec::new();
         for sbom_file in exp.sboms.keys() {

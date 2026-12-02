@@ -1923,21 +1923,20 @@ async fn osv_upstream(ctx: &TrustifyContext) -> anyhow::Result<()> {
 /// A Lightwell record that remediates many upstream vulnerabilities at once collapses to a single
 /// verdict, and that verdict still names every upstream identifier.
 ///
-/// `expected.json` for `lightwell_bundled_upstream_spring-expression` can only assert that exactly
-/// one verdict key appears; this asserts the other half of the scenario — that collapsing 14
-/// upstream IDs into one verdict is lossless. See that scenario's README.
+/// `expected-remediation.json` for `lightwell_bundled_upstream_spring-expression` can only assert
+/// that the remediation mapping is correct; this asserts the other half of the scenario — that
+/// collapsing upstream IDs into one verdict is lossless, with every upstream preserved. See that
+/// scenario's README.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn lightwell_bundled_upstream_spring_expression(ctx: &TrustifyContext) -> anyhow::Result<()> {
-    // Given the bundled advisory and an SBOM whose component sits inside its range
+    // Given the bundled advisory and the SBOM whose component sits inside its range
     const BASE: &str = "scenarios/lightwell_bundled_upstream_spring-expression";
     const ADVISORY: &str = "RHLW-2026-25544e781d50b856";
     ctx.ingest_document(&format!("{BASE}/advisories/{ADVISORY}.json"))
         .await?;
     let sbom = ctx
-        .ingest_document(&format!(
-            "{BASE}/sbom_bundled_upstream_spring-expression.cdx.json"
-        ))
+        .ingest_document(&format!("{BASE}/sbom_5_3_18.cdx.json"))
         .await?;
     let sbom_id = Uuid::parse_str(&sbom.id)?;
     let tx = ctx.db.begin().await?;
@@ -1951,8 +1950,8 @@ async fn lightwell_bundled_upstream_spring_expression(ctx: &TrustifyContext) -> 
         .await?
         .verdicts;
 
-    // Then each affected component carries one verdict, under the advisory's own ID, naming all
-    // 14 upstream identifiers: 7 CVE and 7 GHSA.
+    // Then the affected component carries one verdict, under the advisory's own ID, naming all
+    // 6 upstream identifiers (3 CVE + 3 GHSA) from the advisory's `upstream` field.
     let mut affected = verdicts
         .iter()
         .map(|verdict| {
@@ -1970,39 +1969,23 @@ async fn lightwell_bundled_upstream_spring_expression(ctx: &TrustifyContext) -> 
     affected.sort_by(|left, right| (left.0, left.1).cmp(&(right.0, right.1)));
 
     let upstream = [
-        "CVE-2023-20860",
         "CVE-2023-20861",
         "CVE-2023-20863",
-        "CVE-2024-22243",
         "CVE-2024-38808",
-        "CVE-2024-38816",
-        "CVE-2025-41249",
         "GHSA-564r-hj7v-mcr5",
-        "GHSA-7phw-cxx7-q9vq",
         "GHSA-9cmq-m9j5-mvww",
-        "GHSA-ccgv-vj62-xf9h",
-        "GHSA-cx7f-g6mp-7hqm",
-        "GHSA-jmp9-x22r-554x",
         "GHSA-wxqc-pxw9-g2p8",
     ]
     .map(String::from)
     .to_vec();
     assert_eq!(
         affected,
-        vec![
-            (
-                "spring-expression-5.3.17",
-                ADVISORY,
-                VerdictStatus::Affected,
-                upstream.clone()
-            ),
-            (
-                "spring-expression-5.3.18",
-                ADVISORY,
-                VerdictStatus::Affected,
-                upstream
-            ),
-        ]
+        vec![(
+            "spring-expression-5_3_18",
+            ADVISORY,
+            VerdictStatus::Affected,
+            upstream
+        ),]
     );
     Ok(())
 }

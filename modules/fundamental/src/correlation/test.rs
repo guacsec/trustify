@@ -3,9 +3,8 @@
 use actix_web::test::TestRequest;
 use rstest::rstest;
 use serde_json::json;
-use std::collections::BTreeMap;
 use test_context::test_context;
-use trustify_test_context::{TrustifyContext, call::CallService, document_bytes};
+use trustify_test_context::{TrustifyContext, call::CallService};
 
 use crate::{
     purl::model::details::purl::{PurlDetails, StatusContext},

@@ -71,7 +71,7 @@ and `--rule scoped`. Advisories are vendored verbatim from that snapshot, or reu
 |---|---|---|
 | [woodstox](lightwell_woodstox/README.md) | Passing | Three remediated branches: disjoint intervals, coverage gaps, `introduced: "0"` sentinel, scoped ecosystem (consolidates 4 prior scenarios) |
 | [cross-branch per CVE](lightwell_crossbranch_per_cve_logback/README.md) | Passing | **Defect:** suppression is per upstream CVE, not per advisory |
-| [bundled upstream](lightwell_bundled_upstream_spring-expression/README.md) | Passing | 14 upstream IDs collapse to one verdict, losslessly |
+| [bundled upstream](lightwell_bundled_upstream_spring-expression/README.md) | Passing | 6 upstream IDs collapse to one verdict, losslessly |
 | [PEP 440 local version](lightwell_pep440_local_version_pypdf2/README.md) | Passing | `+rhlw.N` sorts above its base |
 | [upstream false positive](lightwell_upstream_false_positive_woodstox/README.md) | Passing | An unscoped record reports a remediated build as affected |
 | [suffix detection](lightwell_suffix_detection/README.md) | Passing | **Defect:** all three `rhlw` suffix shapes, not just `.rhlw-` |
