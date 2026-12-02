@@ -1,5 +1,5 @@
 use crate::{
-    model::{TrustifyDocumentType, TrustifyImporter, auth::AuthError},
+    model::{TrustifyImporter, auth::AuthError, trustify::DocumentType},
     runner::{
         ImportRunner,
         context::RunContext,
@@ -16,8 +16,7 @@ use std::{collections::HashSet, time::Duration};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::time::{error::Elapsed, timeout};
 use trustify_auth::client::{
-    Error as TokenError, OpenIdTokenProvider, OpenIdTokenProviderConfig, TokenInjector,
-    TokenProvider,
+    Error as TokenError, OpenIdTokenProvider, TokenInjector, TokenProvider,
 };
 use trustify_common::model::PaginatedResults;
 use trustify_entity::{advisory, sbom, source_document};
@@ -38,7 +37,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 #[serde(rename_all = "camelCase")]
 struct Checkpoint {
     source: Url,
-    document_type: TrustifyDocumentType,
+    document_type: DocumentType,
     #[serde(with = "time::serde::rfc3339")]
     run_start: OffsetDateTime,
 }
@@ -163,18 +162,12 @@ impl ImportRunner {
         let provider = match &config.oidc {
             Some(oidc) => {
                 validate_url(&oidc.issuer_url, "OIDC issuer")?;
-                let client_secret = oidc.client_secret.resolve(&self.credential_config, ())?;
                 Some(
                     timeout(
                         REQUEST_TIMEOUT,
-                        OpenIdTokenProvider::with_config(OpenIdTokenProviderConfig {
-                            client_id: oidc.client_id.clone(),
-                            client_secret: client_secret.trim_end().to_string(),
-                            issuer_url: oidc.issuer_url.to_string(),
-                            refresh_before: Duration::from_secs(30).into(),
-                            tls_insecure: false,
-                            scope: None,
-                        }),
+                        OpenIdTokenProvider::with_config(
+                            oidc.provider_config(&self.credential_config)?,
+                        ),
                     )
                     .await?
                     .map_err(Error::Discovery)?,
@@ -192,8 +185,8 @@ impl ImportRunner {
             .redirect(Policy::none())
             .build()?;
         let (resource, id_field, format) = match config.r#type {
-            TrustifyDocumentType::Sbom => ("sbom", "sbom_id", Format::SBOM),
-            TrustifyDocumentType::Advisory => ("advisory", "id", Format::Advisory),
+            DocumentType::Sbom => ("sbom", "sbom_id", Format::SBOM),
+            DocumentType::Advisory => ("advisory", "id", Format::Advisory),
         };
         let ingestor =
             IngestorService::new(Graph::new(), self.storage.clone(), self.analysis.clone());
@@ -214,7 +207,7 @@ impl ImportRunner {
                 .append_pair("q", &query)
                 .append_pair("sort", id_field)
                 .append_pair("limit", &PAGE_SIZE.to_string());
-            if config.r#type == TrustifyDocumentType::Advisory {
+            if config.r#type == DocumentType::Advisory {
                 list_url
                     .query_pairs_mut()
                     .append_pair("deprecated", "Consider");
@@ -244,8 +237,8 @@ impl ImportRunner {
                 digests.push(digest.to_ascii_lowercase());
             }
             let relation = match config.r#type {
-                TrustifyDocumentType::Sbom => sbom::Relation::SourceDocument.def(),
-                TrustifyDocumentType::Advisory => advisory::Relation::SourceDocument.def(),
+                DocumentType::Sbom => sbom::Relation::SourceDocument.def(),
+                DocumentType::Advisory => advisory::Relation::SourceDocument.def(),
             };
             let existing: HashSet<_> = source_document::Entity::find()
                 .join(JoinType::InnerJoin, relation.rev())

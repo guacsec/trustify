@@ -1,5 +1,13 @@
-use std::{env::VarError, fs::read_to_string, io::Error};
+use std::{
+    env::VarError,
+    fmt::{self, Debug, Formatter},
+    fs::read_to_string,
+    io::Error,
+    time::Duration,
+};
+use trustify_auth::client::OpenIdTokenProviderConfig;
 use trustify_common::env::EnvSource;
+use url::Url;
 use utoipa::ToSchema;
 
 /// How a credential value is sourced at import time.
@@ -168,6 +176,45 @@ pub enum AuthMethod {
 )]
 pub struct AuthConfig {
     pub method: AuthMethod,
+}
+
+/// OIDC client credentials for authenticated importer requests.
+#[derive(
+    Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize, ToSchema, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct Oidc {
+    pub issuer_url: Url,
+    pub client_id: String,
+    /// Prefer an environment or file credential reference for production.
+    pub client_secret: CredentialSource,
+}
+
+impl Oidc {
+    /// Resolve the client secret at import time so operator-managed credentials can rotate.
+    pub fn provider_config(
+        &self,
+        credential_config: &CredentialConfig,
+    ) -> Result<OpenIdTokenProviderConfig, AuthError> {
+        let client_secret = self.client_secret.resolve(credential_config, ())?;
+        Ok(OpenIdTokenProviderConfig {
+            client_id: self.client_id.clone(),
+            client_secret: client_secret.trim_end().to_string(),
+            issuer_url: self.issuer_url.to_string(),
+            refresh_before: Duration::from_secs(30).into(),
+            tls_insecure: false,
+            scope: None,
+        })
+    }
+}
+
+impl Debug for Oidc {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Oidc")
+            .field("issuer_url", &self.issuer_url)
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Operator-level restrictions on credential resolution.

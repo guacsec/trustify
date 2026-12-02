@@ -7260,6 +7260,11 @@ components:
         properties:
           source:
             type: string
+    DocumentType:
+      type: string
+      enum:
+      - sbom
+      - advisory
     EnabledBy:
       type: object
       description: The correlation option which enabled a match, as it was when the evidence was extracted.
@@ -8423,6 +8428,22 @@ components:
               An explicit set of feed years to import. When non-empty, exactly these
               years are imported and `start_year` is ignored.
             uniqueItems: true
+    Oidc:
+      type: object
+      description: OIDC client credentials for authenticated importer requests.
+      required:
+      - issuerUrl
+      - clientId
+      - clientSecret
+      properties:
+        clientId:
+          type: string
+        clientSecret:
+          $ref: '#/components/schemas/CredentialSource'
+          description: Prefer an environment or file credential reference for production.
+        issuerUrl:
+          type: string
+          format: uri
     OrganizationDetails:
       allOf:
       - $ref: '#/components/schemas/OrganizationHead'
@@ -11245,11 +11266,6 @@ components:
       - exact
       - major
       - minor
-    TrustifyDocumentType:
-      type: string
-      enum:
-      - sbom
-      - advisory
     TrustifyImporter:
       allOf:
       - $ref: '#/components/schemas/CommonImporter'
@@ -11260,7 +11276,7 @@ components:
         properties:
           oidc:
             oneOf:
-            - $ref: '#/components/schemas/TrustifyOidc'
+            - $ref: '#/components/schemas/Oidc'
               description: Client credentials for an authenticated source.
             - type: 'null'
           overlap:
@@ -11272,24 +11288,9 @@ components:
             format: uri
             description: URL of the source instance, including any deployment path prefix.
           type:
-            $ref: '#/components/schemas/TrustifyDocumentType'
+            $ref: '#/components/schemas/DocumentType'
             description: The kind of documents to import in this job.
       description: Import original documents from another Trustify instance.
-    TrustifyOidc:
-      type: object
-      required:
-      - issuerUrl
-      - clientId
-      - clientSecret
-      properties:
-        clientId:
-          type: string
-        clientSecret:
-          $ref: '#/components/schemas/CredentialSource'
-          description: Prefer an environment or file credential reference for production.
-        issuerUrl:
-          type: string
-          format: uri
     Update:
       type: object
       description: |
