@@ -255,7 +255,8 @@ async fn upstream_work_and_global_revisions_invalidate_without_eager_queue_expan
         "UPDATE correlation_verdict_revision SET revision=revision+1,changed_at=clock_timestamp()",
     )
     .await?;
-    assert_eq!(lag(&tx).await?.pending, 1);
+    let backlog = lag(&tx).await?;
+    assert_eq!((backlog.pending, backlog.total), (1, 1));
     assert_eq!(state(&[id], &tx).await?[&id].status, FreshnessStatus::Stale);
     tx.commit().await?;
     while run_step(&db, &WorkerConfig::default()).await? {}
