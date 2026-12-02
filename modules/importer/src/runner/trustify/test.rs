@@ -52,12 +52,12 @@ fn item(id_field: &str, id: Uuid, bytes: &str) -> Value {
     })
 }
 
-fn list(resource: &str, sort: &str, query: &str) -> MockBuilder {
+fn list(resource: &str, sort: &str, query: &str, page_size: u64) -> MockBuilder {
     Mock::given(method("GET"))
         .and(path(resource))
         .and(query_param("q", query))
         .and(query_param("sort", sort))
-        .and(query_param("limit", PAGE_SIZE.to_string()))
+        .and(query_param("limit", page_size.to_string()))
 }
 
 fn document(resource: &str, id: Uuid) -> MockBuilder {
@@ -65,13 +65,24 @@ fn document(resource: &str, id: Uuid) -> MockBuilder {
 }
 
 #[test(tokio::test)]
-async fn configuration_defaults_to_an_hour_and_rejects_zero() -> anyhow::Result<()> {
+async fn configuration_validates_and_round_trips_pagination_settings() -> anyhow::Result<()> {
     let server = MockServer::start().await;
     let mut value = configuration(&server, "sbom");
     let parsed = parse_configuration(value.clone())?;
-    assert_eq!(parsed.overlap, Duration::from_secs(3600));
-    value["trustify"]["overlap"] = json!("0s");
-    assert!(serde_json::from_value::<ImporterConfiguration>(value).is_err());
+    assert_eq!(parsed.overlap(), time::Duration::hours(1));
+    assert_eq!(parsed.page_size.get(), 100);
+    let mut invalid_page = value.clone();
+    invalid_page["trustify"]["pageSize"] = json!(0);
+    assert!(parse_configuration(invalid_page).is_err());
+    for invalid in ["0s", "-1h"] {
+        value["trustify"]["overlap"] = json!(invalid);
+        assert!(serde_json::from_value::<ImporterConfiguration>(value.clone()).is_err());
+    }
+    value["trustify"]["overlap"] = json!("1h 30m");
+    let parsed = parse_configuration(value)?;
+    assert_eq!(parsed.overlap(), time::Duration::minutes(90));
+    let output = serde_json::to_value(ImporterConfiguration::Trustify(parsed.clone()))?;
+    assert_eq!(parse_configuration(output)?, parsed);
     Ok(())
 }
 
@@ -88,19 +99,20 @@ async fn imports_all_pages_and_downloads_only_missing_sboms(
     let second_item = item("id", second, SECOND_SBOM);
     let mut config = configuration(&server, "sbom");
     config["trustify"]["overlap"] = json!("2h");
+    config["trustify"]["pageSize"] = json!(2);
     let config = parse_configuration(config)?;
 
-    list(resource, "sbom_id", "")
+    list(resource, "sbom_id", "", 2)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": [first_item] })))
         .expect(1)
         .mount(&server)
         .await;
-    list(resource, "sbom_id", &format!("sbom_id>{first}"))
+    list(resource, "sbom_id", &format!("sbom_id>{first}"), 2)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": [second_item] })))
         .expect(1)
         .mount(&server)
         .await;
-    list(resource, "sbom_id", &format!("sbom_id>{second}"))
+    list(resource, "sbom_id", &format!("sbom_id>{second}"), 2)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": [] })))
         .expect(1)
         .mount(&server)
@@ -124,17 +136,17 @@ async fn imports_all_pages_and_downloads_only_missing_sboms(
     let continuation = output
         .continuation
         .ok_or_else(|| anyhow::anyhow!("missing checkpoint"))?;
-    let checkpoint: Checkpoint = serde_json::from_value(continuation["trustify"].clone())?;
+    let checkpoint = Checkpoint::deserialize(&continuation["trustify"])?;
     let cutoff = (checkpoint.run_start - time::Duration::hours(2)).format(&Rfc3339)?;
     let query = format!("ingested>={cutoff}");
-    list(resource, "sbom_id", &query)
+    list(resource, "sbom_id", &query, 2)
         .respond_with(
             ResponseTemplate::new(200).set_body_json(json!({ "items": [first_item, second_item] })),
         )
         .expect(1)
         .mount(&server)
         .await;
-    list(resource, "sbom_id", &format!("{query}&sbom_id>{second}"))
+    list(resource, "sbom_id", &format!("{query}&sbom_id>{second}"), 2)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": [] })))
         .expect(1)
         .mount(&server)
@@ -226,13 +238,13 @@ async fn imports_late_advisory_through_legacy_api_with_oidc(
             checkpoint.clone(),
         ),
     ] {
-        list("/source/api/v3/advisory", "id", filter)
+        list("/source/api/v3/advisory", "id", filter, 100)
             .and(header("authorization", "Bearer test-token"))
             .respond_with(ResponseTemplate::new(404))
             .expect(1)
             .mount(&server)
             .await;
-        list(resource, "id", filter)
+        list(resource, "id", filter, 100)
             .and(query_param("deprecated", "Consider"))
             .and(header("authorization", "Bearer test-token"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -248,7 +260,7 @@ async fn imports_late_advisory_through_legacy_api_with_oidc(
             .expect(1)
             .mount(&server)
             .await;
-        list(resource, "id", &end_filter)
+        list(resource, "id", &end_filter, 100)
             .and(query_param("deprecated", "Consider"))
             .and(header("authorization", "Bearer test-token"))
             .respond_with(
@@ -293,7 +305,7 @@ async fn preserves_checkpoint_on_failure_or_cancellation(
         } else {
             SBOM
         };
-        list(resource, "sbom_id", "ingested>=2025-01-01T09:30:00Z")
+        list(resource, "sbom_id", "ingested>=2025-01-01T09:30:00Z", 100)
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "items": [item("id", id, expected)]
             })))
@@ -316,7 +328,7 @@ async fn preserves_checkpoint_on_failure_or_cancellation(
         server.verify().await;
         server.reset().await;
     }
-    list(resource, "sbom_id", "ingested>=2025-01-01T09:30:00Z")
+    list(resource, "sbom_id", "ingested>=2025-01-01T09:30:00Z", 100)
         .respond_with(ResponseTemplate::new(403))
         .expect(1)
         .mount(&server)
