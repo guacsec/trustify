@@ -7334,6 +7334,7 @@ components:
             type: string
     DocumentType:
       type: string
+      description: The Trustify API resource a job imports.
       enum:
       - sbom
       - advisory
@@ -11420,6 +11421,10 @@ components:
             type: string
             format: uri
             description: URL of the source instance, including any deployment path prefix.
+          timeout:
+            type: string
+            description: A positive duration for source reads and OIDC requests. Defaults to 30 seconds.
+            default: 30s
           type:
             $ref: '#/components/schemas/DocumentType'
             description: The kind of documents to import in this job.
