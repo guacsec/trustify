@@ -962,6 +962,11 @@
           "$ref": "#/$defs/DurationString",
           "default": "1h"
         },
+        "timeout": {
+          "description": "A positive duration for source reads and OIDC requests. Defaults to 30 seconds.",
+          "$ref": "#/$defs/DurationString",
+          "default": "30s"
+        },
         "oidc": {
           "description": "Client credentials for an authenticated source.",
           "anyOf": [
@@ -981,6 +986,7 @@
       ]
     },
     "DocumentType": {
+      "description": "The Trustify API resource a job imports.",
       "type": "string",
       "enum": [
         "sbom",

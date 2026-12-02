@@ -65,24 +65,73 @@ fn document(resource: &str, id: Uuid) -> MockBuilder {
 }
 
 #[test(tokio::test)]
-async fn configuration_validates_and_round_trips_pagination_settings() -> anyhow::Result<()> {
+async fn configuration_validates_and_round_trips_settings() -> anyhow::Result<()> {
     let server = MockServer::start().await;
     let mut value = configuration(&server, "sbom");
     let parsed = parse_configuration(value.clone())?;
     assert_eq!(parsed.overlap(), time::Duration::hours(1));
+    assert_eq!(parsed.timeout(), Duration::from_secs(30));
     assert_eq!(parsed.page_size.get(), 100);
     let mut invalid_page = value.clone();
     invalid_page["trustify"]["pageSize"] = json!(0);
     assert!(parse_configuration(invalid_page).is_err());
-    for invalid in ["0s", "-1h"] {
-        value["trustify"]["overlap"] = json!(invalid);
-        assert!(serde_json::from_value::<ImporterConfiguration>(value.clone()).is_err());
+    for field in ["overlap", "timeout"] {
+        for invalid in ["0s", "-1h"] {
+            let mut invalid_config = value.clone();
+            invalid_config["trustify"][field] = json!(invalid);
+            assert!(parse_configuration(invalid_config).is_err());
+        }
     }
     value["trustify"]["overlap"] = json!("1h 30m");
+    value["trustify"]["timeout"] = json!("500ms");
     let parsed = parse_configuration(value)?;
     assert_eq!(parsed.overlap(), time::Duration::minutes(90));
+    assert_eq!(parsed.timeout(), Duration::from_millis(500));
     let output = serde_json::to_value(ImporterConfiguration::Trustify(parsed.clone()))?;
     assert_eq!(parse_configuration(output)?, parsed);
+    Ok(())
+}
+
+#[test(tokio::test)]
+async fn source_read_honors_configured_timeout() -> anyhow::Result<()> {
+    let server = MockServer::start().await;
+    let mut config = configuration(&server, "sbom");
+    config["trustify"]["timeout"] = json!("200ms");
+    let config = parse_configuration(config)?;
+    list("/source/api/v3/sbom", "sbom_id", "", 100)
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "items": [] }))
+                .set_delay(Duration::from_secs(1)),
+        )
+        .mount(&server)
+        .await;
+
+    let mut source = Source::new(&config, &CredentialConfig::default()).await?;
+    assert!(matches!(
+        source.list("", None).await,
+        Err(Error::Http(error)) if error.is_timeout()
+    ));
+    Ok(())
+}
+
+#[test(tokio::test)]
+async fn source_follows_redirects() -> anyhow::Result<()> {
+    let server = MockServer::start().await;
+    let config = parse_configuration(configuration(&server, "sbom"))?;
+    list("/source/api/v3/sbom", "sbom_id", "", 100)
+        .respond_with(ResponseTemplate::new(302).insert_header("location", "/redirected"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/redirected"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": [] })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let mut source = Source::new(&config, &CredentialConfig::default()).await?;
+    assert!(source.list("", None).await?.is_empty());
     Ok(())
 }
 

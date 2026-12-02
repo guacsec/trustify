@@ -1,6 +1,6 @@
 use crate::model::{CommonImporter, auth::Oidc};
 use serde::{Deserialize, Deserializer, Serializer, de::Error};
-use std::num::NonZeroU64;
+use std::{num::NonZeroU64, time::Duration as StdDuration};
 use time::Duration;
 use trustify_common::time::duration_serde;
 use url::Url;
@@ -36,17 +36,34 @@ pub struct TrustifyImporter {
     #[schema(value_type = String, default = "1h")]
     overlap: Duration,
 
+    /// A positive duration for source reads and OIDC requests. Defaults to 30 seconds.
+    #[serde(
+        default = "default_timeout",
+        serialize_with = "duration_serde::serialize",
+        deserialize_with = "deserialize_positive_duration"
+    )]
+    #[schemars(with = "super::DurationString")]
+    #[schema(value_type = String, default = "30s")]
+    timeout: StdDuration,
+
     /// Client credentials for an authenticated source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oidc: Option<Oidc>,
 }
 
 impl TrustifyImporter {
+    /// How far before the previous successful run to include in the next scan.
     pub fn overlap(&self) -> Duration {
         self.overlap
     }
+
+    /// Maximum idle time for a source read and maximum time for an OIDC operation.
+    pub fn timeout(&self) -> StdDuration {
+        self.timeout
+    }
 }
 
+/// The Trustify API resource a job imports.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize, ToSchema, schemars::JsonSchema,
 )]
@@ -56,23 +73,38 @@ pub enum DocumentType {
     Advisory,
 }
 
+/// Recheck the hour before the previous successful run by default.
 fn default_overlap() -> Duration {
     Duration::hours(1)
 }
 
+/// Request 100 documents per page by default.
 fn default_page_size() -> NonZeroU64 {
     NonZeroU64::new(100).unwrap_or(NonZeroU64::MIN)
 }
 
+/// Default to the existing 30-second budget for source reads and OIDC operations.
+fn default_timeout() -> StdDuration {
+    StdDuration::from_secs(30)
+}
+
+/// Keep the same duration string format as the importer's period.
 fn serialize_overlap<S: Serializer>(value: &Duration, serializer: S) -> Result<S::Ok, S::Error> {
     duration_serde::serialize(&value.unsigned_abs(), serializer)
 }
 
+/// Convert the validated overlap to the signed duration used in timestamp arithmetic.
 fn deserialize_overlap<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error> {
-    let duration =
-        Duration::try_from(duration_serde::deserialize(deserializer)?).map_err(D::Error::custom)?;
+    Duration::try_from(deserialize_positive_duration(deserializer)?).map_err(D::Error::custom)
+}
+
+/// Parse a human-readable duration and reject zero at the configuration boundary.
+fn deserialize_positive_duration<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<StdDuration, D::Error> {
+    let duration = duration_serde::deserialize(deserializer)?;
     if duration.is_zero() {
-        return Err(D::Error::custom("overlap must be positive"));
+        return Err(D::Error::custom("duration must be positive"));
     }
     Ok(duration)
 }

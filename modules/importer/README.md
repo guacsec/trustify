@@ -73,6 +73,7 @@ For `source-sboms`, send the following JSON.
     "period": "15m",
     "pageSize": 100,
     "overlap": "1h",
+    "timeout": "30s",
     "oidc": {
       "issuerUrl": "https://sso.example.com/realms/trustify",
       "clientId": "trustify-import",
@@ -91,6 +92,11 @@ anonymous reads.
 
 Set `pageSize` to a positive integer to control how many documents the
 importer requests per page. It defaults to 100.
+
+Set `timeout` to a positive duration such as `"45s"` to control how long
+the importer waits for a source response or a stalled read and how long it
+waits for OIDC discovery or token acquisition. It defaults to `"30s"`.
+Source connections have a 10-second limit, reduced when `timeout` is shorter.
 
 The first run lists all available documents. Subsequent runs list documents
 ingested since the previous successful run's start, minus the overlap.

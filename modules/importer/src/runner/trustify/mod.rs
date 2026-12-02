@@ -1,3 +1,5 @@
+//! Imports original SBOMs and advisories from another Trustify instance.
+
 use crate::{
     model::{
         TrustifyImporter,
@@ -12,7 +14,7 @@ use crate::{
     },
     server::RunOutput,
 };
-use reqwest::{Client, Response, StatusCode, header::ACCEPT_ENCODING, redirect::Policy};
+use reqwest::{Client, Response, StatusCode, header::ACCEPT_ENCODING};
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, JoinType, QueryFilter, QuerySelect, RelationTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -32,8 +34,7 @@ use uuid::Uuid;
 #[cfg(test)]
 mod test;
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
+/// Watermark for the last completed run against this source and document type.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Checkpoint {
@@ -43,6 +44,7 @@ struct Checkpoint {
     run_start: OffsetDateTime,
 }
 
+/// Listing metadata needed to locate and verify the original document.
 #[derive(Deserialize)]
 struct Document {
     #[serde(alias = "uuid")]
@@ -51,6 +53,7 @@ struct Document {
     size: u64,
 }
 
+/// A failure that stops the run and retains its previous checkpoint.
 #[derive(Debug, thiserror::Error)]
 enum Error {
     #[error("{0} must be an HTTP(S) URL without user info, query or fragment")]
@@ -71,8 +74,6 @@ enum Error {
     Token(#[from] TokenError),
     #[error(transparent)]
     Http(#[from] reqwest::Error),
-    #[error("unexpected HTTP status {status} for {url}")]
-    Status { status: StatusCode, url: Box<Url> },
     #[error("source returned an out-of-order document UUID {0}")]
     PageOrder(Uuid),
     #[error("source returned an invalid SHA-256 digest for document {0}")]
@@ -94,6 +95,7 @@ enum Error {
 }
 
 impl ImportRunner {
+    /// Run one import and attach its report to either outcome.
     pub(super) async fn run_once_trustify(
         &self,
         context: impl RunContext,
@@ -128,6 +130,7 @@ impl ImportRunner {
         }
     }
 
+    /// Scan all pages and return a new checkpoint after ingestion succeeds.
     async fn import_trustify(
         &self,
         context: &impl RunContext,
@@ -170,6 +173,7 @@ impl ImportRunner {
         Ok(json!({ "trustify": checkpoint }))
     }
 
+    /// Download and ingest documents whose digests are absent from the destination.
     async fn ingest_page(
         &self,
         context: &impl RunContext,
@@ -227,6 +231,7 @@ impl ImportRunner {
     }
 }
 
+/// Restrict the source listing to the overlap when the checkpoint matches this job.
 fn ingestion_filter(config: &TrustifyImporter, continuation: &Value) -> Result<String, Error> {
     let previous = continuation
         .get("trustify")
@@ -247,6 +252,7 @@ fn ingestion_filter(config: &TrustifyImporter, continuation: &Value) -> Result<S
 }
 
 impl Document {
+    /// Normalize the API digest for comparison with the destination's bare SHA-256 values.
     fn digest(&self) -> Result<String, Error> {
         self.sha256
             .strip_prefix("sha256:")
@@ -256,26 +262,30 @@ impl Document {
     }
 }
 
+/// HTTP client and API version selected for the source during a run.
 struct Source<'a> {
     url: &'a Url,
     document_type: DocumentType,
     page_size: NonZeroU64,
+    timeout: Duration,
     version: &'static str,
     client: Client,
     provider: Option<OpenIdTokenProvider>,
 }
 
 impl<'a> Source<'a> {
+    /// Prepare a client and discover the OIDC issuer if the job uses authentication.
     async fn new(
         config: &'a TrustifyImporter,
         credentials: &CredentialConfig,
     ) -> Result<Self, Error> {
         validate_url(&config.source, "source")?;
+        let request_timeout = config.timeout();
         let provider = if let Some(oidc) = &config.oidc {
             validate_url(&oidc.issuer_url, "OIDC issuer")?;
             Some(
                 timeout(
-                    REQUEST_TIMEOUT,
+                    request_timeout,
                     OpenIdTokenProvider::with_config(oidc.provider_config(credentials)?),
                 )
                 .await?
@@ -285,20 +295,21 @@ impl<'a> Source<'a> {
             None
         };
         let client = Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(REQUEST_TIMEOUT)
-            .redirect(Policy::none())
+            .connect_timeout(request_timeout.min(Duration::from_secs(10)))
+            .read_timeout(request_timeout)
             .build()?;
         Ok(Self {
             url: &config.source,
             document_type: config.r#type,
             page_size: config.page_size,
+            timeout: request_timeout,
             version: "v3",
             client,
             provider,
         })
     }
 
+    /// Build the versioned resource URL, preserving the source deployment prefix.
     fn endpoint(&self) -> Result<Url, Error> {
         let resource = match self.document_type {
             DocumentType::Sbom => "sbom",
@@ -312,14 +323,16 @@ impl<'a> Source<'a> {
         Ok(url)
     }
 
+    /// Send a request using an access token when OIDC is configured and report HTTP errors.
     async fn get(&self, url: Url) -> Result<Response, Error> {
         let mut request = self.client.get(url).header(ACCEPT_ENCODING, "identity");
         if let Some(provider) = &self.provider {
-            request = timeout(REQUEST_TIMEOUT, request.inject_token(provider)).await??;
+            request = timeout(self.timeout, request.inject_token(provider)).await??;
         }
-        Ok(request.send().await?)
+        Ok(request.send().await?.error_for_status()?)
     }
 
+    /// Fetch a page after the cursor, falling back to v2 when the v3 listing returns 404.
     async fn list(
         &mut self,
         lower_bound: &str,
@@ -345,17 +358,18 @@ impl<'a> Source<'a> {
             if self.document_type == DocumentType::Advisory {
                 url.query_pairs_mut().append_pair("deprecated", "Consider");
             }
-            let response = self.get(url).await?;
-            if cursor.is_none()
-                && self.version == "v3"
-                && response.status() == StatusCode::NOT_FOUND
-            {
-                self.version = "v2";
-                continue;
-            }
-            let page = success(response)?
-                .json::<PaginatedResults<Document>>()
-                .await?;
+            let response = match self.get(url).await {
+                Err(Error::Http(error))
+                    if cursor.is_none()
+                        && self.version == "v3"
+                        && error.status() == Some(StatusCode::NOT_FOUND) =>
+                {
+                    self.version = "v2";
+                    continue;
+                }
+                response => response?,
+            };
+            let page = response.json::<PaginatedResults<Document>>().await?;
             let mut previous = cursor;
             for document in &page.items {
                 if previous.is_some_and(|id| document.id <= id) {
@@ -367,13 +381,14 @@ impl<'a> Source<'a> {
         }
     }
 
+    /// Download the original bytes and verify them against the listing metadata.
     async fn download(&self, document: &Document, digest: String) -> Result<Vec<u8>, Error> {
         let mut url = self.endpoint()?;
         url.path_segments_mut()
             .map_err(|_| Error::Url("source"))?
             .push(&document.id.urn().to_string())
             .push("download");
-        let mut response = success(self.get(url.clone()).await?)?;
+        let mut response = self.get(url.clone()).await?;
         let mut data = Vec::new();
         while let Some(chunk) = response.chunk().await? {
             if data.len() as u64 + chunk.len() as u64 > document.size {
@@ -393,6 +408,7 @@ impl<'a> Source<'a> {
     }
 }
 
+/// Accept HTTP(S) base URLs without embedded credentials, queries or fragments.
 fn validate_url(url: &Url, field: &'static str) -> Result<(), Error> {
     if matches!(url.scheme(), "http" | "https")
         && url.host().is_some()
@@ -404,17 +420,5 @@ fn validate_url(url: &Url, field: &'static str) -> Result<(), Error> {
         Ok(())
     } else {
         Err(Error::Url(field))
-    }
-}
-
-fn success(response: Response) -> Result<Response, Error> {
-    let status = response.status();
-    if status.is_success() {
-        Ok(response)
-    } else {
-        Err(Error::Status {
-            status,
-            url: Box::new(response.url().clone()),
-        })
     }
 }
