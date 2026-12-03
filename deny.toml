@@ -86,6 +86,8 @@ allow-git = [
     # trustify-client with derived PartialEq, for the correlation UI, until
     # https://github.com/rh-jfuller/trustify-clients/pull/10 is released
     "https://github.com/ctron/trustify-clients.git",
+    # DoS fix backport until its released on crates.io
+    "https://github.com/RazrFalcon/roxmltree",
 ]
 
 [sources.allow-org]
