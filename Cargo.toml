@@ -215,6 +215,9 @@ trustify-ui = { git = "https://github.com/guacsec/trustify-ui.git", branch = "pu
 # Replace with a released version (and update the requirement above) when available.
 osv = { git = "https://github.com/dejanb/osv", rev = "bf43a6edd6ef26a40060b43b214a9baeb80391f8" }
 
+# Aplly the yet unreleased DoS fix
+roxmltree = { git = "https://github.com/RazrFalcon/roxmltree", rev = "800fd72ed63b1a1b65e12bdfd14f213fab1b36e5" }
+
 # required due to https://github.com/doubleopen-project/spdx-rs/pull/35
 spdx-rs = { git = "https://github.com/ctron/spdx-rs", branch = "feature/add_alias_2" }
 
