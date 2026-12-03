@@ -1,4 +1,4 @@
-import { test, expect, freshSbom, trackUpload } from '../support';
+import { test, expect, freshSbom, navigate, trackUpload } from '../support';
 
 test('disabled correlation hides navigation and SBOM columns while ingestion works', async ({ page, seed, owned }) => {
   const correlationRequests: string[] = [];
@@ -10,6 +10,10 @@ test('disabled correlation hides navigation and SBOM columns while ingestion wor
   await expect(page.getByRole('link', { name: 'Query', exact: true })).toHaveCount(0);
   await expect(page.getByRole('columnheader', { name: 'Verdicts', exact: true })).toHaveCount(0);
   await expect(page.getByRole('columnheader', { name: 'Remediations', exact: true })).toHaveCount(0);
+  await navigate(page, 'Organizations');
+  await page.getByRole('textbox', { name: 'Search organizations' }).fill('Red Hat Product Security');
+  await page.getByRole('link', { name: 'Red Hat Product Security', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Red Hat Product Security', exact: true })).toBeVisible();
   await page.goto(`/advisory/${seed.csaf}`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText('Failed to load advisory')).toHaveCount(0);

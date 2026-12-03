@@ -3,6 +3,7 @@ use crate::service::projection::{publish_for_test, publish_in_batches_for_test};
 use sea_orm::{ActiveModelTrait, Set, TransactionTrait};
 use test_context::test_context;
 use trustify_common::model::Paginated;
+use trustify_entity::correlation_evidence;
 use trustify_test_context::TrustifyContext;
 
 #[test_context(TrustifyContext)]
@@ -16,7 +17,11 @@ async fn deprecated_only_evidence_is_unmatched(ctx: &TrustifyContext) -> anyhow:
         .exec(&tx)
         .await?;
     let request = ResolutionRequest::default();
-    assert!(groups(id, &request).all(&tx).await?.is_empty());
+    open_verdict_evidence(id, &tx).await?;
+    let mut cursor = VerdictEvidence::default();
+    assert_eq!(cursor.next_batch(1, &tx).await?, (vec![], 0));
+    assert!(cursor.finished());
+    tx.execute_unprepared("CLOSE verdict_evidence").await?;
     assert!(
         evidence_for_groups(
             id,
@@ -66,6 +71,46 @@ async fn deprecated_only_evidence_is_unmatched(ctx: &TrustifyContext) -> anyhow:
     Ok(())
 }
 
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn verdict_cursor_keeps_groups_larger_than_a_fetch(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let (id, _) = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    tx.execute_raw(trustify_common::db::sql(
+        "INSERT INTO correlation_evidence \
+         (id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor, \
+          matched_value_id,confidence_factors_id,source_assertions) \
+         SELECT gen_random_uuid(),e.sbom_id,e.node_id,e.advisory_id,e.vulnerability_id,e.status, \
+                e.confidence,e.extractor,e.matched_value_id,e.confidence_factors_id,e.source_assertions \
+         FROM (SELECT * FROM correlation_evidence \
+               WHERE sbom_id=$1 AND node_id='A' AND vulnerability_id='CVE-1' LIMIT 1) e \
+         CROSS JOIN generate_series(1,1001)",
+        [id.into()],
+    )).await?;
+    open_verdict_evidence(id, &tx).await?;
+    let mut cursor = VerdictEvidence::default();
+    let (rows, count) = cursor.next_batch(1, &tx).await?;
+    assert_eq!(count, 1);
+    assert_eq!(rows.len(), 1003);
+    assert!(
+        rows.iter()
+            .all(|row| row.node_id == "A" && row.vulnerability_id == "CVE-1")
+    );
+    assert!(!cursor.finished());
+    assert!(
+        cursor
+            .next_batch(1, &tx)
+            .await?
+            .0
+            .iter()
+            .all(|row| row.node_id != "A" || row.vulnerability_id != "CVE-1")
+    );
+    tx.execute_unprepared("CLOSE verdict_evidence").await?;
+    Ok(())
+}
+
 async fn fixture(ctx: &TrustifyContext) -> anyhow::Result<(Uuid, Uuid)> {
     // Reverse insertion order, mixed case and non-ASCII IDs exercise the explicit C ordering.
     let ids = (0..30)
@@ -98,9 +143,16 @@ async fn fixture(ctx: &TrustifyContext) -> anyhow::Result<(Uuid, Uuid)> {
                     status: Set(AssertionStatus::Affected),
                     confidence: Set(1.0),
                     extractor: Set(extractor.into()),
-                    matched_value: Set(None),
+                    matched_value_id: Set(None),
                     created_at: Set(time::OffsetDateTime::now_utc()),
-                    confidence_factors: Set(serde_json::json!([])),
+                    context_set_id: Set(None),
+                    confidence_factors_id: Set(
+                        trustify_entity::correlation_confidence_factors::store(
+                            &ctx.db,
+                            serde_json::json!([]),
+                        )
+                        .await?,
+                    ),
                     source_assertions: Set(
                         serde_json::json!([{"kind": "digest", "id": Uuid::new_v4()}]),
                     ),
@@ -284,7 +336,7 @@ async fn count_only_skips_resolution(ctx: &TrustifyContext) -> anyhow::Result<()
     let (id, _) = fixture(ctx).await?;
     let service = CorrelationService::default();
     let tx = ctx.db.begin().await?;
-    tx.execute_unprepared("UPDATE correlation_evidence SET matched_value = '\"invalid\"'::jsonb")
+    tx.execute_unprepared("WITH invalid AS (INSERT INTO correlation_matched_value (id, value) VALUES (correlation_detail_id('\"invalid\"'), '\"invalid\"') ON CONFLICT (id) DO NOTHING) UPDATE correlation_evidence SET matched_value_id = correlation_detail_id('\"invalid\"')")
         .await?;
     let cache = PaginationCache::for_test();
     for total in [false, true] {

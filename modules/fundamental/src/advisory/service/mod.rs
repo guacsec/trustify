@@ -47,6 +47,28 @@ WHERE c.id = ANY($1)
   AND NOT EXISTS (SELECT 1 FROM advisory_vulnerability_cpe WHERE assertion_context_id = c.id)
   AND NOT EXISTS (SELECT 1 FROM advisory_vulnerability_hash WHERE assertion_context_id = c.id)
   AND NOT EXISTS (SELECT 1 FROM advisory_vulnerability_product_identifier WHERE assertion_context_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM correlation_evidence_context WHERE context_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM correlation_evidence_context_set_link WHERE context_id = c.id)
+"#;
+
+// Cascading advisory deletion removes the evidence, but an SBOM-local context set
+// can outlive its last evidence row. Collect orphaned sets involving these products
+// before checking the product foreign keys. Check each affected SBOM's references
+// once; the evidence grouping index already starts with sbom_id.
+const DELETE_UNREFERENCED_CONTEXT_SETS_SQL: &str = r#"
+WITH candidates AS MATERIALIZED (
+    SELECT DISTINCT sbom_id, set_id FROM correlation_evidence_context_set_link
+    WHERE context_id = ANY($1)
+), used AS MATERIALIZED (
+    SELECT sbom_id, context_set_id FROM correlation_evidence
+    WHERE sbom_id IN (SELECT sbom_id FROM candidates) AND context_set_id IS NOT NULL
+    GROUP BY sbom_id, context_set_id
+)
+DELETE FROM correlation_evidence_context_set_link l USING candidates c
+WHERE (l.sbom_id, l.set_id) = (c.sbom_id, c.set_id)
+  AND NOT EXISTS (
+      SELECT 1 FROM used u WHERE (u.sbom_id, u.context_set_id) = (c.sbom_id, c.set_id)
+  )
 "#;
 
 impl AdvisoryService {
@@ -167,6 +189,13 @@ impl AdvisoryService {
         }
 
         if !contexts.is_empty() {
+            connection
+                .execute_raw(Statement::from_sql_and_values(
+                    connection.get_database_backend(),
+                    DELETE_UNREFERENCED_CONTEXT_SETS_SQL,
+                    [contexts.clone().into()],
+                ))
+                .await?;
             connection
                 .execute_raw(Statement::from_sql_and_values(
                     connection.get_database_backend(),

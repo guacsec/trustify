@@ -6,7 +6,9 @@ use crate::{
         QueryMatch, QueryResult, QueryVerdict, RangeBound, SbomVerdictCounts, ScoreRef,
         ScoreSeverity, VerdictStatus, combine,
     },
-    service::{CorrelationService, ReportQueryCache, resolution::ProviderSnapshot},
+    service::{
+        CorrelationService, ReportQueryCache, normalize_scores, resolution::ProviderSnapshot,
+    },
 };
 use rstest::rstest;
 use sea_orm::{
@@ -20,6 +22,7 @@ use time::OffsetDateTime;
 use trustify_entity::{
     correlation_evidence::{self, AssertionStatus},
     correlation_evidence_context::{self, ContextSource},
+    correlation_evidence_detail,
 };
 use trustify_test_context::{TrustifyContext, document_bytes};
 use uuid::Uuid;
@@ -584,9 +587,14 @@ async fn evidence_produces_verdict(ctx: &TrustifyContext) -> anyhow::Result<()> 
 
         confidence: Set(0.95),
         extractor: Set("digest".to_string()),
-        matched_value: Set(None),
+        matched_value_id: Set(None),
         created_at: Set(time::OffsetDateTime::now_utc()),
-        confidence_factors: Set(serde_json::json!([])),
+        context_set_id: Set(None),
+        confidence_factors_id: Set(trustify_entity::correlation_confidence_factors::store(
+            &ctx.db,
+            serde_json::json!([]),
+        )
+        .await?),
         source_assertions: Set(serde_json::json!([{"kind": "digest", "id": Uuid::new_v4()}])),
     };
     evidence.insert(&ctx.db).await?;
@@ -627,9 +635,14 @@ async fn include_unmatched_returns_components_without_evidence(
 
         confidence: Set(0.9),
         extractor: Set("digest".to_string()),
-        matched_value: Set(None),
+        matched_value_id: Set(None),
         created_at: Set(time::OffsetDateTime::now_utc()),
-        confidence_factors: Set(serde_json::json!([])),
+        context_set_id: Set(None),
+        confidence_factors_id: Set(trustify_entity::correlation_confidence_factors::store(
+            &ctx.db,
+            serde_json::json!([]),
+        )
+        .await?),
         source_assertions: Set(serde_json::json!([{"kind": "digest", "id": Uuid::new_v4()}])),
     };
     evidence.insert(&ctx.db).await?;
@@ -1063,8 +1076,8 @@ async fn scenario(
 
         // each confidence is the product of its factors
         {
-            for evidence in correlation_evidence::Entity::find()
-                .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+            for evidence in correlation_evidence_detail::Entity::find()
+                .filter(correlation_evidence_detail::Column::SbomId.eq(sbom_id))
                 .all(&tx)
                 .await?
             {
@@ -2070,4 +2083,26 @@ async fn empty_lookups(ctx: &TrustifyContext) -> anyhow::Result<()> {
     assert_eq!(super::load_vulnerability_titles(&[], &tx).await?.len(), 0);
     assert_eq!(super::load_scores(&[], &[], &tx).await?.len(), 0);
     Ok(())
+}
+
+/// Scores of the same version and value are ordered by vector, whatever order they were read in,
+/// and repeated vectors are removed.
+#[test]
+fn scores_order_does_not_depend_on_row_order() {
+    let score = |vector: &str| ScoreRef {
+        version: CvssVersion::V3_1,
+        vector: vector.to_string(),
+        score: 9.1,
+        severity: ScoreSeverity::Critical,
+    };
+    let expected = vec![score("CVSS:3.1/A"), score("CVSS:3.1/B")];
+    for rows in [
+        ["CVSS:3.1/A", "CVSS:3.1/B", "CVSS:3.1/A"],
+        ["CVSS:3.1/B", "CVSS:3.1/A", "CVSS:3.1/A"],
+        ["CVSS:3.1/A", "CVSS:3.1/A", "CVSS:3.1/B"],
+    ] {
+        let mut scores = rows.map(score).to_vec();
+        normalize_scores(&mut scores);
+        assert_eq!(scores, expected);
+    }
 }

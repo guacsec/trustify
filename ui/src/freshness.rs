@@ -46,6 +46,29 @@ enum Column {
     LastRefresh,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StatusTab {
+    SbomExtraction,
+    AdvisoryExtraction,
+    Verdicts,
+    PendingDocuments,
+}
+
+fn tab_title(title: &'static str, pending: Option<u64>) -> Html {
+    html! {
+        <>
+            { title }
+            if let Some(pending) = pending {
+                { " " }
+                <Badge class="pf-v6-u-ml-xs" read={pending == 0}>
+                    { Number(pending) }
+                    <span class="pf-v6-screen-reader">{ " pending" }</span>
+                </Badge>
+            }
+        </>
+    }
+}
+
 #[derive(Clone, PartialEq)]
 struct View {
     overview: FreshnessOverview,
@@ -158,7 +181,7 @@ fn job_progress(job: &RefreshJob) -> Html {
     }
 }
 
-/// The state of a processing stage, shown as a label in its card.
+/// The state of a processing stage.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StageState {
     CaughtUp,
@@ -177,11 +200,10 @@ impl StageState {
         }
     }
 
-    /// Busy stages show no label: the pending count and progress already say so.
     fn label(self) -> Html {
         let (text, color) = match self {
             Self::CaughtUp => ("Caught up", Color::Green),
-            Self::Processing => return Html::default(),
+            Self::Processing => ("Processing", Color::Blue),
             Self::Retrying => ("Retrying failures", Color::Orange),
             Self::Unavailable => ("Unavailable", Color::Grey),
         };
@@ -189,26 +211,44 @@ impl StageState {
     }
 }
 
-/// One processing stage: a headline count with its state, followed by details.
-fn stage_card(title: &str, state: StageState, headline: String, details: Html) -> Html {
+fn summary_card(title: &'static str, state: StageState) -> Html {
     html! {
-        <GridItem cols={[12.all(), 4.lg()]}>
-            <Card full_height=true>
-                <CardHeader>
-                    <Flex modifiers={[FlexModifier::Align(Alignment::Center), FlexModifier::Justify(Justify::SpaceBetween)]} >
-                        <FlexItem><CardTitle>{ title }</CardTitle></FlexItem>
-                        <FlexItem>{ state.label() }</FlexItem>
-                    </Flex>
-                </CardHeader>
-                <CardBody>
-                    <Stack gutter=true>
-                        <StackItem><Title level={Level::H2}>{ headline }</Title></StackItem>
-                        { details }
-                    </Stack>
-                </CardBody>
+        <GridItem cols={[12.all(), 4.md()]}>
+            <Card size={CardSize::Compact} full_height=true>
+                <CardTitle>{ title }</CardTitle>
+                <CardBody>{ state.label() }</CardBody>
             </Card>
         </GridItem>
     }
+}
+
+fn summary(overview: &FreshnessOverview) -> Html {
+    let sbom_failures = overview
+        .latest_job
+        .as_ref()
+        .filter(|_| overview.needs_refresh > 0)
+        .map_or(0, |job| job.failed);
+    let sbom = StageState::of(overview.needs_refresh, sbom_failures);
+    let advisory = overview
+        .extraction_lag
+        .as_ref()
+        .map_or(StageState::Unavailable, |lag| {
+            StageState::of(lag.pending_advisories, lag.failed)
+        });
+    let verdict = StageState::of(overview.verdict_lag.pending, overview.verdict_lag.failed);
+    html! {
+        <section aria-label="Correlation summary">
+            <Grid gutter=true>
+                { summary_card("SBOM extraction", sbom) }
+                { summary_card("Advisory extraction", advisory) }
+                { summary_card("Verdicts", verdict) }
+            </Grid>
+        </section>
+    }
+}
+
+fn no_activity() -> Html {
+    html! { <EmptyState title="No activity to show" icon={Icon::InfoCircle} /> }
 }
 
 /// What is being done with an SBOM, for how long, and how far it is, measured against the
@@ -256,26 +296,21 @@ fn oldest(label: &str, at: Option<&OffsetDateTime>) -> Html {
 }
 
 /// SBOM extraction: freshness against matching settings and the refresh job.
-fn sbom_card(overview: &FreshnessOverview, job: Option<&RefreshJob>) -> Html {
-    let active = job.filter(|job| is_active(job));
-    let failed = active.map_or(0, |job| job.failed);
-    let details = html! {
-        <>
-            if let Some(job) = active {
-                <StackItem>{ job_progress(job) }</StackItem>
-                <StackItem>{ eta(job, overview.checked_at) }</StackItem>
-                { for job.current.iter().map(|current| current_document("Refreshing", current, overview.checked_at)) }
-            } else if overview.needs_refresh > 0 {
-                <StackItem>{ "Waiting to retry failed documents." }</StackItem>
-            }
-        </>
+fn sbom_details(overview: &FreshnessOverview, job: Option<&RefreshJob>) -> Html {
+    let Some(job) = job.filter(|job| is_active(job)) else {
+        return if overview.needs_refresh > 0 && job.is_some_and(|job| job.failed > 0) {
+            html!(<p>{ "Waiting to retry failed documents." }</p>)
+        } else {
+            no_activity()
+        };
     };
-    stage_card(
-        "SBOM extraction",
-        StageState::of(overview.needs_refresh, failed),
-        format!("{} pending", Number(overview.needs_refresh)),
-        details,
-    )
+    html! {
+        <Stack gutter=true>
+            <StackItem>{ job_progress(job) }</StackItem>
+            <StackItem>{ eta(job, overview.checked_at) }</StackItem>
+            { for job.current.iter().map(|current| current_document("Refreshing", current, overview.checked_at)) }
+        </Stack>
+    }
 }
 
 /// How long the advisory rate is measured over.
@@ -292,34 +327,34 @@ fn add_sample(samples: &mut PendingSamples, at: OffsetDateTime, pending: u64) {
     samples.push((at, pending));
 }
 
-/// Advisories finished per minute. Advisories added meanwhile raise the count, which isn't work
-/// done, so only decreases count. `None` until there is enough to tell.
+/// Net decrease in pending advisories per minute. Queue growth is a negative rate;
+/// completions cannot be inferred from queue size while new advisories arrive.
 fn advisory_rate(samples: &[(OffsetDateTime, u64)]) -> Option<f64> {
     let (first, last) = (samples.first()?.0, samples.last()?.0);
     let span = last - first;
     if span < RATE_MINIMUM {
         return None;
     }
-    let done = samples
-        .windows(2)
-        .map(|pair| pair[0].1.saturating_sub(pair[1].1))
-        .sum::<u64>();
-    Some(done as f64 / span.as_seconds_f64() * 60.0)
+    let decrease = samples.first()?.1 as f64 - samples.last()?.1 as f64;
+    Some(decrease / span.as_seconds_f64() * 60.0)
 }
 
-/// The rate of the advisory extraction, and how long the pending ones will take at that rate.
+/// Queue growth or shrinkage, and how long draining it would take at the net rate.
 fn rate_text(rate: Option<f64>, pending: u64) -> Option<String> {
     if pending == 0 {
         return None;
     }
     Some(match rate {
-        None => "Measuring the rate…".to_string(),
-        Some(rate) if rate <= 0.0 => format!(
-            "None finished in the last {} min",
-            RATE_WINDOW.whole_minutes()
+        None => "Measuring queue growth…".to_string(),
+        Some(rate) if rate < 0.0 => format!(
+            "Queue growing by about {} per minute; new advisories are arriving faster than extraction completes",
+            Number((-rate).round() as u64)
         ),
+        Some(0.0) => {
+            "Queue size unchanged; new arrivals may offset completed extractions".to_string()
+        }
         Some(rate) => format!(
-            "About {} per minute, {} remaining",
+            "Queue shrinking by about {} per minute, {} remaining at this rate",
             Number(rate.round() as u64),
             approximate(Duration::seconds_f64(pending as f64 / rate * 60.0))
         ),
@@ -327,21 +362,19 @@ fn rate_text(rate: Option<f64>, pending: u64) -> Option<String> {
 }
 
 /// Advisory extraction: the ingestion queue matching new advisories against SBOMs.
-fn advisory_card(
+fn advisory_details(
     lag: Option<&ExtractionLag>,
     rate: Option<f64>,
     checked_at: OffsetDateTime,
 ) -> Html {
     let Some(lag) = lag else {
-        return stage_card(
-            "Advisory extraction",
-            StageState::Unavailable,
-            "–".into(),
-            Html::default(),
-        );
+        return no_activity();
     };
-    let details = html! {
-        <>
+    if lag.pending_advisories == 0 && lag.current.is_empty() {
+        return no_activity();
+    }
+    html! {
+        <Stack gutter=true>
             { for lag.current.iter().map(|current| html! {
                 <StackItem>
                     { format!(
@@ -358,37 +391,29 @@ fn advisory_card(
             if lag.failed > 0 {
                 <StackItem>{ format!("{} waiting for retry; see server logs.", Number(lag.failed)) }</StackItem>
             }
-        </>
-    };
-    stage_card(
-        "Advisory extraction",
-        StageState::of(lag.pending_advisories, lag.failed),
-        format!("{} pending", Number(lag.pending_advisories)),
-        details,
-    )
+        </Stack>
+    }
 }
 
 /// Verdict computation: snapshots resolved from the extracted evidence.
-fn verdict_card(lag: &VerdictLag, checked_at: OffsetDateTime) -> Html {
-    let details = html! {
-        <>
+fn verdict_details(lag: &VerdictLag, checked_at: OffsetDateTime) -> Html {
+    if lag.current.is_empty() && lag.oldest_pending_at.is_none() && lag.failed == 0 {
+        return no_activity();
+    }
+    html! {
+        <Stack gutter=true>
             { for lag.current.iter().map(|current| current_document("Computing the verdicts of", current, checked_at)) }
             { oldest("Oldest outstanding work", lag.oldest_pending_at.as_ref()) }
             if lag.failed > 0 {
                 <StackItem>{ format!("{} waiting for retry; see server logs.", Number(lag.failed)) }</StackItem>
             }
-        </>
-    };
-    stage_card(
-        "Verdicts",
-        StageState::of(lag.pending, lag.failed),
-        format!("{} pending", Number(lag.pending)),
-        details,
-    )
+        </Stack>
+    }
 }
 
 #[function_component(FreshnessPage)]
 pub fn freshness_page() -> Html {
+    let tab = use_state_eq(|| StatusTab::SbomExtraction);
     let view = use_state(|| None::<View>);
     let error = use_state(|| None::<String>);
     let generation = use_state(|| 0u64);
@@ -498,13 +523,9 @@ pub fn freshness_page() -> Html {
         );
     }
 
-    let header = html_nested! {
-        <TableHeader<Column>>
-            <TableColumn<Column> label="SBOM" index={Column::Sbom} />
-            <TableColumn<Column> label="Packages" index={Column::Packages} />
-            <TableColumn<Column> label="Status" index={Column::Status} />
-            <TableColumn<Column> label="Last successful refresh" index={Column::LastRefresh} />
-        </TableHeader<Column>>
+    let onselect = {
+        let tab = tab.clone();
+        Callback::from(move |selected| tab.set(selected))
     };
 
     let checked = match &*view {
@@ -528,73 +549,137 @@ pub fn freshness_page() -> Html {
                 </StackItem>
             }
             if let Some(data) = &*view {
+                <StackItem>{ summary(&data.overview) }</StackItem>
                 <StackItem>
-                    <Grid gutter=true>
-                        { sbom_card(&data.overview, data.overview.latest_job.as_ref()) }
-                        { advisory_card(data.overview.extraction_lag.as_ref(), *rate, data.overview.checked_at) }
-                        { verdict_card(&data.overview.verdict_lag, data.overview.checked_at) }
-                    </Grid>
-                </StackItem>
-                if let Some(details) = data.failures.as_ref().filter(|details| details.failure_total > 0) {
-                    <StackItem>
-                        <Alert title={format!("{} documents could not be refreshed", Number(details.failure_total))} r#type={AlertType::Warning} inline=true>
-                            <p>{"Their previous results remain available. Failed documents are retried automatically."}</p>
-                            <ExpandableSection toggle_text_hidden="Show failures" toggle_text_expanded="Hide failures">
-                                <ul>{for details.failures.iter().map(|f| html! {
-                                    <li><Link<AppRoute> to={AppRoute::Correlation { id: f.sbom_id.to_string() }}>{ f.sbom_id.to_string() }</Link<AppRoute>>{format!(": {}", f.error)}</li>
-                                })}</ul>
-                                if details.failure_total > 20 {
-                                    <Flex>
-                                        <FlexItem><Button variant={ButtonVariant::Secondary} disabled={*failure_page == 0} onclick={{ let page = failure_page.clone(); Callback::from(move |_: MouseEvent| page.set(page.saturating_sub(1))) }}>{"Previous failures"}</Button></FlexItem>
-                                        <FlexItem><Button variant={ButtonVariant::Secondary} disabled={((*failure_page + 1) * 20) as u64 >= details.failure_total} onclick={{ let page = failure_page.clone(); Callback::from(move |_: MouseEvent| page.set(*page + 1)) }}>{"Next failures"}</Button></FlexItem>
-                                    </Flex>
-                                }
-                            </ExpandableSection>
-                        </Alert>
-                    </StackItem>
-                }
-                <StackItem>
-                <Title level={Level::H2}>{ "Documents needing a refresh" }</Title>
-                <Toolbar>
-                    <ToolbarContent>
-                        <ToolbarItem r#type={ToolbarItemType::Pagination}>
-                            <SimplePagination pagination={pagination.clone()} {total} />
-                        </ToolbarItem>
-                    </ToolbarContent>
-                </Toolbar>
-                // the package counts
-                <ComposableTable class="trustify-numeric-2">
-                    { header }
-                    <TableBody>
-                        if data.documents.is_empty() {
-                            <TableRow>
-                                <TableData colspan={4}>
-                                    <Bullseye>
-                                        <EmptyState title="All documents are current" icon={Icon::CheckCircle} size={Size::Large}>
-                                            { "No SBOMs need to be refreshed against the current matching settings." }
-                                        </EmptyState>
-                                    </Bullseye>
-                                </TableData>
-                            </TableRow>
-                        }
-                        { for data.documents.iter().map(|doc| html! {
-                            <TableRow key={doc.sbom_id.to_string()}>
-                                <TableData data_label="SBOM">
-                                    <Link<AppRoute> to={AppRoute::Correlation { id: doc.sbom_id.to_string() }}>{ &doc.name }</Link<AppRoute>>
-                                </TableData>
-                                <TableData data_label="Packages">{ Number(doc.packages) }</TableData>
-                                <TableData data_label="Status">{ freshness_badge(&doc.freshness) }</TableData>
-                                <TableData data_label="Last successful refresh">
-                                    { doc.freshness.completed_at.as_ref().map(timestamp).unwrap_or_else(|| html!("Never")) }
-                                </TableData>
-                            </TableRow>
-                        }) }
-                    </TableBody>
-                </ComposableTable>
+                    <Tabs<StatusTab> selected={*tab} {onselect}>
+                        <Tab<StatusTab> index={StatusTab::SbomExtraction} title={tab_title("SBOM extraction", Some(data.overview.needs_refresh))}>
+                            if *tab == StatusTab::SbomExtraction {
+                                <div class="pf-v6-u-pt-md">
+                                    <Stack gutter=true>
+                                        <StackItem>{ sbom_details(&data.overview, data.overview.latest_job.as_ref()) }</StackItem>
+                                        if let Some(details) = data.failures.as_ref().filter(|details| details.failure_total > 0) {
+                                            <StackItem>{ refresh_failures(details, &failure_page) }</StackItem>
+                                        }
+                                    </Stack>
+                                </div>
+                            }
+                        </Tab<StatusTab>>
+                        <Tab<StatusTab> index={StatusTab::AdvisoryExtraction}
+                            title={tab_title("Advisory extraction", data.overview.extraction_lag.as_ref().map(|lag| lag.pending_advisories))}>
+                            if *tab == StatusTab::AdvisoryExtraction {
+                                <div class="pf-v6-u-pt-md">
+                                    { advisory_details(data.overview.extraction_lag.as_ref(), *rate, data.overview.checked_at) }
+                                </div>
+                            }
+                        </Tab<StatusTab>>
+                        <Tab<StatusTab> index={StatusTab::Verdicts} title={tab_title("Verdicts", Some(data.overview.verdict_lag.pending))}>
+                            if *tab == StatusTab::Verdicts {
+                                <div class="pf-v6-u-pt-md">
+                                    { verdict_details(&data.overview.verdict_lag, data.overview.checked_at) }
+                                </div>
+                            }
+                        </Tab<StatusTab>>
+                        <Tab<StatusTab> index={StatusTab::PendingDocuments} title={tab_title("Pending documents", Some(data.overview.needs_refresh))}>
+                            if *tab == StatusTab::PendingDocuments {
+                                <div class="pf-v6-u-pt-md">
+                                    { pending_documents(&data.documents, pagination, total) }
+                                </div>
+                            }
+                        </Tab<StatusTab>>
+                    </Tabs<StatusTab>>
                 </StackItem>
             } else if error.is_none() { <StackItem><Spinner /></StackItem> }
             </Stack>
         </PageSection>
+    }
+}
+
+fn refresh_failures(details: &RefreshJobDetails, page: &UseStateHandle<usize>) -> Html {
+    let previous = {
+        let page = page.clone();
+        Callback::from(move |_: MouseEvent| page.set(page.saturating_sub(1)))
+    };
+    let next = {
+        let page = page.clone();
+        Callback::from(move |_: MouseEvent| page.set(*page + 1))
+    };
+
+    html! {
+        <Alert title={format!("{} documents could not be refreshed", Number(details.failure_total))} r#type={AlertType::Warning} inline=true>
+            <p>{ "Their previous results remain available. Failed documents are retried automatically." }</p>
+            <ExpandableSection toggle_text_hidden="Show failures" toggle_text_expanded="Hide failures">
+                <ul>{ for details.failures.iter().map(|failure| html! {
+                    <li>
+                        <Link<AppRoute> to={AppRoute::Correlation { id: failure.sbom_id.to_string() }}>
+                            { failure.sbom_id.to_string() }
+                        </Link<AppRoute>>
+                        { format!(": {}", failure.error) }
+                    </li>
+                }) }</ul>
+                if details.failure_total > 20 {
+                    <Flex>
+                        <FlexItem><Button variant={ButtonVariant::Secondary} disabled={**page == 0} onclick={previous}>{ "Previous failures" }</Button></FlexItem>
+                        <FlexItem><Button variant={ButtonVariant::Secondary} disabled={((**page + 1) * 20) as u64 >= details.failure_total} onclick={next}>{ "Next failures" }</Button></FlexItem>
+                    </Flex>
+                }
+            </ExpandableSection>
+        </Alert>
+    }
+}
+
+fn pending_documents(
+    documents: &[FreshnessDocument],
+    pagination: UsePagination,
+    total: Option<usize>,
+) -> Html {
+    let header = html_nested! {
+        <TableHeader<Column>>
+            <TableColumn<Column> label="SBOM" index={Column::Sbom} />
+            <TableColumn<Column> label="Packages" index={Column::Packages} />
+            <TableColumn<Column> label="Status" index={Column::Status} />
+            <TableColumn<Column> label="Last successful refresh" index={Column::LastRefresh} />
+        </TableHeader<Column>>
+    };
+
+    html! {
+        <>
+            <Toolbar>
+                <ToolbarContent>
+                    <ToolbarItem r#type={ToolbarItemType::Pagination}>
+                        <SimplePagination pagination={pagination.clone()} {total} />
+                    </ToolbarItem>
+                </ToolbarContent>
+            </Toolbar>
+            <ComposableTable class="trustify-numeric-2">
+                { header }
+                <TableBody>
+                    if documents.is_empty() {
+                        <TableRow>
+                            <TableData colspan={4}>
+                                <Bullseye>
+                                    <EmptyState title="All documents are current" icon={Icon::CheckCircle} size={Size::Large}>
+                                        { "No SBOMs need to be refreshed against the current matching settings." }
+                                    </EmptyState>
+                                </Bullseye>
+                            </TableData>
+                        </TableRow>
+                    }
+                    { for documents.iter().map(|doc| html! {
+                        <TableRow key={doc.sbom_id.to_string()}>
+                            <TableData data_label="SBOM">
+                                <Link<AppRoute> to={AppRoute::Correlation { id: doc.sbom_id.to_string() }}>{ &doc.name }</Link<AppRoute>>
+                            </TableData>
+                            <TableData data_label="Packages">{ Number(doc.packages) }</TableData>
+                            <TableData data_label="Status">{ freshness_badge(&doc.freshness) }</TableData>
+                            <TableData data_label="Last successful refresh">
+                                { doc.freshness.completed_at.as_ref().map(timestamp).unwrap_or_else(|| html!("Never")) }
+                            </TableData>
+                        </TableRow>
+                    }) }
+                </TableBody>
+            </ComposableTable>
+            <SimplePagination {pagination} {total} position={PaginationPosition::Bottom} />
+        </>
     }
 }
 
@@ -610,31 +695,42 @@ mod test {
         add_sample(&mut samples, start, 1000);
         assert_eq!(advisory_rate(&samples), None);
 
-        // added advisories aren't work done
+        // New arrivals outweigh completed extractions, even with decreases between polls.
         add_sample(&mut samples, start + Duration::seconds(30), 990);
         add_sample(&mut samples, start + Duration::seconds(60), 1500);
         add_sample(&mut samples, start + Duration::seconds(120), 1480);
-        assert_eq!(advisory_rate(&samples), Some(15.0));
+        assert_eq!(advisory_rate(&samples), Some(-240.0));
 
         // old samples drop out of the window
         add_sample(&mut samples, start + Duration::minutes(10), 1480);
         add_sample(&mut samples, start + Duration::minutes(11), 1480);
         assert_eq!(samples.len(), 2);
         assert_eq!(advisory_rate(&samples), Some(0.0));
+
+        add_sample(&mut samples, start + Duration::minutes(12), 1360);
+        assert_eq!(advisory_rate(&samples), Some(60.0));
     }
 
     #[test]
     fn rate_texts() {
         assert_eq!(rate_text(Some(15.0), 0), None);
-        assert_eq!(rate_text(None, 5).as_deref(), Some("Measuring the rate…"));
+        assert_eq!(
+            rate_text(None, 5).as_deref(),
+            Some("Measuring queue growth…")
+        );
         assert_eq!(
             rate_text(Some(0.0), 5).as_deref(),
-            Some("None finished in the last 5 min")
+            Some("Queue size unchanged; new arrivals may offset completed extractions")
         );
-        assert!(
-            rate_text(Some(15.0), 1800)
-                .is_some_and(|text| text.ends_with("per minute, about 2 h 0 min remaining"))
+        assert_eq!(
+            rate_text(Some(-20.0), 5).as_deref(),
+            Some(
+                "Queue growing by about 20 per minute; new advisories are arriving faster than extraction completes"
+            )
         );
+        assert!(rate_text(Some(15.0), 1800).is_some_and(|text| {
+            text.ends_with("per minute, about 2 h 0 min remaining at this rate")
+        }));
     }
 
     #[test]

@@ -509,6 +509,7 @@ async fn update_advisory_label(ctx: &TrustifyContext) -> Result<(), anyhow::Erro
 #[test(actix_web::test)]
 async fn delete_advisory_contexts(ctx: &TrustifyContext) -> Result<(), anyhow::Error> {
     use sea_orm::{EntityTrait, PaginatorTrait};
+    use trustify_common::db::sql;
     use trustify_entity::assertion_context;
 
     // the same document twice, as two advisories, sharing their context
@@ -521,10 +522,42 @@ async fn delete_advisory_contexts(ctx: &TrustifyContext) -> Result<(), anyhow::E
 
     let contexts = || assertion_context::Entity::find().count(&ctx.db);
     assert_eq!(contexts().await?, 1);
+    let sbom = ctx
+        .ingest_document("spdx/simple.json")
+        .await?
+        .id
+        .parse::<Uuid>()?;
+    let set = Uuid::new_v4();
+    ctx.db
+        .execute_raw(sql(
+            "INSERT INTO correlation_evidence_context_set_link \
+         SELECT $1, $2, id, 'node', 0, 'node', 'product', 0.9 FROM assertion_context",
+            [sbom.into(), set.into()],
+        ))
+        .await?;
+    for advisory in [&first, &second] {
+        ctx.db.execute_raw(sql(
+            "INSERT INTO correlation_evidence \
+             (id, sbom_id, node_id, advisory_id, vulnerability_id, status, confidence, extractor, \
+              confidence_factors_id, source_assertions, context_set_id) \
+             VALUES (gen_random_uuid(), $1, 'node', $2, 'CVE-2023-33201', 'affected', 0.9, 'purl', \
+                     correlation_detail_id('[]'), jsonb_build_array(jsonb_build_object('kind', 'purl', 'id', gen_random_uuid())), $3)",
+            [sbom.into(), advisory.id.parse::<Uuid>()?.into(), set.into()],
+        )).await?;
+    }
 
     let service = AdvisoryService::new(PaginationCache::for_test());
     assert!(service.delete_advisory(first.id.parse()?, &ctx.db).await?);
     assert_eq!(contexts().await?, 1);
+    let links = ctx
+        .db
+        .query_one_raw(sql(
+            "SELECT count(*) FROM correlation_evidence_context_detail",
+            [],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("missing link count"))?;
+    assert_eq!(links.try_get_by_index::<i64>(0)?, 1);
 
     assert!(service.delete_advisory(second.id.parse()?, &ctx.db).await?);
     assert_eq!(contexts().await?, 0);

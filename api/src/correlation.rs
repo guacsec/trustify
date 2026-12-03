@@ -278,7 +278,7 @@ pub enum ContextCategory {
 }
 
 /// Where an SBOM component got a CPE putting it into a product from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ContextSource {
@@ -406,7 +406,7 @@ pub enum ConfidenceReason {
 }
 
 /// How the release stream of an RPM relates to the one of a statement.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum StreamRelation {
@@ -454,7 +454,9 @@ pub fn combine<'a>(factors: impl IntoIterator<Item = &'a ConfidenceFactor>) -> f
 }
 
 /// How the matching status was obtained from an advisory.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, strum::Display,
+)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -479,7 +481,7 @@ impl AssertionOrigin {
 }
 
 /// The advisory side of a match: what an SBOM identifier was matched against.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MatchedValue {
     /// The source of this assertion, when it differs from the document-level publisher.
@@ -515,7 +517,7 @@ impl MatchedValue {
 }
 
 /// The correlation option which enabled a match, as it was when the evidence was extracted.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EnabledBy {
     pub option_id: Uuid,
@@ -606,7 +608,7 @@ impl fmt::Display for MatchedValue {
 }
 
 /// A version range of an advisory assertion. A missing bound is unbounded.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MatchedRange {
     /// The version scheme, e.g. `rpm` or `semver`.
@@ -634,7 +636,7 @@ impl fmt::Display for MatchedRange {
 }
 
 /// One bound of a [`MatchedRange`].
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RangeBound {
     pub version: String,

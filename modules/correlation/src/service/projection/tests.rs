@@ -4,6 +4,7 @@ use crate::{
     model::FreshnessStatus,
     service::{extraction, freshness},
 };
+use rstest::rstest;
 use std::collections::BTreeSet;
 use test_context::test_context;
 use trustify_common::model::Paginated;
@@ -187,7 +188,7 @@ async fn snapshot_matches_resolver_and_is_readable_after_failed_refresh(
     assert_eq!(count[0], count[1]);
     assert_eq!(count[0].remediations, 1);
     tx.execute_raw(sql(
-        "UPDATE correlation_evidence SET matched_value='\"invalid\"'::jsonb WHERE sbom_id=$1",
+        "WITH invalid AS (INSERT INTO correlation_matched_value (id, value) VALUES (correlation_detail_id('\"invalid\"'), '\"invalid\"') ON CONFLICT (id) DO NOTHING) UPDATE correlation_evidence SET matched_value_id = correlation_detail_id('\"invalid\"') WHERE sbom_id=$1",
         vec![id.into()],
     ))
     .await?;
@@ -344,7 +345,7 @@ async fn batched_computation_and_workers_preserve_complete_groups(
     let id = fixture(ctx).await?;
     let tx = ctx.db.begin().await?;
     tx.execute_raw(sql("INSERT INTO sbom_node(sbom_id,node_id,name) SELECT $1,'batch-' || lpad(n::text,4,'0'),'Batch component' FROM generate_series(1,300) n",vec![id.into()])).await?;
-    tx.execute_raw(sql("INSERT INTO correlation_evidence(id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,matched_value,created_at,confidence_factors,source_assertions) SELECT gen_random_uuid(),e.sbom_id,'batch-' || lpad(n::text,4,'0'),advisory_id,vulnerability_id,status,confidence,extractor,matched_value,created_at,confidence_factors,source_assertions FROM correlation_evidence e CROSS JOIN generate_series(1,300) n WHERE sbom_id=$1",vec![id.into()])).await?;
+    tx.execute_raw(sql("INSERT INTO correlation_evidence(id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions) SELECT gen_random_uuid(),e.sbom_id,'batch-' || lpad(n::text,4,'0'),advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions FROM correlation_evidence e CROSS JOIN generate_series(1,300) n WHERE sbom_id=$1",vec![id.into()])).await?;
     tx.commit().await?;
     let db = db::ReadWrite::new(ctx.db.clone());
     // A claimed job is skipped; rolling its transaction back makes it available again.
@@ -416,6 +417,190 @@ async fn workers_skip_claimed_sboms_and_publish_other_work(
     Ok(())
 }
 
+/// Computing verdicts again only writes the changed ones, and removes the ones without evidence,
+/// across batches.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn computation_writes_only_changed_verdicts(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    tx.execute_raw(sql("INSERT INTO sbom_node(sbom_id,node_id,name) SELECT $1,'batch-' || lpad(n::text,4,'0'),'Batch component' FROM generate_series(1,20) n",vec![id.into()])).await?;
+    tx.execute_raw(sql("INSERT INTO correlation_evidence(id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions) SELECT gen_random_uuid(),e.sbom_id,'batch-' || lpad(n::text,4,'0'),advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions FROM correlation_evidence e CROSS JOIN generate_series(1,20) n WHERE sbom_id=$1",vec![id.into()])).await?;
+    tx.commit().await?;
+
+    // the verdicts by key, with the transactions which wrote or locked them
+    let verdicts = || async {
+        let rows = ctx
+            .db
+            .query_all_raw(sql(
+                "SELECT node_id, vulnerability_id, xmin::text || ':' || xmax::text AS xmin FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id COLLATE \"C\", vulnerability_id COLLATE \"C\"",
+                vec![id.into()],
+            ))
+            .await?;
+        rows.iter()
+            .map(|row| {
+                Ok((
+                    (
+                        row.try_get::<String>("", "node_id")?,
+                        row.try_get::<String>("", "vulnerability_id")?,
+                    ),
+                    row.try_get::<String>("", "xmin")?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()
+    };
+    let publish = || async {
+        let tx = ctx.db.begin().await?;
+        publish_in_batches_for_test(id, 7, &tx).await?;
+        tx.commit().await?;
+        verdicts().await
+    };
+
+    let first = publish().await?;
+    assert_eq!(first.len(), 21);
+    assert_eq!(publish().await?, first);
+
+    // remove nodes in the first and last batch, and change one in between
+    let tx = ctx.db.begin().await?;
+    tx.execute_unprepared(
+        "DELETE FROM correlation_evidence WHERE node_id IN ('batch-0003','batch-0015')",
+    )
+    .await?;
+    tx.execute_unprepared("UPDATE sbom_node SET name='Changed' WHERE node_id='batch-0010'")
+        .await?;
+    tx.commit().await?;
+    let changed = publish()
+        .await?
+        .into_iter()
+        .map(|(key, xmin)| {
+            let before = first.iter().find(|(k, _)| *k == key).map(|(_, x)| x);
+            (key.0, before != Some(&xmin))
+        })
+        .collect::<Vec<_>>();
+    let expected = first
+        .iter()
+        .filter(|((node, _), _)| !matches!(node.as_str(), "batch-0003" | "batch-0015"))
+        .map(|((node, _), _)| (node.clone(), node == "batch-0010"))
+        .collect::<Vec<_>>();
+    assert_eq!(changed, expected);
+
+    // without evidence, no verdict remains
+    ctx.db
+        .execute_raw(sql(
+            "DELETE FROM correlation_evidence WHERE sbom_id=$1",
+            vec![id.into()],
+        ))
+        .await?;
+    assert_eq!(publish().await?, Vec::new());
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn incremental_publication_leaves_unqueued_groups_and_consumes_only_seen_keys(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let db = db::ReadWrite::new(ctx.db.clone());
+    assert!(run_step(&db, &WorkerConfig::default()).await?);
+    let (initial, _, _) = published(id, &ctx.db).await?;
+    assert_eq!(initial.len(), 1);
+
+    add_evidence(id, "before-snapshot", &ctx.db).await?;
+    let reads = db.begin_read().await?;
+    let inputs = verdict_inputs(id, &reads).await?;
+    assert!(inputs.full_input_revision <= inputs.completed_input_revision);
+    assert!(
+        !published(id, &reads)
+            .await?
+            .0
+            .contains(&"before-snapshot".into())
+    );
+
+    add_evidence(id, "after-snapshot", &ctx.db).await?;
+    // A marker on an unqueued snapshot lets the test distinguish incremental resolving from
+    // a full pass, even if both only write changed snapshots.
+    ctx.db
+        .execute_raw(sql(
+            "UPDATE correlation_verdict SET snapshot_hash=''::bytea WHERE sbom_id=$1",
+            [id.into()],
+        ))
+        .await?;
+    let writes = ctx.db.begin().await?;
+    rebuild(
+        id,
+        verdict_revision(&reads).await?,
+        inputs,
+        1,
+        None,
+        &reads,
+        &writes,
+    )
+    .await?;
+    reads.rollback().await?;
+    writes.commit().await?;
+
+    let queued = EvidenceGroup::find_by_statement(sql(
+        "SELECT node_id, vulnerability_id FROM correlation_verdict_dirty_group WHERE sbom_id=$1",
+        [id.into()],
+    ))
+    .all(&ctx.db)
+    .await?;
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].node_id, "after-snapshot");
+    let (nodes, completed, current) = published(id, &ctx.db).await?;
+    assert!(nodes.contains(&"before-snapshot".into()));
+    assert!(!nodes.contains(&"after-snapshot".into()));
+    assert!(completed < current);
+    let untouched = ctx
+        .db
+        .query_one_raw(sql(
+            "SELECT count(*) FROM correlation_verdict WHERE sbom_id=$1 AND snapshot_hash=''::bytea",
+            [id.into()],
+        ))
+        .await?
+        .unwrap();
+    assert_eq!(untouched.try_get_by_index::<i64>(0)?, 1);
+
+    assert!(run_step(&db, &WorkerConfig::default()).await?);
+    assert!(
+        published(id, &ctx.db)
+            .await?
+            .0
+            .contains(&"after-snapshot".into())
+    );
+    Ok(())
+}
+
+/// Every node with a vulnerability carries its scores, not only the first one of a batch.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn verdicts_of_a_vulnerability_share_its_scores(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    add_evidence(id, "other-1", &tx).await?;
+    add_evidence(id, "other-2", &tx).await?;
+    publish_for_test(id, &tx).await?;
+    let rows = tx
+        .query_all_raw(sql(
+            "SELECT node_id, jsonb_array_length(snapshot->'vulnerability'->'scores') AS scores FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id",
+            vec![id.into()],
+        ))
+        .await?
+        .iter()
+        .map(|row| Ok((row.try_get::<String>("", "node_id")?, row.try_get::<i32>("", "scores")?)))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    assert_eq!(
+        rows,
+        vec![
+            ("hyper".to_string(), 1),
+            ("other-1".to_string(), 1),
+            ("other-2".to_string(), 1)
+        ]
+    );
+    Ok(())
+}
+
 /// Add evidence for a new node, by copying the SBOM's evidence.
 async fn add_evidence(id: Uuid, node: &str, tx: &impl ConnectionTrait) -> anyhow::Result<()> {
     tx.execute_raw(sql(
@@ -424,7 +609,7 @@ async fn add_evidence(id: Uuid, node: &str, tx: &impl ConnectionTrait) -> anyhow
     ))
     .await?;
     tx.execute_raw(sql(
-        "INSERT INTO correlation_evidence(id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,matched_value,created_at,confidence_factors,source_assertions) SELECT gen_random_uuid(),sbom_id,$2,advisory_id,vulnerability_id,status,confidence,extractor,matched_value,created_at,confidence_factors,source_assertions FROM correlation_evidence WHERE sbom_id=$1",
+        "INSERT INTO correlation_evidence(id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions) SELECT gen_random_uuid(),sbom_id,$2,advisory_id,vulnerability_id,status,confidence,extractor,matched_value_id,created_at,confidence_factors_id,source_assertions FROM correlation_evidence WHERE sbom_id=$1",
         vec![id.into(), node.into()],
     ))
     .await?;
@@ -440,6 +625,91 @@ async fn verdict_revision(tx: &impl ConnectionTrait) -> anyhow::Result<i64> {
         .await?
         .ok_or_else(|| anyhow::anyhow!("missing verdict revision"))?;
     Ok(row.try_get("", "revision")?)
+}
+
+/// Verdicts wait until no advisory waits for extraction, except ones whose extraction failed.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn verdicts_wait_for_queued_advisories(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let db = db::ReadWrite::new(ctx.db.clone());
+    let queued = Uuid::now_v7();
+    db.execute_raw(sql(
+        "INSERT INTO correlation_extraction_queue(id,entity_type,entity_id) VALUES($1,'advisory',$2)",
+        vec![queued.into(), Uuid::now_v7().into()],
+    ))
+    .await?;
+
+    let computed = || async {
+        let tx = ctx.db.begin().await?;
+        Ok::<_, anyhow::Error>(state(&[id], &tx).await?[&id].generation.is_some())
+    };
+    assert_eq!(
+        (
+            run_step(&db, &WorkerConfig::default()).await?,
+            computed().await?
+        ),
+        (false, false)
+    );
+
+    db.execute_raw(sql(
+        "UPDATE correlation_extraction_queue SET attempts=1 WHERE id=$1",
+        vec![queued.into()],
+    ))
+    .await?;
+    assert_eq!(
+        (
+            run_step(&db, &WorkerConfig::default()).await?,
+            computed().await?
+        ),
+        (true, true)
+    );
+    Ok(())
+}
+
+/// Only statements changing what verdicts read invalidate them: changing no row, or only columns
+/// verdicts don't read, keeps them current.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn only_changed_inputs_invalidate_all_verdicts(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    fixture(ctx).await?;
+    let statements = [
+        // no rows
+        "INSERT INTO organization(name) SELECT name FROM organization WHERE false",
+        "INSERT INTO assertion_context(id,category,name) SELECT id,category,name FROM assertion_context ON CONFLICT (id) DO NOTHING",
+        "DELETE FROM remediation WHERE false",
+        // columns verdicts don't read
+        "UPDATE advisory SET title = 'changed'",
+        "UPDATE vulnerability SET authoritative_advisory_id = NULL, published = now()",
+        "UPDATE sbom_node SET name = name",
+        // an upsert writing the same values
+        "INSERT INTO vulnerability(id,title) SELECT id,title FROM vulnerability ON CONFLICT (id) DO UPDATE SET title = excluded.title",
+        // changes verdicts read
+        "UPDATE vulnerability SET title = 'changed'",
+        "UPDATE advisory SET deprecated = NOT deprecated",
+        "UPDATE sbom_node SET name = name || ' changed'",
+        "INSERT INTO organization(name) VALUES ('changed')",
+        "DELETE FROM organization WHERE name = 'changed'",
+    ];
+
+    let tx = ctx.db.begin().await?;
+    let mut invalidated = Vec::new();
+    for statement in statements {
+        let before = verdict_revision(&tx).await?;
+        tx.execute_unprepared(statement).await?;
+        invalidated.push((statement, verdict_revision(&tx).await? != before));
+    }
+    tx.rollback().await?;
+
+    assert_eq!(
+        invalidated,
+        statements
+            .iter()
+            .enumerate()
+            .map(|(index, statement)| (*statement, index >= 7))
+            .collect::<Vec<_>>()
+    );
+    Ok(())
 }
 
 /// The nodes of the published verdicts, and the input revisions: completed and current.
@@ -495,18 +765,31 @@ async fn evidence_changes_do_not_wait_for_a_computation(
 
 /// A computation publishes what its snapshot saw, and changes after it make the SBOM pending.
 #[test_context(TrustifyContext)]
+#[rstest]
 #[test_log::test(actix_web::test)]
-async fn computation_publishes_its_snapshot(ctx: &TrustifyContext) -> anyhow::Result<()> {
+async fn computation_publishes_its_snapshot(
+    ctx: &TrustifyContext,
+    #[values(false, true)] global_change: bool,
+) -> anyhow::Result<()> {
     let id = fixture(ctx).await?;
     let db = db::ReadWrite::new(ctx.db.clone());
 
     let reads = db.begin_read().await?;
-    let seen = input_revision(id, &reads).await?;
-    add_evidence(id, "after-snapshot", &ctx.db).await?;
+    let inputs = verdict_inputs(id, &reads).await?;
+    let seen = inputs.input_revision;
+    let revision = verdict_revision(&reads).await?;
+    if global_change {
+        ctx.db
+            .execute_unprepared(
+                "UPDATE correlation_verdict_revision SET revision=revision+1,changed_at=clock_timestamp()",
+            )
+            .await?;
+    } else {
+        add_evidence(id, "after-snapshot", &ctx.db).await?;
+    }
 
     let writes = ctx.db.begin().await?;
-    let revision = verdict_revision(&writes).await?;
-    rebuild(id, revision, seen, BATCH_SIZE, None, &reads, &writes).await?;
+    rebuild(id, revision, inputs, BATCH_SIZE, None, &reads, &writes).await?;
     reads.rollback().await?;
     writes.commit().await?;
 
@@ -514,14 +797,58 @@ async fn computation_publishes_its_snapshot(ctx: &TrustifyContext) -> anyhow::Re
     assert!(!nodes.is_empty());
     assert!(!nodes.contains(&"after-snapshot".to_string()));
     assert_eq!(completed, seen);
-    assert!(current > seen);
+    assert_eq!(current > seen, !global_change);
+    let freshness = state(&[id], &ctx.db).await?.remove(&id).unwrap();
+    assert!(freshness.generation.is_some());
+    assert_eq!(freshness.completed_revision, Some(revision));
+    assert_eq!(freshness.required_revision > revision, global_change);
+    assert_eq!(freshness.status, FreshnessStatus::Stale);
+    assert_eq!(lag(&ctx.db.begin().await?).await?.failed, 0);
 
     // computed again, now with the change
     assert!(run_step(&db, &WorkerConfig::default()).await?);
     let mut expected = nodes;
-    expected.push("after-snapshot".to_string());
+    if !global_change {
+        expected.push("after-snapshot".to_string());
+    }
     expected.sort();
     assert_eq!(published(id, &ctx.db).await?, (expected, current, current));
+    assert_eq!(
+        state(&[id], &ctx.db).await?[&id].status,
+        FreshnessStatus::Current
+    );
+    Ok(())
+}
+
+/// A resolver upgrade during computation still prevents an incompatible publication.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn resolver_upgrade_during_computation_rejects_publication(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let db = db::ReadWrite::new(ctx.db.clone());
+    assert!(run_step(&db, &WorkerConfig::default()).await?);
+    let before = state(&[id], &ctx.db).await?.remove(&id).unwrap();
+    let original = published(id, &ctx.db).await?;
+    let reads = db.begin_read().await?;
+    let inputs = verdict_inputs(id, &reads).await?;
+    let revision = verdict_revision(&reads).await?;
+    ctx.db
+        .execute_unprepared(
+            "UPDATE correlation_verdict_revision SET resolver_version=resolver_version+1,revision=revision+1",
+        )
+        .await?;
+
+    let writes = ctx.db.begin().await?;
+    let result = rebuild(id, revision, inputs, BATCH_SIZE, None, &reads, &writes).await;
+    assert!(matches!(result, Err(Error::Conflict(_))));
+    writes.rollback().await?;
+    reads.rollback().await?;
+    assert_eq!(published(id, &ctx.db).await?, original);
+    let after = state(&[id], &ctx.db).await?.remove(&id).unwrap();
+    assert_eq!(after.generation, before.generation);
+    assert_eq!(after.status, FreshnessStatus::Stale);
     Ok(())
 }
 

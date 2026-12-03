@@ -2,6 +2,9 @@ use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
+    // The console shows its own build, e.g. the Git commit, in the about dialog.
+    #[cfg(feature = "web")]
+    build_info_build::build_script();
     #[cfg(feature = "embed")]
     if std::env::var("CARGO_CFG_TARGET_ARCH")? != "wasm32" {
         embedded::build()?;
