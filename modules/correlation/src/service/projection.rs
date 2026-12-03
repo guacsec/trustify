@@ -217,9 +217,11 @@ pub async fn counts(
 }
 
 /// Outstanding work includes global revision mismatches, without expanding a queue first.
+///
+/// The pending filter can't use an index, so counting all states too comes with the same scan.
 pub async fn lag(tx: &DatabaseTransaction) -> Result<VerdictLag, Error> {
     let lag = LagRow::find_by_statement(sql(
-        "SELECT count(*) pending, count(*) FILTER (WHERE attempts > 0) failed, min(CASE WHEN completed_revision <> r.revision AND completed_input_revision = input_revision THEN r.changed_at WHEN completed_revision <> r.revision THEN least(queued_at,r.changed_at) ELSE queued_at END) oldest_pending_at FROM correlation_verdict_state s CROSS JOIN correlation_verdict_revision r WHERE completed_revision <> r.revision OR completed_input_revision <> input_revision",
+        "SELECT count(*) FILTER (WHERE pending) pending, count(*) total, count(*) FILTER (WHERE pending AND attempts > 0) failed, min(CASE WHEN completed_revision <> r.revision AND completed_input_revision = input_revision THEN r.changed_at WHEN completed_revision <> r.revision THEN least(queued_at,r.changed_at) ELSE queued_at END) FILTER (WHERE pending) oldest_pending_at FROM correlation_verdict_state s CROSS JOIN correlation_verdict_revision r CROSS JOIN LATERAL (SELECT completed_revision <> r.revision OR completed_input_revision <> input_revision AS pending) p",
         vec![],
     ))
     .one(tx)
@@ -241,6 +243,7 @@ pub async fn lag(tx: &DatabaseTransaction) -> Result<VerdictLag, Error> {
         .collect::<Result<_, Error>>()?;
     Ok(VerdictLag {
         pending: u64::try_from(lag.pending)?,
+        total: u64::try_from(lag.total)?,
         failed: u64::try_from(lag.failed)?,
         oldest_pending_at: lag.oldest_pending_at,
         current,
@@ -250,6 +253,7 @@ pub async fn lag(tx: &DatabaseTransaction) -> Result<VerdictLag, Error> {
 #[derive(FromQueryResult)]
 struct LagRow {
     pending: i64,
+    total: i64,
     failed: i64,
     oldest_pending_at: Option<time::OffsetDateTime>,
 }

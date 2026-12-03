@@ -11349,6 +11349,11 @@ components:
           format: int64
           description: Includes work currently being processed and work implied by global invalidation.
           minimum: 0
+        total:
+          type: integer
+          format: int64
+          description: All SBOMs with verdicts to compute, pending or not. Zero from servers that don't report it.
+          minimum: 0
     VerdictStatus:
       type: string
       description: Resolved verdict status. It displays as its stable serialized name.
