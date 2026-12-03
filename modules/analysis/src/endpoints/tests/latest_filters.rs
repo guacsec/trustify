@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use std::cmp;
 use test_context::test_context;
 use trustify_entity::sbom_ancestor;
-use trustify_test_context::{IngestionResult, Join, TrustifyContext, subset::ContainsSubset};
+use trustify_test_context::{
+    IngestionResult, Join, TrustifyContext, document_bytes, subset::ContainsSubset,
+};
 use uuid::Uuid;
 
 async fn delete_sbom(db: &impl ConnectionTrait, sbom_id: Uuid) -> Result<(), anyhow::Error> {
@@ -171,6 +173,46 @@ async fn resolve_rh_variant_latest_filter_rpms_cdx(
 
     log::info!("{response:#?}");
     assert_eq!(total, response["total"]);
+
+    Ok(())
+}
+
+/// The `latest` selection path must also tolerate documents without a timestamp.
+///
+/// It needs a product/release pair to resolve a CPE context, so this reuses the real
+/// NetworkManager pair and removes `metadata.timestamp` in memory, which is the shape
+/// reproducible-build producers emit.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn cdx_without_metadata_timestamp_latest(ctx: &TrustifyContext) -> Result<(), anyhow::Error> {
+    let app = caller(ctx).await?;
+
+    const DIR: &str = "cyclonedx/rh/latest_filters/rpm/NetworkManager/network_manager_2025-02-17/";
+    for name in [
+        "1.46.0-26.el9_4-product.json",
+        "1.46.0-26.el9_4-release.json",
+    ] {
+        let bytes = document_bytes(format!("{DIR}{name}")).await?;
+        let mut doc: Value = serde_json::from_slice(&bytes)?;
+        if let Some(metadata) = doc.get_mut("metadata").and_then(Value::as_object_mut) {
+            metadata.remove("timestamp");
+        }
+        ctx.ingest_json(doc).await?;
+    }
+
+    let response = app
+        .req(Req {
+            latest: true,
+            what: What::Id("NetworkManager-libnm-devel"),
+            total: true,
+            ..Req::default()
+        })
+        .await?;
+
+    assert!(
+        response["total"].as_u64().unwrap_or(0) > 0,
+        "latest returned no matching components: {response:#?}"
+    );
 
     Ok(())
 }
