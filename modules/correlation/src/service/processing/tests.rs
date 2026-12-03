@@ -2,7 +2,9 @@ use super::*;
 use crate::{
     extractor::{Extractors, worker::run_extraction_workers},
     model::ExtractionLag,
-    service::{detail, extraction, freshness, projection, tuning::WorkerConfig},
+    service::{
+        detail, extraction, freshness, projection, test::stored_evidence, tuning::WorkerConfig,
+    },
 };
 use std::time::Duration;
 use test_context::test_context;
@@ -109,19 +111,22 @@ async fn resume_replaces_advisory_backlog_with_full_sbom_refresh(
     );
 
     // Compare the SBOM pass with genuinely matching results from advisory extraction.
-    let refreshed_evidence = evidence(&db).await?;
+    let refreshed_evidence = stored_evidence(ctx).await?;
     for id in [early, late] {
         assert!(
             refreshed_evidence
+                .0
                 .iter()
-                .any(|entry| entry["advisory_id"] == id.to_string())
+                .any(|entry| entry.advisory_id == id)
         );
     }
     assert!(
         !refreshed_evidence
+            .0
             .iter()
-            .any(|entry| entry["sbom_id"] == no_matches.to_string())
+            .any(|entry| entry.sbom_id == no_matches)
     );
+    assert!(!refreshed_evidence.1.is_empty());
     let tx = db.begin().await?;
     tx.execute_unprepared("DELETE FROM correlation_evidence")
         .await?;
@@ -136,7 +141,7 @@ async fn resume_replaces_advisory_backlog_with_full_sbom_refresh(
     }
     tx.commit().await?;
     while extraction::run_step(&db, &extractors, &config).await? {}
-    assert_eq!(refreshed_evidence, evidence(&db).await?);
+    assert_eq!(refreshed_evidence, stored_evidence(ctx).await?);
 
     // A real pause/resume invalidates current SBOMs even without advisory changes.
     set_enabled(&db, false).await?;
@@ -153,18 +158,6 @@ async fn resume_replaces_advisory_backlog_with_full_sbom_refresh(
         ExtractionLag::default()
     );
     Ok(())
-}
-
-async fn evidence(db: &ReadWrite) -> anyhow::Result<Vec<serde_json::Value>> {
-    db.query_all_raw(sql(
-        "SELECT to_jsonb(e) - 'id' - 'created_at' AS evidence FROM correlation_evidence e
-         ORDER BY sbom_id, node_id, advisory_id, vulnerability_id, status, extractor",
-        [],
-    ))
-    .await?
-    .into_iter()
-    .map(|row| Ok(row.try_get("", "evidence")?))
-    .collect()
 }
 
 #[test_context(TrustifyContext)]
@@ -195,7 +188,7 @@ async fn resume_preserves_advisory_ingestion_open_at_the_handoff(
 
     assert_eq!(set_enabled(&db, true).await?, 0);
     while freshness::run_step(&db, &extractors, &config).await? {}
-    assert!(evidence(&db).await?.is_empty());
+    assert!(stored_evidence(ctx).await?.0.is_empty());
     tx.commit().await?;
     assert_eq!(
         extraction::lag(&db.begin().await?)
@@ -204,7 +197,7 @@ async fn resume_preserves_advisory_ingestion_open_at_the_handoff(
         1
     );
     assert!(extraction::run_step(&db, &extractors, &config).await?);
-    assert!(!evidence(&db).await?.is_empty());
+    assert!(!stored_evidence(ctx).await?.0.is_empty());
     assert_eq!(
         extraction::lag(&db.begin().await?).await?,
         ExtractionLag::default()
