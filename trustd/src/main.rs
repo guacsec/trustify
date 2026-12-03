@@ -61,7 +61,10 @@ async fn pm_mode() -> anyhow::Result<ExitCode> {
     if !postgres.database_exists(&db.database.name).await? {
         db.command = db::Command::Create;
     }
-    db.run().await?;
+    let status = db.run().await?;
+    if status != ExitCode::SUCCESS {
+        return Ok(status);
+    }
 
     let api = Trustd::parse_from([
         "trustd",
