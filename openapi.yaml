@@ -1554,6 +1554,54 @@ paths:
           description: Insufficient permissions
         '422':
           description: Correlation capability disabled
+  /api/v3/correlation/processing:
+    get:
+      tags:
+      - correlation-configuration
+      summary: Get the current correlation processing setting.
+      operationId: getCorrelationProcessing
+      responses:
+        '200':
+          description: The correlation processing setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrelationProcessing'
+        '401':
+          description: The user was not authenticated
+        '403':
+          description: The user authenticated, but not authorized for this operation
+        '422':
+          description: Correlation capability disabled
+    put:
+      tags:
+      - correlation-configuration
+      summary: Pause or resume background correlation processing across all workers.
+      description: |-
+        Pausing lets work in flight finish. Resuming schedules a full SBOM refresh that
+        covers the queued advisory changes. Setting the current value again has no effect.
+      operationId: setCorrelationProcessing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrelationProcessing'
+        required: true
+      responses:
+        '200':
+          description: The updated correlation processing setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrelationProcessing'
+        '401':
+          description: The user was not authenticated
+        '403':
+          description: The user authenticated, but not authorized for this operation
+        '409':
+          description: Workers are still finishing in-flight work. Retry resuming processing.
+        '422':
+          description: Correlation capability disabled
   /api/v3/correlation/provider-alias:
     get:
       tags:
@@ -6987,6 +7035,14 @@ components:
       enum:
       - versionless_purl
       - fixed_is_first_fixed
+    CorrelationProcessing:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: Whether background correlation processing is enabled.
     CorrelationResult:
       type: object
       description: Top-level correlation result for an SBOM.

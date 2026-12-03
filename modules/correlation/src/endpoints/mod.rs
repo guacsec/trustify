@@ -40,6 +40,7 @@ struct UnmatchedParams {
 
 mod freshness;
 mod option;
+mod processing;
 mod resolution;
 #[cfg(test)]
 mod test;
@@ -67,6 +68,7 @@ pub fn configure(
         .service(query_correlation)
         .service(get_confidence_catalog)
         .configure(option::configure)
+        .configure(processing::configure)
         .configure(freshness::configure)
         .configure(resolution::configure);
 }

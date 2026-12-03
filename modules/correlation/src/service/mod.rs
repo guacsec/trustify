@@ -43,6 +43,7 @@ pub mod extraction;
 pub mod freshness;
 pub mod option;
 mod pagination;
+pub mod processing;
 pub mod projection;
 mod remediation;
 pub mod resolution;
