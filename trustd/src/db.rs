@@ -5,6 +5,8 @@ use trustify_common::{config::Database, db};
 use trustify_infrastructure::otel::{Tracing, init_tracing};
 use trustify_module_storage::config::StorageConfig;
 
+mod init;
+
 #[derive(clap::Args, Debug)]
 pub struct Run {
     #[command(subcommand)]
@@ -16,6 +18,10 @@ pub struct Run {
 #[derive(clap::Subcommand, Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
 pub enum Command {
+    /// Ensure a database and application role exist, without running migrations
+    Provision(init::Provision),
+    /// Create or update importer configurations from a JSON object
+    Importers(init::Importers),
     /// Create database
     Create,
     /// Run migrations (up)
@@ -36,6 +42,8 @@ impl Run {
         init_tracing("db-run", Tracing::Disabled);
         let Run { command, database } = self;
         match command {
+            Command::Provision(provision) => provision.run(database).await,
+            Command::Importers(importers) => importers.run(database).await,
             Command::Create => Run::create(database).await,
             Command::Migrate { up_to } => Run::migrate(database, up_to).await,
             Command::Refresh => Run::refresh(database).await,
