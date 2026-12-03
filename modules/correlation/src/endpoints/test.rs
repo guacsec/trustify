@@ -85,6 +85,12 @@ async fn correlation_capability_disabled(
             None,
         ),
         (Method::GET, "option".into(), None),
+        (Method::GET, "processing".into(), None),
+        (
+            Method::PUT,
+            "processing".into(),
+            Some(json!({"enabled": false})),
+        ),
         (Method::GET, format!("option/{id}"), None),
         (Method::POST, "option".into(), Some(option.clone())),
         (Method::PUT, format!("option/{id}"), Some(option)),
@@ -123,6 +129,74 @@ async fn correlation_capability_disabled(
             body["message"],
             "The 'correlation' capability is not configured on this instance."
         );
+    }
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn processing_uses_existing_correlation_option_permissions(ctx: &TrustifyContext) {
+    use actix_web::http::{Method, StatusCode};
+    use serde_json::{Value, json};
+
+    let app = actix_web::test::init_service(
+        App::new()
+            .app_data(web::Data::new(Authorizer::new(Some(
+                AuthorizerConfig::default(),
+            ))))
+            .into_utoipa_app()
+            .configure(|svc| configure(svc, ctx))
+            .into_app(),
+    )
+    .await;
+    for (method, permission, body, expected) in [
+        (Method::GET, "read.advisory", None, StatusCode::FORBIDDEN),
+        (Method::GET, "read.correlationOption", None, StatusCode::OK),
+        (
+            Method::PUT,
+            "read.correlationOption",
+            Some(false),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::PUT,
+            "update.correlationOption",
+            Some(false),
+            StatusCode::OK,
+        ),
+        (
+            Method::PUT,
+            "update.correlationOption",
+            Some(false),
+            StatusCode::OK,
+        ),
+        (
+            Method::PUT,
+            "update.correlationOption",
+            Some(true),
+            StatusCode::OK,
+        ),
+    ] {
+        let mut request = TestRequest::default()
+            .method(method)
+            .uri("/v3/correlation/processing");
+        if let Some(enabled) = body {
+            request = request.set_json(json!({"enabled": enabled}));
+        }
+        let request = request.to_request();
+        request
+            .extensions_mut()
+            .insert(UserInformation::Authenticated(UserDetails {
+                id: "operator".into(),
+                permissions: [permission.into()].into(),
+            }));
+        let response = call_service(&app, request).await;
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            assert_eq!(
+                read_body_json::<Value, _>(response).await,
+                json!({"enabled": body.unwrap_or(true)})
+            );
+        }
     }
 }
 

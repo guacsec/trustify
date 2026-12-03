@@ -129,6 +129,7 @@ mod m0002800_batch_refresh_verdict_invalidation;
 mod m0002810_share_evidence_context_sets;
 mod m0002830_incremental_verdict_groups;
 mod m0002840_evidence_detail_context_set;
+mod m0002850_correlation_processing;
 
 pub trait MigratorExt: Send {
     fn build_migrations() -> Migrations;
@@ -273,6 +274,7 @@ impl MigratorExt for Migrator {
             .normal(m0002810_share_evidence_context_sets::Migration)
             .normal(m0002830_incremental_verdict_groups::Migration)
             .normal(m0002840_evidence_detail_context_set::Migration)
+            .normal(m0002850_correlation_processing::Migration)
     }
 }
 

@@ -4,7 +4,7 @@ use crate::{
     error::Error,
     extractor::Extractors,
     model::{CurrentAdvisory, ExtractionLag},
-    service::{freshness, tuning::WorkerConfig},
+    service::{freshness, processing, tuning::WorkerConfig},
 };
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, DbBackend, FromQueryResult, Statement, TransactionTrait,
@@ -86,7 +86,9 @@ pub async fn run_step(
     extractors: &Extractors,
     config: &WorkerConfig,
 ) -> Result<bool, Error> {
-    let tx = db.begin().await?;
+    let Some(tx) = processing::begin_step(db).await? else {
+        return Ok(false);
+    };
     config.apply(&tx).await?;
     freshness::lock_revision(&tx).await?;
     let Some(row) = tx
