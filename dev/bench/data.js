@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796305453337,
+  "lastUpdate": 1796307372358,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25832,6 +25832,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 6,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "whoalin414@gmail.com",
+            "name": "Man Alin",
+            "username": "whoalin1"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": true,
+          "id": "a7b73c5e4cd8906a4556a1e2caa4b95456e0353e",
+          "message": "fix: preserve escaped backslash query boundaries\n\nCo-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-03T12:36:46Z",
+          "tree_id": "d45d24f1342a9b303fe0a5228301bd99bd5557b6",
+          "url": "https://github.com/guacsec/trustify/commit/a7b73c5e4cd8906a4556a1e2caa4b95456e0353e"
+        },
+        "date": 1796307369658,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
