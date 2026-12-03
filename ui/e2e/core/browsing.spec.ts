@@ -1,4 +1,4 @@
-import { test, expect, navigate, document, urllib3, openssl, freshSbom, upload } from '../support';
+import { test, expect, apiURL, navigate, document, urllib3, openssl, freshSbom, upload } from '../support';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 
@@ -133,4 +133,21 @@ test('advisory pagination preserves search while advancing the page', async ({ p
   expect(response.ok()).toBeTruthy();
   expect(new URL(response.url()).searchParams.get('q')).toBe('E2E-PAGINATION-');
   await expect(rows).toHaveCount(2);
+});
+
+test('help menu shows backend and frontend builds', async ({ page, request }) => {
+  const { version, build } = await (await request.get(`${apiURL}/.well-known/trustify`)).json();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Help menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'About' }).click();
+  const about = page.getByRole('dialog', { name: 'Trustify' });
+  await expect(about.getByText('Loading')).toHaveCount(0);
+  await expect(about.getByRole('heading', { name: 'Backend', exact: true })).toBeVisible();
+  await expect(about.getByRole('heading', { name: 'Frontend', exact: true })).toBeVisible();
+  await expect(about).toContainText(`Version${version}`);
+  // Builds without a Git checkout have no version control information.
+  const commit = build?.version_control?.Git?.commit_short_id;
+  if (commit) await expect(about).toContainText(`Commit${commit}`);
+  await page.keyboard.press('Escape');
+  await expect(about).toHaveCount(0);
 });

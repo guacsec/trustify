@@ -24,14 +24,14 @@ use crate::{
     model::{AssertionOrigin, EnabledBy},
 };
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect, QueryTrait,
+    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
     sea_query::{Expr, ExprTrait, SimpleExpr},
 };
 use serde_json::Value;
 use trustify_entity::{
     advisory,
     correlation_option::{self, CorrelationOptionKey},
-    purl_status, status, version_range,
+    status, version_range,
 };
 
 /// Derives additional, implied version ranges from the statements of an advisory.
@@ -133,18 +133,7 @@ impl Enabled {
 /// Stated rows of a publisher's advisories, identified by its namespaces (ignoring a trailing
 /// `/`).
 fn published_by(namespaces: &[&str]) -> SimpleExpr {
-    let advisories = advisory::Entity::find()
-        .select_only()
-        .column(advisory::Column::Id)
-        .filter(
-            Expr::expr(Expr::cust_with_expr(
-                "rtrim($1, '/')",
-                Expr::col((advisory::Entity, advisory::Column::PublisherNamespace)),
-            ))
-            .is_in(namespaces.iter().copied()),
-        )
-        .into_query();
-    purl_status::Column::AdvisoryId.in_subquery(advisories)
+    Expr::col(advisory::Column::PublisherNamespace).is_in(namespaces.iter().copied())
 }
 
 /// Stated rows with an exact version (e.g. `fixed` in `1.2-3`).

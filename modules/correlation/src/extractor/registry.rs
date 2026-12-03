@@ -2,13 +2,13 @@ use super::{
     Assertion, Extractor, MatchPart, MatchSink, NodeIdentifier, NodeMatch, NodeRef,
     SourceAssertionRef,
     class::{classify, members},
-    context::{self, NodeCpe, Scope, Scoper},
+    context::{self, FlushScopeCache, NodeCpe, Scope, Scoper},
     cpe::CpeExtractor,
     digest::DigestExtractor,
     product_identifier::ProductIdentifierExtractor,
     purl::{PurlExtractor, ecosystem::Ecosystem},
     version::retain_in_range,
-    writer::EvidenceWriter,
+    writer::{EvidenceWriter, Target},
 };
 use crate::{
     compute::on_worker,
@@ -19,14 +19,14 @@ use crate::{
         tuning::DEFAULT_MATCH_BATCH,
     },
 };
-use sea_orm::DatabaseTransaction;
+use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::{
     borrow::Borrow,
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     mem::take,
     sync::Arc,
 };
-use tracing::{Span, field, instrument};
+use tracing::{Span, field, info_span, instrument};
 use trustify_common::purl::Purl;
 use uuid::Uuid;
 
@@ -50,6 +50,9 @@ pub struct Extractors {
     chunk: usize,
     /// The number of matches of an SBOM held before their evidence is written.
     match_batch: usize,
+    /// The connection to store the details of evidence with, outside the extraction's
+    /// transaction, see [`Target::details`].
+    details: Option<DatabaseConnection>,
 }
 
 impl Default for Extractors {
@@ -71,6 +74,7 @@ impl Extractors {
             extractors,
             chunk: CHUNK,
             match_batch: DEFAULT_MATCH_BATCH,
+            details: None,
         }
     }
 
@@ -89,6 +93,24 @@ impl Extractors {
         }
     }
 
+    /// Store the details shared by all evidence (see [`Target::details`]) with `connection`,
+    /// outside the extraction's transaction, instead of in it.
+    pub fn with_detail_connection(self, connection: DatabaseConnection) -> Self {
+        Self {
+            details: Some(connection),
+            ..self
+        }
+    }
+
+    /// Where the evidence of an extraction in `tx` is written to.
+    fn target<'a>(&'a self, tx: &'a DatabaseTransaction) -> Target<'a> {
+        Target {
+            tx,
+            details: self.details.as_ref(),
+            share_contexts_for: None,
+        }
+    }
+
     /// Match the identifiers of an SBOM against advisories and store evidence.
     ///
     /// Returns the number of evidence entries produced.
@@ -101,13 +123,37 @@ impl Extractors {
     }
 
     /// Like [`Self::extract_for_sbom`], reporting the chunks extracted to `progress`.
-    #[instrument(skip(self, progress, tx), err(level = tracing::Level::INFO))]
     pub async fn extract_for_sbom_reporting(
         &self,
         sbom_id: Uuid,
         progress: &dyn ExtractionProgress,
         tx: &DatabaseTransaction,
     ) -> Result<usize, Error> {
+        self.extract_sbom(sbom_id, progress, self.target(tx)).await
+    }
+
+    /// The refresh has removed old evidence and can store complete context sets.
+    pub(crate) async fn extract_for_refresh(
+        &self,
+        sbom_id: Uuid,
+        progress: &dyn ExtractionProgress,
+        tx: &DatabaseTransaction,
+    ) -> Result<usize, Error> {
+        let target = Target {
+            share_contexts_for: Some(sbom_id),
+            ..self.target(tx)
+        };
+        self.extract_sbom(sbom_id, progress, target).await
+    }
+
+    #[instrument(name = "extract_for_sbom_reporting", skip(self, progress, target), err(level = tracing::Level::INFO))]
+    async fn extract_sbom(
+        &self,
+        sbom_id: Uuid,
+        progress: &dyn ExtractionProgress,
+        target: Target<'_>,
+    ) -> Result<usize, Error> {
+        let tx = target.tx;
         lock_revision(tx).await?;
         lock_sboms(tx, vec![sbom_id]).await?;
         // the other members of a class have the same evidence as its representative
@@ -140,7 +186,7 @@ impl Extractors {
                     (index, total_chunks),
                     &mut scoper,
                     self.match_batch,
-                    tx,
+                    target,
                 )
                 .await?;
                 done += 1;
@@ -193,7 +239,7 @@ impl Extractors {
             }
 
             let matches = retain_in_range(matches, tx).await?;
-            let count = write_scoped(matches, &mut scoper, tx).await?;
+            let count = write_scoped(matches, &mut scoper, self.target(tx)).await?;
 
             tracing::info!(extractor = extractor_id, %advisory_id, evidence_count = count, "extraction for advisory complete");
             total += count;
@@ -512,7 +558,7 @@ async fn extract_chunk(
     position: (usize, usize),
     scoper: &mut Scoper,
     match_batch: usize,
-    tx: &DatabaseTransaction,
+    target: Target<'_>,
 ) -> Result<usize, Error> {
     let span = Span::current();
     // the identifiers of a node are next to each other, see `node_chunks`
@@ -527,8 +573,10 @@ async fn extract_chunk(
             }
         }
     }
-    let mut writer = StreamWriter::new(&nodes, scoper, match_batch, tx);
-    extractor.match_parts(&components, &mut writer, tx).await?;
+    let mut writer = StreamWriter::new(&nodes, scoper, match_batch, target);
+    extractor
+        .match_parts(&components, &mut writer, target.tx)
+        .await?;
     writer.flush().await?;
 
     span.record("matches", writer.matches);
@@ -544,7 +592,7 @@ struct StreamWriter<'a> {
     nodes: &'a [NodeRef],
     scoper: &'a mut Scoper,
     match_batch: usize,
-    tx: &'a DatabaseTransaction,
+    target: Target<'a>,
     /// The matches not written yet, of complete nodes only: a node (index) and the assertions of
     /// its part, shared by the nodes of the part instead of a copy each.
     pending: Vec<(usize, Arc<[Arc<Assertion>]>)>,
@@ -561,13 +609,13 @@ impl<'a> StreamWriter<'a> {
         nodes: &'a [NodeRef],
         scoper: &'a mut Scoper,
         match_batch: usize,
-        tx: &'a DatabaseTransaction,
+        target: Target<'a>,
     ) -> Self {
         Self {
             nodes,
             scoper,
             match_batch,
-            tx,
+            target,
             pending: Vec::new(),
             held: 0,
             matches: 0,
@@ -594,9 +642,9 @@ impl<'a> StreamWriter<'a> {
                     .filter_map(move |index| Some((node.clone(), assertions.get(index)?.clone())))
             })
             .collect::<Vec<_>>();
-        let matches = retain_in_range(matches, self.tx).await?;
+        let matches = retain_in_range(matches, self.target.tx).await?;
         self.in_range += matches.len();
-        self.evidence += write_scoped(matches, self.scoper, self.tx).await?;
+        self.evidence += write_scoped(matches, self.scoper, self.target).await?;
         self.writes += 1;
         // the matches of a node are complete, so what's loaded for it isn't needed again
         self.scoper.forget_nodes();
@@ -636,7 +684,7 @@ impl MatchSink for StreamWriter<'_> {
 async fn write_scoped<N>(
     matches: Vec<(N, Arc<Assertion>)>,
     scoper: &mut Scoper,
-    tx: &DatabaseTransaction,
+    target: Target<'_>,
 ) -> Result<usize, Error>
 where
     N: Borrow<NodeRef> + Send + 'static,
@@ -646,17 +694,41 @@ where
             matches
                 .iter()
                 .map(|(node, assertion)| (node.borrow(), assertion.as_ref())),
-            tx,
+            target.tx,
         )
         .await?;
 
     let moved = take(scoper);
+    let parent = Span::current();
     let (moved, writer) = on_worker(move || {
+        let scope_span = info_span!(
+            parent: &parent,
+            "scoping and merging evidence",
+            scope_calls = matches.len(),
+            distinct_scope_inputs = field::Empty,
+            scope_cache_hits = field::Empty,
+            scope_cache_misses = field::Empty,
+        );
+        let _entered = scope_span.enter();
+        if !scope_span.is_disabled() {
+            // Borrow node IDs and release the set before constructing evidence.
+            let _counting = info_span!("counting scope inputs").entered();
+            let distinct = matches
+                .iter()
+                .map(|(node, assertion)| {
+                    let node: &NodeRef = node.borrow();
+                    (node, assertion.context_id, assertion.requires_context)
+                })
+                .collect::<HashSet<_>>()
+                .len();
+            scope_span.record("distinct_scope_inputs", distinct);
+        }
         let scoper = moved;
+        let mut cache = FlushScopeCache::new(&scoper);
         let mut writer = EvidenceWriter::new();
         for (node, assertion) in matches {
             let node = node.borrow();
-            let scope = scoper.scope(node, &assertion);
+            let scope = cache.scope(node, &assertion);
             if matches!(scope, Scope::Dropped) {
                 continue;
             }
@@ -673,11 +745,13 @@ where
                 }
             }
         }
+        scope_span.record("scope_cache_hits", cache.hits);
+        scope_span.record("scope_cache_misses", cache.misses);
         Ok((scoper, writer))
     })
     .await?;
     *scoper = moved;
-    writer.write(tx).await
+    writer.write(target).await
 }
 
 #[cfg(test)]
@@ -726,6 +800,41 @@ mod test {
             version_range_id: None,
             source_assertions: BTreeSet::from([SourceAssertionRef::Purl(Uuid::from_u128(source))]),
         }
+    }
+
+    #[test]
+    fn scope_cache_keys_and_bypass() {
+        let scoper = Scoper::default();
+        let mut cache = FlushScopeCache::new(&scoper);
+        let node = identifier("node", "pkg:cargo/sample").node;
+        let mut assertion = scoped_assertion(1);
+        assertion.context_id = None;
+        for required in [false, true] {
+            assertion.requires_context = required;
+            assert_eq!(
+                cache.scope(&node, &assertion),
+                scoper.scope(&node, &assertion)
+            );
+        }
+        assert_eq!((cache.hits, cache.misses), (0, 0));
+
+        assertion.context_id = Some(Uuid::from_u128(1));
+        for required in [false, true, false, true] {
+            assertion.requires_context = required;
+            assert_eq!(
+                cache.scope(&node, &assertion),
+                scoper.scope(&node, &assertion)
+            );
+        }
+        assert_eq!((cache.hits, cache.misses), (2, 2));
+        let other = NodeRef {
+            sbom_id: Uuid::from_u128(2),
+            ..node.clone()
+        };
+        cache.scope(&other, &assertion);
+        assertion.context_id = Some(Uuid::from_u128(3));
+        cache.scope(&node, &assertion);
+        assert_eq!((cache.hits, cache.misses), (2, 4));
     }
 
     /// Equal assertions merge their sources within one candidate, never across candidates.
@@ -904,7 +1013,7 @@ mod test {
     /// The evidence of an SBOM, as written.
     async fn evidence(sbom_id: Uuid, tx: &DatabaseTransaction) -> anyhow::Result<Vec<EvidenceRow>> {
         Ok(EvidenceRow::find_by_statement(sql(
-            "SELECT node_id, confidence, matched_value FROM correlation_evidence WHERE sbom_id = $1 ORDER BY id",
+            "SELECT node_id, confidence, matched_value FROM correlation_evidence_detail WHERE sbom_id = $1 ORDER BY id",
             vec![sbom_id.into()],
         ))
         .all(tx)
@@ -970,7 +1079,8 @@ mod test {
         for match_batch in [usize::MAX, 1] {
             let tx = ctx.db.begin().await?;
             let mut scoper = Scoper::default();
-            let mut writer = StreamWriter::new(&nodes, &mut scoper, match_batch, &tx);
+            let mut writer =
+                StreamWriter::new(&nodes, &mut scoper, match_batch, Target::transaction(&tx));
             writer
                 .accept(MatchPart {
                     components: vec![0],

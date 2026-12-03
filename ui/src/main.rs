@@ -1,3 +1,4 @@
+mod about;
 mod advisory;
 mod advisory_list;
 mod api;
@@ -12,6 +13,7 @@ mod ingest_drop;
 mod model;
 mod number;
 mod options;
+mod organization;
 mod provider_alias;
 mod query;
 mod resolution;
@@ -21,6 +23,7 @@ mod sort;
 mod stored;
 mod tools;
 
+use about::HelpMenu;
 use advisory::AdvisoryPage;
 use advisory_list::AdvisoryList;
 use auth::{Session, UserMenu};
@@ -54,6 +57,10 @@ pub enum AppRoute {
     },
     AdvisoryList,
     Advisory {
+        id: String,
+    },
+    Organizations,
+    Organization {
         id: String,
     },
     Query,
@@ -132,7 +139,7 @@ fn app() -> Html {
         let state = state.clone();
         use_effect_with((), move |()| {
             spawn_local(async move {
-                match api::fetch_well_known().await {
+                match api::fetch_well_known(None).await {
                     Ok(info) => state.set(DiscoveryState::Ready(info)),
                     Err(e) => state.set(DiscoveryState::Failed(e.to_string())),
                 }
@@ -277,6 +284,10 @@ fn switch_route(target: AppRoute, correlation_enabled: bool) -> Html {
                 <AdvisoryPage advisory_id={id} />
             </AppPage>
         },
+        AppRoute::Organizations => html! { <AppPage><organization::OrganizationList /></AppPage> },
+        AppRoute::Organization { id } => html! {
+            <AppPage><organization::OrganizationPage key={id.clone()} id={id.clone()} /></AppPage>
+        },
         AppRoute::Query => html! {
             <AppPage>
                 <QueryPage />
@@ -328,6 +339,9 @@ fn page(props: &PageProps) -> Html {
                         </NavRouterItem<AppRoute>>
                         <NavRouterItem<AppRoute> to={AppRoute::AdvisoryList}>
                             { "Advisories" }
+                        </NavRouterItem<AppRoute>>
+                        <NavRouterItem<AppRoute> to={AppRoute::Organizations} predicate={Callback::from(|route| matches!(route, AppRoute::Organizations | AppRoute::Organization { .. }))}>
+                            { "Organizations" }
                         </NavRouterItem<AppRoute>>
                         <NavRouterItem<AppRoute> to={AppRoute::Ingest}>
                             { "Ingest" }
@@ -385,8 +399,21 @@ fn page(props: &PageProps) -> Html {
         </MastheadBrand>
     };
 
+    let tools = html! {
+        <Toolbar full_height=true>
+            <ToolbarContent>
+                <ToolbarGroup modifiers={[ToolbarElementModifier::End]}>
+                    <ToolbarItem>
+                        <HelpMenu />
+                    </ToolbarItem>
+                    <UserMenu />
+                </ToolbarGroup>
+            </ToolbarContent>
+        </Toolbar>
+    };
+
     html! {
-        <Page {brand} {sidebar} tools={html! { <UserMenu /> }}>
+        <Page {brand} {sidebar} {tools}>
             { for props.children.iter() }
         </Page>
     }
