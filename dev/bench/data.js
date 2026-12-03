@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796299127809,
+  "lastUpdate": 1796305453337,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25803,6 +25803,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "6dd4db291ae5bdc345b8694faca7b40beff7539a",
+          "message": "fix(ui): move advisory extraction overview above active CVEs\n\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-03T12:18:04Z",
+          "tree_id": "eed5a9495f6b4f1a31f2ad877736ea41fc27906c",
+          "url": "https://github.com/guacsec/trustify/commit/6dd4db291ae5bdc345b8694faca7b40beff7539a"
+        },
+        "date": 1796305451056,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
             "unit": "s"
           }
         ]
