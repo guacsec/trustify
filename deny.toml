@@ -10,6 +10,14 @@ ignore = [
     { id = "RUSTSEC-2023-0071", reason = "transitive dep via sequoia-openpgp; no fix available" },
     # h2 0.3.x: unbounded empty DATA frames (dev-only via actix-http; no 0.3.x patch)
     { id = "RUSTSEC-2026-0258", reason = "dev-dep only via actix-http; h2 0.3.x EOL, no patch available" },
+    # cookie 0.16.x is required by actix-web. The affected private-cookie
+    # encryption is not enabled, including with all workspace features.
+    { id = "RUSTSEC-2026-0594", reason = "via actix-web; cookie private/secure features are disabled, so private-cookie nonce generation is not compiled" },
+    # Unmaintained date/time crates have no patched releases. Migration and
+    # upstream dependency work is tracked in TC-7732.
+    { id = "RUSTSEC-2026-0543", reason = "upstream OpenID and human-date-parser expose chrono types; CSAF/OSV, SeaORM, walker and UI dependencies also require chrono; no patched release" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz is transitive via tera; replacement requires an upstream template-engine change; no patched release" },
+    { id = "RUSTSEC-2026-0559", reason = "chrono-tz-build is a build dependency of chrono-tz via tera; no patched release" },
 ]
 
 [licenses]

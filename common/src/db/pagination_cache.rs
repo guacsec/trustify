@@ -4,7 +4,7 @@ use opentelemetry::{global, metrics::Counter};
 use std::{sync::Arc, time::Duration};
 use tracing::instrument;
 
-use crate::error::ErrorInformation;
+use crate::{error::ErrorInformation, time::HumanDuration};
 
 /// The requested pagination limit exceeds the configured maximum.
 #[derive(Clone, Debug, thiserror::Error)]
@@ -98,14 +98,14 @@ impl PaginationCache {
 #[derive(clap::Args, Debug, Clone)]
 #[command(next_help_heading = "Pagination")]
 pub struct PaginationConfig {
-    /// TTL for cached pagination total counts (humantime, e.g. "60s", "5m")
+    /// TTL for cached pagination total counts (e.g. "60s", "5m")
     #[arg(
         id = "pagination-cache-ttl",
         long,
         env = "TRUSTD_PAGINATION_TOTAL_CACHE_TTL",
         default_value = "60s"
     )]
-    pub cache_ttl: humantime::Duration,
+    pub cache_ttl: HumanDuration,
 
     /// Maximum allowed limit for pagination queries (0 = no maximum)
     #[arg(

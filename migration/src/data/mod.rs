@@ -22,6 +22,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tracing::log;
+use trustify_common::time::format_duration;
 use trustify_module_storage::service::dispatch::DispatchBackend;
 
 /// A handler for processing a [`Document`] data migration.
@@ -163,7 +164,7 @@ impl ProgressLogger {
             log::info!(
                 "Progress: {processed}/{} ({rate:.1}/s, ETA: {})",
                 self.total,
-                humantime::format_duration(eta),
+                format_duration(eta),
             );
         }
     }

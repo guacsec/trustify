@@ -2,6 +2,9 @@ use chrono::{DateTime, Utc};
 use std::time::SystemTime;
 use time::OffsetDateTime;
 
+mod duration;
+pub use duration::{HumanDuration, duration_serde, format_duration};
+
 /// Convert a [`chrono::DateTime<Utc>`] into a [`time::OffsetDateTime`].
 ///
 /// There is a more convenient way to perform this using the [`ChronoExt`] trait:
