@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796307372358,
+  "lastUpdate": 1796309523793,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25856,6 +25856,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/a7b73c5e4cd8906a4556a1e2caa4b95456e0353e"
         },
         "date": 1796307369658,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "noah@santschi-cooney.ch",
+            "name": "Noah Santschi-Cooney",
+            "username": "Strum355"
+          },
+          "committer": {
+            "email": "noah@santschi-cooney.ch",
+            "name": "Noah S-C",
+            "username": "Strum355"
+          },
+          "distinct": false,
+          "id": "edd88620506b74dc608565ed970e00f6e9291557",
+          "message": "fix(analysis): tolerate NULL sbom.published when loading graphs\n\nCycloneDX `metadata.timestamp` is optional, and producers such as the\nMaven plugin in reproducible-build mode omit it. Ingestion stores\n`sbom.published = NULL`, but the analysis load path decoded it into a\nnon-nullable `OffsetDateTime`, so the component, latest-component and\ngraph-render endpoints returned HTTP 500.\n\nMake `published` optional through the analysis read path and rank\nunknown dates last in both the Rust ranking and the SQL tie-breakers,\nso they can never win \"latest\". An all-undated partition ties at rank\n1, so `latest` returns all of its entries. The published-date cutoff\nexcludes undated SBOMs, and the API keeps `published` a non-null\nstring (empty when unknown).\n\nAlso warn on unparseable CycloneDX timestamps through\n`IngestResult.warnings` (a missing timestamp stays silent), and make\nthe generic list sort place unknown values last in both directions.\n\nAssisted-by: Claude Code (DeepSeek-V4.1-Flash-1017)",
+          "timestamp": "2026-12-03T13:52:48Z",
+          "tree_id": "ac131f06169fe29b22b712aa2f6d833fc2841691",
+          "url": "https://github.com/guacsec/trustify/commit/edd88620506b74dc608565ed970e00f6e9291557"
+        },
+        "date": 1796309520175,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
