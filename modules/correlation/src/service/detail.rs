@@ -5,8 +5,9 @@
 //! the evidence referencing them (see [`crate::extractor::writer::Target::details`]). Deleted or
 //! replaced evidence, as well as failed extractions, leave unreferenced details behind.
 
+use super::processing;
 use crate::error::Error;
-use sea_orm::{ConnectionTrait, TransactionTrait};
+use sea_orm::ConnectionTrait;
 use tracing::instrument;
 use trustify_common::db::{self, sql};
 
@@ -25,7 +26,9 @@ const DELETE_CONFIDENCE_FACTORS: &str = "DELETE FROM correlation_confidence_fact
 /// Returns the number of details removed, `None` if skipped.
 #[instrument(skip_all, err(level = tracing::Level::INFO))]
 pub async fn run_step(db: &db::ReadWrite) -> Result<Option<u64>, Error> {
-    let tx = db.begin().await?;
+    let Some(tx) = processing::begin_step(db).await? else {
+        return Ok(None);
+    };
     if tx.query_one_raw(sql(LOCK_EXTRACTIONS, [])).await?.is_none() {
         return Ok(None);
     }
@@ -45,7 +48,7 @@ pub async fn run_step(db: &db::ReadWrite) -> Result<Option<u64>, Error> {
 mod test {
     use super::*;
     use crate::service::freshness::lock_revision;
-    use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, Set};
+    use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, Set, TransactionTrait};
     use serde_json::json;
     use test_context::test_context;
     use trustify_entity::{

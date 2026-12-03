@@ -6,7 +6,7 @@ use crate::{
     error::Error,
     extractor::{ExtractionProgress, Extractors},
     model::*,
-    service::tuning::WorkerConfig,
+    service::{processing, tuning::WorkerConfig},
 };
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, FromQueryResult,
@@ -601,7 +601,9 @@ pub async fn run_step(
     extractors: &Extractors,
     config: &WorkerConfig,
 ) -> Result<bool, Error> {
-    let tx = db.begin().await?;
+    let Some(tx) = processing::begin_step(db).await? else {
+        return Ok(false);
+    };
     config.apply(&tx).await?;
     let revision = lock_revision(&tx).await?;
     let Some(row) = tx

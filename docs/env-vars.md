@@ -165,6 +165,16 @@ correlation tasks. `TRUSTD_READ_ONLY=true` suppresses local correlation and EI
 tasks in the API and importer runs in the importer process. Neither setting stops
 a separately running `trustd worker` process.
 
+For a bulk import, use `PUT /api/v3/correlation/processing` with `{"enabled": false}`
+to pause background correlation across API and worker processes sharing the database.
+The endpoint requires `update.correlationOption` and leaves ingestion and change
+tracking active. Work in flight can finish. After the import, send `{"enabled": true}`
+to refresh all SBOMs and cover the accumulated advisory work. If the endpoint
+returns `409 Conflict`, retry once the in-flight steps have finished. Correlation
+processing is enabled by default, and all worker instances must support this API
+before it is used to pause processing. The existing correlation freshness API
+reports the progress of the refresh.
+
 `TRUSTD_CORRELATION_MATCH_BATCH` is a buffering target per task, not a concurrency
 setting or a strict memory cap: all matches for one node are written together.
 `TRUSTD_CORRELATION_WORK_MEM` applies PostgreSQL `work_mem` only for the duration
