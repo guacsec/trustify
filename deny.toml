@@ -76,6 +76,8 @@ allow-git = [
     "https://github.com/scm-rs/csaf-rs",
     "https://github.com/ctron/spdx-rs",
     "https://github.com/guacsec/trustify-ui.git",
+    # DoS fix backport until its released on crates.io
+    "https://github.com/RazrFalcon/roxmltree",
 ]
 
 [sources.allow-org]
