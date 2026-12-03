@@ -12,13 +12,14 @@ use crate::{
 };
 use rstest::rstest;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set,
-    TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, FromQueryResult, QueryFilter,
+    QueryOrder, Set, TransactionTrait,
 };
 use std::collections::{BTreeMap, HashSet};
 use test_context::test_context;
 use test_log::test;
 use time::OffsetDateTime;
+use trustify_common::db::sql;
 use trustify_entity::{
     correlation_evidence::{self, AssertionStatus},
     correlation_evidence_context::{self, ContextSource},
@@ -1126,8 +1127,8 @@ async fn scenario(
     Ok(())
 }
 
-/// The stored evidence, without when it was written, and its contexts.
-async fn stored_evidence(
+/// Compare evidence and its effective contexts independently of their storage layout.
+pub(super) async fn stored_evidence(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<(
     Vec<correlation_evidence::Model>,
@@ -1139,14 +1140,17 @@ async fn stored_evidence(
         .await?;
     for row in &mut evidence {
         row.created_at = OffsetDateTime::UNIX_EPOCH;
+        row.context_set_id = None;
     }
-    let contexts = correlation_evidence_context::Entity::find()
-        .order_by_asc(correlation_evidence_context::Column::EvidenceId)
-        .order_by_asc(correlation_evidence_context::Column::ContextId)
-        .order_by_asc(correlation_evidence_context::Column::NodeIdentifier)
-        .order_by_asc(correlation_evidence_context::Column::ContextIdentifier)
-        .all(&ctx.db)
-        .await?;
+    let contexts = correlation_evidence_context::Model::find_by_statement(sql(
+        "SELECT evidence_id, context_id, source::text AS source, distance,
+                node_identifier, context_identifier, confidence
+         FROM correlation_evidence_context_detail
+         ORDER BY evidence_id, context_id, node_identifier, context_identifier",
+        [],
+    ))
+    .all(&ctx.db)
+    .await?;
     Ok((evidence, contexts))
 }
 

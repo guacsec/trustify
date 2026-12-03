@@ -20,7 +20,7 @@ use trustify_db::embedded;
 use trustify_module_correlation::{
     extractor::Extractors,
     model::ExtractionLag,
-    service::{extraction, freshness, tuning::WorkerConfig},
+    service::{extraction, freshness, processing, tuning::WorkerConfig},
 };
 use trustify_module_importer::{
     model::{
@@ -224,9 +224,13 @@ impl GenerateDump {
         let migrator = trustify_db::Migrator::new(storage.clone(), ());
 
         let (db, postgres) = self.database_builder(&wd)?.create(&migrator).await?;
+        let db_rw = ReadWrite::new(db.clone());
+        if !self.no_correlation {
+            processing::set_enabled(&db_rw, false).await?;
+        }
 
         let importer = ImportRunner {
-            db: ReadWrite::new(db.clone()),
+            db: db_rw.clone(),
             storage: storage.into(),
             working_dir: Some(wd.join("wd")),
             // The xtask doesn't need the analysis graph
@@ -245,7 +249,11 @@ impl GenerateDump {
         } else {
             tracing::info!("Extracting correlation evidence before dumping");
             let start = Instant::now();
-            let db_rw = ReadWrite::new(db.clone());
+            let covered = processing::set_enabled(&db_rw, true).await?;
+            tracing::info!(
+                covered,
+                "Advisory queue entries covered by the SBOM refresh"
+            );
             let events = drain_correlation(&db_rw, self.correlation.clone().into()).await?;
             let elapsed = start.elapsed();
 
@@ -1037,8 +1045,13 @@ mod tests {
         let test = DumpTest::new();
         write(test.dir.path().join("advisory.json"), ADVISORY).unwrap();
         write(
+            test.dir.path().join("hyper-advisory.json"),
+            include_str!("../../etc/test-data/osv/RUSTSEC-2021-0079.json"),
+        )
+        .unwrap();
+        write(
             test.dir.path().join("first.json"),
-            include_str!("../../etc/test-data/correlation/versionless_okhttp.cdx.json"),
+            include_str!("../../etc/test-data/correlation/osv/hyper-0.14.1.cdx.json"),
         )
         .unwrap();
         write(
@@ -1049,7 +1062,7 @@ mod tests {
         let mut command = test.command(
             false,
             serde_json::json!({
-                "paths": ["advisory.json", "first.json", "second.json"]
+                "paths": ["advisory.json", "first.json", "second.json", "hyper-advisory.json"]
             }),
         );
         command.no_correlation = false;
@@ -1074,6 +1087,15 @@ mod tests {
         assert!(rows("correlation_extraction_queue").is_empty());
         assert!(rows("correlation_extraction_current").is_empty());
         assert!(rows("correlation_refresh_current").is_empty());
+        assert_eq!(rows("correlation_processing"), "t\tt\n");
+        assert!(!rows("correlation_evidence").is_empty());
+        assert!(
+            logs.lines().any(|line| line
+                .contains("Advisory queue entries covered by the SBOM refresh")
+                && line.contains("covered=2")),
+            "{logs}"
+        );
+        assert!(!logs.contains("extraction for advisory complete"), "{logs}");
         let states = rows("correlation_extraction_state");
         assert_eq!(states.lines().count(), 2, "{states}");
         // The second COPY column is completed_revision; zero means uncomputed.
@@ -1120,6 +1142,59 @@ mod tests {
             error.to_string().contains("1 advisory changes (1 failed)"),
             "{error:#}"
         );
+        test.assert_no_output();
+    }
+
+    #[tokio::test]
+    async fn parallel_correlation_rejects_failed_sbom_refresh() {
+        use postgresql_commands::psql::PsqlBuilder;
+
+        let test = DumpTest::new();
+        let mut command = test.command(false, serde_json::json!({}));
+        let storage = FileSystemBackend::new(test.dir.path().join("storage"), Compression::Zstd)
+            .await
+            .unwrap();
+        let migrator = trustify_db::Migrator::new(storage.clone(), ());
+        let (db, postgres) = command
+            .database_builder(test.dir.path())
+            .unwrap()
+            .create(&migrator)
+            .await
+            .unwrap();
+        let database = db.name().to_owned();
+        let db = ReadWrite::new(db);
+        processing::set_enabled(&db, false).await.unwrap();
+        let ingestor = IngestorService::new(Graph::new(), storage, None);
+        db.transaction(async |tx| {
+            ingestor
+                .ingest(
+                    include_bytes!("../../etc/test-data/correlation/osv/hyper-0.14.1.cdx.json"),
+                    Format::Unknown,
+                    ("source", "test"),
+                    None,
+                    Cache::Skip,
+                    tx,
+                )
+                .await
+        })
+        .await
+        .unwrap();
+        PsqlBuilder::from(postgres.settings())
+            .dbname(&database)
+            .command(
+                "CREATE FUNCTION reject_refresh() RETURNS trigger LANGUAGE plpgsql AS $$
+                      BEGIN RAISE EXCEPTION 'injected refresh failure'; END; $$;
+                      CREATE TRIGGER reject_refresh BEFORE UPDATE ON correlation_extraction_state
+                      FOR EACH ROW EXECUTE FUNCTION reject_refresh();",
+            )
+            .build()
+            .execute()
+            .unwrap();
+        processing::set_enabled(&db, true).await.unwrap();
+        let error = drain_correlation(&db, command.correlation.into())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("1 SBOMs pending"), "{error:#}");
         test.assert_no_output();
     }
 
@@ -1242,6 +1317,12 @@ mod tests {
             );
         }
         test.assert_advisory_dumped();
+        let dump = read_to_string(test.dir.path().join("dump.sql")).unwrap();
+        let backlog = dump
+            .split_once("COPY public.correlation_extraction_queue (")
+            .unwrap()
+            .1;
+        assert!(backlog.lines().nth(1).unwrap().contains("\tadvisory\t"));
     }
 
     #[tokio::test]

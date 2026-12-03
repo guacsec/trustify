@@ -2,6 +2,7 @@
 use super::{
     CorrelationService, class, freshness,
     pagination::{self, EvidenceGroup},
+    processing,
     resolution::ProviderSnapshot,
     tuning::WorkerConfig,
 };
@@ -329,7 +330,9 @@ impl<'a> Progress<'a> {
 
 /// Claim one SBOM across all instances; failure rolls back its replacement but retains retries.
 pub async fn run_step(db: &db::ReadWrite, config: &WorkerConfig) -> Result<bool, Error> {
-    let tx = db.begin().await?;
+    let Some(tx) = processing::begin_step(db).await? else {
+        return Ok(false);
+    };
     config.apply(&tx).await?;
     let revision = tx
         .query_one_raw(sql(
