@@ -7683,8 +7683,7 @@ dependencies = [
 [[package]]
 name = "roxmltree"
 version = "0.21.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+source = "git+https://github.com/RazrFalcon/roxmltree?rev=800fd72ed63b1a1b65e12bdfd14f213fab1b36e5#800fd72ed63b1a1b65e12bdfd14f213fab1b36e5"
 dependencies = [
  "memchr",
 ]
