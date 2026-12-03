@@ -13,22 +13,32 @@ path = "src/main.rs"
 [dependencies]
 trustify-common = { workspace = true }
 trustify-db = { workspace = true }
+trustify-entity = { workspace = true }
 trustify-infrastructure = { workspace = true }
 trustify-migration = { workspace = true }
+trustify-module-importer = { workspace = true }
 trustify-module-storage = { workspace = true }
 trustify-server = { workspace = true }
 
 anyhow = { workspace = true }
 clap = { workspace = true, features = ["derive", "env"] }
+hide = { workspace = true }
 log = { workspace = true }
+postgres-protocol = { workspace = true }
 postgresql_embedded = { workspace = true }
+sea-orm = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = ["postgres"] }
+time = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
+uuid = { workspace = true, features = ["v4"] }
 openssl = { workspace = true }
 libz-sys = { workspace = true }
 liblzma = { workspace = true }
 
 [dev-dependencies]
 temp-env = { workspace = true }
+tempfile = { workspace = true }
 
 [features]
 default = ["pm"]
