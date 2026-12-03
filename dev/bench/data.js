@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796246123848,
+  "lastUpdate": 1796299127809,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25774,6 +25774,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "whoalin414@gmail.com",
+            "name": "Man Alin",
+            "username": "whoalin1"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": true,
+          "id": "1bc70414ddc7ae9d36edbeeb42fce611f251d0d5",
+          "message": "fix: compare extended CPE attributes\n\nCo-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-03T10:28:28Z",
+          "tree_id": "6254504912f549adf01dd6d0f270d6c4326a2cf6",
+          "url": "https://github.com/guacsec/trustify/commit/1bc70414ddc7ae9d36edbeeb42fce611f251d0d5"
+        },
+        "date": 1796299124440,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
