@@ -1127,7 +1127,7 @@ async fn scenario(
 }
 
 /// Logical evidence and expanded links, independent of write time and context storage layout.
-async fn stored_evidence(
+pub(super) async fn stored_evidence(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<(
     Vec<correlation_evidence::Model>,
