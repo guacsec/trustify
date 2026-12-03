@@ -78,6 +78,8 @@ allow-git = [
     # v0.3.0 Lightwell backport until an upstream release can be adopted
     "https://github.com/dejanb/osv",
     "https://github.com/guacsec/trustify-ui.git",
+    # DoS fix backport until its released on crates.io
+    "https://github.com/RazrFalcon/roxmltree",
 ]
 
 [sources.allow-org]
