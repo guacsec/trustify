@@ -375,6 +375,13 @@ fn advisory_details(
     }
     html! {
         <Stack gutter=true>
+            if let Some(text) = rate_text(rate, lag.pending_advisories) {
+                <StackItem>{ text }</StackItem>
+            }
+            { oldest("Oldest pending change", lag.oldest_pending_at.as_ref()) }
+            if lag.failed > 0 {
+                <StackItem>{ format!("{} waiting for retry; see server logs.", Number(lag.failed)) }</StackItem>
+            }
             { for lag.current.iter().map(|current| html! {
                 <StackItem>
                     { format!(
@@ -384,13 +391,6 @@ fn advisory_details(
                     ) }
                 </StackItem>
             }) }
-            if let Some(text) = rate_text(rate, lag.pending_advisories) {
-                <StackItem>{ text }</StackItem>
-            }
-            { oldest("Oldest pending change", lag.oldest_pending_at.as_ref()) }
-            if lag.failed > 0 {
-                <StackItem>{ format!("{} waiting for retry; see server logs.", Number(lag.failed)) }</StackItem>
-            }
         </Stack>
     }
 }
