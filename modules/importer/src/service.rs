@@ -4,7 +4,7 @@ use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
     QueryFilter, QueryOrder, TransactionTrait,
 };
-use sea_query::{Alias, Expr, ExprTrait, Nullable, SimpleExpr};
+use sea_query::{Alias, Expr, ExprTrait, Func, Nullable, SimpleExpr};
 use std::fmt::{Debug, Display};
 use time::OffsetDateTime;
 use tracing::instrument;
@@ -309,29 +309,25 @@ impl ImporterService {
         .await
     }
 
-    /// Update state to indicate the start of an importer run
+    /// Record the start of a run and load the configuration and checkpoint it should use.
     #[instrument(skip(self))]
-    pub async fn update_start(
-        &self,
-        name: &str,
-        expected_revision: Option<&str>,
-    ) -> Result<(), Error> {
-        self.update(
-            &self.db,
-            name,
-            expected_revision,
-            vec![
-                (
-                    importer::Column::LastChange,
-                    Expr::value(OffsetDateTime::now_utc()),
-                ),
-                (
-                    importer::Column::State,
-                    Expr::value(importer::State::Running),
-                ),
-            ],
-        )
-        .await
+    pub async fn update_start(&self, name: &str) -> Result<Importer, Error> {
+        let start = OffsetDateTime::now_utc();
+        let row = importer::Entity::update_many()
+            .filter(importer::Column::Name.eq(name))
+            .col_expr(importer::Column::Revision, Expr::value(Uuid::new_v4()))
+            .col_expr(importer::Column::LastChange, Expr::value(start))
+            .col_expr(importer::Column::LastRun, Expr::value(start))
+            .col_expr(
+                importer::Column::State,
+                Expr::value(importer::State::Running),
+            )
+            .exec_with_returning(&self.db)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::NotFound(name.into()))?;
+        Ok(row.try_into()?)
     }
 
     #[instrument(skip(self, report, continuation), err)]
@@ -339,7 +335,6 @@ impl ImporterService {
         &self,
         name: &str,
         expected_revision: Option<&str>,
-        start: OffsetDateTime,
         last_error: Option<String>,
         continuation: Option<serde_json::Value>,
         report: Option<serde_json::Value>,
@@ -350,7 +345,6 @@ impl ImporterService {
         let successful = last_error.is_none();
         let mut updates = vec![
             (importer::Column::LastError, Expr::value(last_error.clone())),
-            (importer::Column::LastRun, Expr::value(start)),
             (
                 importer::Column::State,
                 Expr::value(importer::State::Waiting),
@@ -362,11 +356,27 @@ impl ImporterService {
                 Expr::value(String::null()),
             ),
             (importer::Column::LastChange, Expr::value(now)),
-            (importer::Column::Continuation, Expr::value(continuation)),
+            (
+                importer::Column::Continuation,
+                // A force request clears last_run. Preserve its checkpoint reset in the same update.
+                Expr::case(
+                    importer::Column::LastRun.is_not_null(),
+                    Expr::value(continuation),
+                )
+                .finally(importer::Column::Continuation.into_expr())
+                .into(),
+            ),
         ];
         if successful {
-            // we use the `start` marker, so that `last_success` can be used as the next `since`
-            updates.push((importer::Column::LastSuccess, Expr::value(start)));
+            // Use the run's start as the next since marker unless the run was reset.
+            updates.push((
+                importer::Column::LastSuccess,
+                Func::coalesce([
+                    importer::Column::LastRun.into_expr(),
+                    importer::Column::LastSuccess.into_expr(),
+                ])
+                .into(),
+            ));
         }
 
         self.update(&tx, name, expected_revision, updates).await?;

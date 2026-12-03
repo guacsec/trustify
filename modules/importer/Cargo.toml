@@ -57,7 +57,9 @@ zip = { workspace = true }
 actix-http = { workspace = true }
 bytesize = { workspace = true }
 liblzma = { workspace = true }
+openssl = { workspace = true }
 test-log = { workspace = true, features = ["log", "trace"] }
 test-context = { workspace = true }
+tokio-openssl = "0.6"
 trustify-test-context = { workspace = true }
 wiremock = { workspace = true }
