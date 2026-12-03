@@ -14,6 +14,7 @@ use tracing::{Instrument, info_span, instrument};
 use trustify_common::{
     db::{Database, pagination_cache::PaginationCache},
     hashing::Digests,
+    time::HumanDuration,
 };
 use trustify_module_fundamental::sbom::service::SbomService;
 use trustify_module_ingestor::{
@@ -106,11 +107,11 @@ where
 
     // log durations
 
-    log::info!("parse: {}", humantime::Duration::from(parse_time));
-    log::info!("ingest 1: {}", humantime::Duration::from(ingest_time_1));
-    log::info!("ingest 2: {}", humantime::Duration::from(ingest_time_2));
-    log::info!("commit: {}", humantime::Duration::from(commit_time));
-    log::info!("test: {}", humantime::Duration::from(test_time));
+    log::info!("parse: {}", HumanDuration::from(parse_time));
+    log::info!("ingest 1: {}", HumanDuration::from(ingest_time_1));
+    log::info!("ingest 2: {}", HumanDuration::from(ingest_time_2));
+    log::info!("commit: {}", HumanDuration::from(commit_time));
+    log::info!("test: {}", HumanDuration::from(test_time));
 
     Ok(())
 }

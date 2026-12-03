@@ -4,8 +4,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::runtime::Handle;
+use trustify_common::time::HumanDuration;
 
-pub trait Progress {
+pub trait Progress: Send + Sync {
     type Instance: ProgressInstance;
 
     /// start a new work package
@@ -32,8 +33,8 @@ impl ProgressInstance for () {
     async fn finish(self) {}
 }
 
-pub trait ProgressInstance: Sized {
-    fn tick(&mut self) -> impl Future<Output = ()> {
+pub trait ProgressInstance: Sized + Send {
+    fn tick(&mut self) -> impl Future<Output = ()> + Send {
         self.increment(1)
     }
 
@@ -44,9 +45,9 @@ pub trait ProgressInstance: Sized {
         Handle::current().block_on(async { self.tick().await })
     }
 
-    fn increment(&mut self, work: usize) -> impl Future<Output = ()>;
+    fn increment(&mut self, work: usize) -> impl Future<Output = ()> + Send;
 
-    fn finish(self) -> impl Future<Output = ()>;
+    fn finish(self) -> impl Future<Output = ()> + Send;
 
     fn finish_sync(self) {
         Handle::current().block_on(async { self.finish().await })
@@ -113,7 +114,7 @@ impl ProgressInstance for TracingProgressInstance {
                     // truncate to seconds
                     .map(|eta| Duration::from_secs(eta.as_secs()))
                     // nice format
-                    .map(humantime::Duration::from)
+                    .map(HumanDuration::from)
                     // to string ...
                     .map(|eta| eta.to_string())
                     // ... so that we can provide a nice default

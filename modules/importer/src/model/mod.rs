@@ -251,7 +251,7 @@ pub struct CommonImporter {
     pub disabled: bool,
 
     /// The period the importer should be run.
-    #[serde(with = "humantime_serde")]
+    #[serde(with = "trustify_common::time::duration_serde")]
     #[schemars(with = "HumantimeSerde")]
     pub period: Duration,
 
@@ -264,7 +264,7 @@ pub struct CommonImporter {
     pub labels: Labels,
 }
 
-// Just here to create a schema for humantime_serde.
+// Schema name retained for the existing importer configuration field.
 #[derive(schemars::JsonSchema)]
 struct HumantimeSerde(#[allow(unused)] String);
 

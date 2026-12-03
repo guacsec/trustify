@@ -25,7 +25,9 @@ use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::{fmt::Debug, sync::Arc, time::Instant};
 use tokio::task::JoinError;
 use tracing::instrument;
-use trustify_common::{db::DatabaseErrors, error::ErrorInformation, id::IdError};
+use trustify_common::{
+    db::DatabaseErrors, error::ErrorInformation, id::IdError, time::HumanDuration,
+};
 use trustify_entity::labels::Labels;
 use trustify_module_analysis::service::AnalysisService;
 use trustify_module_storage::service::{StorageBackend, dispatch::DispatchBackend};
@@ -250,7 +252,7 @@ impl IngestorService {
             "Ingested: {} ({:?}): took {}",
             result.id,
             result.document_id,
-            humantime::Duration::from(duration),
+            HumanDuration::from(duration),
         );
 
         Ok(result)

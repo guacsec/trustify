@@ -14,6 +14,7 @@ pub use func::*;
 use crate::{
     aws::aws_credentials_configured,
     config::{Database as DatabaseConfig, SslMode},
+    time::HumanDuration,
 };
 use actix_web::{HttpResponse, ResponseError};
 use anyhow::{Context, Error};
@@ -29,7 +30,6 @@ use std::{
     fmt::Display,
     ops::{Deref, DerefMut},
     pin::Pin,
-    str::FromStr,
     sync::Arc,
     time::Duration,
 };
@@ -141,7 +141,7 @@ impl Database {
         opt.sqlx_logging_level(log::LevelFilter::Trace);
         if let Some(threshold) = std::env::var("TRUSTD_SLOW_SQL_THRESHOLD")
             .ok()
-            .and_then(|s| humantime::Duration::from_str(&s).ok())
+            .and_then(|s| s.parse::<HumanDuration>().ok())
         {
             opt.sqlx_logging(true);
             opt.sqlx_slow_statements_logging_settings(log::LevelFilter::Warn, *threshold);

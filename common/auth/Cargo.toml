@@ -19,7 +19,6 @@ base64 = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true, features = ["derive", "env"] }
 futures-util = { workspace = true }
-humantime = { workspace = true }
 jsonpath-rust = { workspace = true }
 log = { workspace = true }
 openid = { workspace = true }
