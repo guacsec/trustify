@@ -11,7 +11,9 @@ use std::{
 use test_context::test_context;
 use test_log::test;
 use tokio::{sync::Barrier, time::timeout};
-use trustify_entity::{correlation_evidence, correlation_node_class, sbom};
+use trustify_entity::{
+    correlation_evidence, correlation_evidence_detail, correlation_node_class, sbom,
+};
 use trustify_test_context::TrustifyContext;
 
 async fn ingest(ctx: &TrustifyContext) -> anyhow::Result<Uuid> {
@@ -579,6 +581,17 @@ impl Extractor for FailingExtractor {
     }
 }
 
+async fn verdict_input_revision(db: &impl ConnectionTrait, id: Uuid) -> anyhow::Result<i64> {
+    let row = db
+        .query_one_raw(sql(
+            "SELECT input_revision FROM correlation_verdict_state WHERE sbom_id = $1",
+            [id.into()],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("missing verdict state"))?;
+    Ok(row.try_get("", "input_revision")?)
+}
+
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
 async fn failed_jobs_preserve_evidence_and_can_be_retried(
@@ -596,9 +609,14 @@ async fn failed_jobs_preserve_evidence_and_can_be_retried(
         status: Set(correlation_evidence::AssertionStatus::Affected),
         confidence: Set(0.1),
         extractor: Set("obsolete".into()),
-        matched_value: Set(None),
+        matched_value_id: Set(None),
         created_at: Set(OffsetDateTime::now_utc()),
-        confidence_factors: Set(serde_json::json!([])),
+        context_set_id: Set(None),
+        confidence_factors_id: Set(trustify_entity::correlation_confidence_factors::store(
+            &ctx.db,
+            serde_json::json!([]),
+        )
+        .await?),
         source_assertions: Set(serde_json::json!([{"kind": "digest", "id": Uuid::new_v4()}])),
     }
     .insert(&ctx.db)
@@ -606,6 +624,7 @@ async fn failed_jobs_preserve_evidence_and_can_be_retried(
     let queued = queue(ctx).await?;
     let db = db::ReadWrite::new(ctx.db.clone());
     let failing = Extractors::new(vec![Box::new(FailingExtractor)]);
+    let before = verdict_input_revision(&ctx.db, id).await?;
     assert!(run_step(&db, &failing, &WorkerConfig::default()).await?);
     assert!(!run_step(&db, &failing, &WorkerConfig::default()).await?);
     // Failed documents are retried automatically, but only after a back-off.
@@ -620,6 +639,7 @@ async fn failed_jobs_preserve_evidence_and_can_be_retried(
             .await?
             .is_some()
     );
+    assert_eq!(verdict_input_revision(&ctx.db, id).await?, before);
     let tx = ctx.db.begin().await?;
     let details = job(&tx, queued.id, Paginated::default()).await?;
     assert_eq!(
@@ -913,16 +933,67 @@ async fn refresh_replaces_changed_evidence_and_finds_new_matches(
     )?;
     ctx.ingest_document("scenarios/S5_positive_baseline_openssl_el8/vex/CVE-2023-0215.json.xz")
         .await?;
+    // Extract through the ordinary writer first, so we can compare the expanded links with
+    // the shared-set representation produced by a full refresh of the same document.
+    let legacy = ctx.db.begin().await?;
+    let extractors = Extractors::default();
+    extractors.extract_for_sbom(id, &legacy).await?;
+    let legacy_rows = correlation_evidence_detail::Entity::find()
+        .all(&legacy)
+        .await?;
+    assert!(legacy_rows.iter().all(|row| row.context_set_id.is_none()));
+    let legacy_contexts = super::super::load_evidence_contexts(id, &legacy_rows, &legacy).await?;
+    assert!(!legacy_contexts.is_empty());
+    legacy.rollback().await?;
+
     let tx = ctx.db.begin().await?;
+    let before = verdict_input_revision(&tx, id).await?;
     refresh_sbom(&Extractors::default(), id, &(), &tx).await?;
+    assert_eq!(verdict_input_revision(&tx, id).await?, before + 1);
+    let shared_rows = correlation_evidence_detail::Entity::find().all(&tx).await?;
+    assert!(shared_rows.iter().any(|row| row.context_set_id.is_some()));
+    assert_eq!(
+        super::super::load_evidence_contexts(id, &shared_rows, &tx).await?,
+        legacy_contexts
+    );
+    assert!(
+        trustify_entity::correlation_evidence_context::Entity::find()
+            .all(&tx)
+            .await?
+            .is_empty()
+    );
+    assert_eq!(verdict_input_revision(&ctx.db, id).await?, before);
     tx.commit().await?;
-    let original = correlation_evidence::Entity::find().all(&ctx.db).await?;
+    let original = correlation_evidence_detail::Entity::find()
+        .all(&ctx.db)
+        .await?;
     assert!(!original.is_empty());
-    ctx.db.execute_unprepared("UPDATE correlation_evidence SET confidence = 0.01, confidence_factors = '[]', matched_value = jsonb_set(matched_value, '{ranges}', '[]') ").await?;
+    ctx.db.execute_unprepared(r#"
+        WITH factors AS (
+            INSERT INTO correlation_confidence_factors (id, value) VALUES (correlation_detail_id('[]'), '[]') ON CONFLICT (id) DO NOTHING
+        ), matched AS (
+            INSERT INTO correlation_matched_value (id, value)
+            SELECT correlation_detail_id(jsonb_set(value, '{ranges}', '[]')), jsonb_set(value, '{ranges}', '[]') FROM correlation_matched_value
+            ON CONFLICT (id) DO NOTHING
+        )
+        UPDATE correlation_evidence e SET confidence = 0.01, confidence_factors_id = correlation_detail_id('[]'),
+            matched_value_id = (SELECT correlation_detail_id(jsonb_set(v.value, '{ranges}', '[]')) FROM correlation_matched_value v WHERE v.id = e.matched_value_id)
+    "#).await?;
     let tx = ctx.db.begin().await?;
+    let before = verdict_input_revision(&tx, id).await?;
     refresh_sbom(&Extractors::default(), id, &(), &tx).await?;
+    assert_eq!(verdict_input_revision(&tx, id).await?, before + 1);
+    // An ordinary write in the caller's transaction must still invalidate verdicts.
+    tx.execute_raw(sql(
+        "UPDATE correlation_evidence SET confidence = confidence WHERE sbom_id = $1",
+        [id.into()],
+    ))
+    .await?;
+    assert_eq!(verdict_input_revision(&tx, id).await?, before + 2);
     tx.commit().await?;
-    let restored = correlation_evidence::Entity::find().all(&ctx.db).await?;
+    let restored = correlation_evidence_detail::Entity::find()
+        .all(&ctx.db)
+        .await?;
     assert_eq!(restored.len(), original.len());
     for old in &original {
         let new = restored.iter().find(|r| r.id == old.id).unwrap();

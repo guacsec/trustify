@@ -179,16 +179,63 @@ pub async fn refresh_sbom(
     progress: &dyn ExtractionProgress,
     tx: &DatabaseTransaction,
 ) -> Result<(), Error> {
+    // The savepoint rolls back both evidence and the local trigger setting if extraction fails.
+    let work = tx.begin().await?;
+    match replace_evidence(extractors, id, progress, &work).await {
+        Ok(()) => Ok(work.commit().await?),
+        Err(err) => {
+            work.rollback().await?;
+            Err(err)
+        }
+    }
+}
+
+async fn replace_evidence(
+    extractors: &Extractors,
+    id: Uuid,
+    progress: &dyn ExtractionProgress,
+    tx: &DatabaseTransaction,
+) -> Result<(), Error> {
     let revision = lock_revision(tx).await?;
     lock_sboms(tx, vec![id]).await?;
+    // Only this SBOM's evidence and context links are replaced while the triggers are deferred.
+    let previous = tx
+        .query_one_raw(sql(
+            "WITH saved AS MATERIALIZED (\
+                 SELECT coalesce(current_setting('trustify.correlation_defer_refresh_verdict', true), '') AS value\
+             ) SELECT value, set_config('trustify.correlation_defer_refresh_verdict', 'on', true) FROM saved",
+            [],
+        ))
+        .await?
+        .ok_or_else(|| DbErr::Custom("missing refresh verdict setting".into()))?
+        .try_get::<String>("", "value")?;
+    let deleted = tx
+        .execute_raw(sql(
+            "DELETE FROM correlation_evidence WHERE sbom_id = $1",
+            vec![id.into()],
+        ))
+        .await?
+        .rows_affected();
     tx.execute_raw(sql(
-        "DELETE FROM correlation_evidence WHERE sbom_id = $1",
-        vec![id.into()],
+        "DELETE FROM correlation_evidence_context_set_link WHERE sbom_id = $1",
+        [id.into()],
     ))
     .await?;
-    extractors
-        .extract_for_sbom_reporting(id, progress, tx)
+    let written = extractors.extract_for_refresh(id, progress, tx).await?;
+    tx.execute_raw(sql(
+        "SELECT set_config('trustify.correlation_defer_refresh_verdict', $1, true)",
+        vec![previous.into()],
+    ))
+    .await?;
+    if deleted != 0 || written != 0 {
+        // Keep the verdict notification atomic with the evidence, including a replacement
+        // that removed the last finding. An empty-to-empty refresh has no evidence to invalidate.
+        tx.execute_raw(sql(
+            "SELECT correlation_verdict_dirty(ARRAY[$1]::uuid[])",
+            vec![id.into()],
+        ))
         .await?;
+    }
     tx.execute_raw(sql("UPDATE correlation_extraction_state SET completed_revision = $2, completed_at = clock_timestamp() WHERE sbom_id = $1", vec![id.into(), revision.into()])).await?;
     Ok(())
 }

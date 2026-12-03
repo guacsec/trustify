@@ -78,7 +78,21 @@ test('settings changes refresh documents automatically and clear outstanding wor
     const state = await response.json();
     return state.needs_refresh + state.verdict_lag.pending;
   }, { timeout: 90_000 }).toBe(0);
-  await expect(page.getByRole('heading', { name: 'All documents are current', exact: true })).toBeVisible();
-  await expect(page.getByRole('progressbar')).toHaveCount(0);
-  await expect(page.getByRole('row').filter({ hasText: 's6-urllib3-affected' })).toHaveCount(0);
+  const summary = page.getByRole('region', { name: 'Correlation summary' });
+  await expect(summary.getByText('SBOM extraction', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Caught up', { exact: true })).toHaveCount(3);
+  await expect(summary.getByRole('progressbar')).toHaveCount(0);
+  const panel = page.getByRole('tabpanel');
+  await expect(page.getByRole('button', { name: 'SBOM extraction 0 pending', exact: true })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'No activity to show', exact: true })).toBeVisible();
+  await expect(panel.getByText('Caught up', { exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('progressbar')).toHaveCount(0);
+  for (const stage of ['Advisory extraction', 'Verdicts']) {
+    await page.getByRole('button', { name: `${stage} 0 pending`, exact: true }).click();
+    await expect(panel.getByRole('heading', { name: 'No activity to show', exact: true })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Pending documents 0 pending', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'All documents are current', exact: true })).toBeVisible();
+  await expect(panel.getByRole('navigation', { name: 'Pagination' })).toHaveCount(2);
+  await expect(panel.getByRole('row').filter({ hasText: 's6-urllib3-affected' })).toHaveCount(0);
 });

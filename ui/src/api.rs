@@ -14,7 +14,9 @@ use trustify_api::correlation::{
     VerdictStatus,
 };
 use trustify_api::ingest::IngestFromUrlRequest;
-use trustify_client::api::types::{AdvisoryDetails, AdvisorySummary};
+use trustify_client::api::types::{
+    AdvisoryDetails, AdvisoryHead, AdvisorySummary, OrganizationHead, OrganizationSummary,
+};
 
 #[derive(Debug)]
 pub enum ApiError {
@@ -232,6 +234,42 @@ pub async fn fetch_advisory(id: &str, token: Option<&str>) -> Result<AdvisoryDet
     fetch_json(&url, token).await
 }
 
+pub async fn fetch_organizations(
+    query: &str,
+    offset: usize,
+    limit: usize,
+    token: Option<&str>,
+) -> Result<PaginatedResults<OrganizationSummary>, ApiError> {
+    let mut url = format!(
+        "/api/v3/organization?offset={offset}&limit={limit}&total=true&sort=name:asc,id:asc"
+    );
+    if !query.is_empty() {
+        let encoded: String = js_sys::encode_uri_component(query).into();
+        url.push_str(&format!("&q={encoded}"));
+    }
+    fetch_json(&url, token).await
+}
+
+pub async fn fetch_organization(
+    id: uuid::Uuid,
+    token: Option<&str>,
+) -> Result<OrganizationHead, ApiError> {
+    fetch_json(&format!("/api/v4/organization/{id}"), token).await
+}
+
+pub async fn fetch_organization_advisories(
+    id: uuid::Uuid,
+    offset: usize,
+    limit: usize,
+    token: Option<&str>,
+) -> Result<PaginatedResults<AdvisoryHead>, ApiError> {
+    fetch_json(
+        &format!("/api/v4/organization/{id}/advisory?offset={offset}&limit={limit}&total=true"),
+        token,
+    )
+    .await
+}
+
 /// Fetch the source document of an advisory, as stored at ingestion time.
 pub async fn fetch_advisory_document(id: &str, token: Option<&str>) -> Result<String, ApiError> {
     let url = format!("/api/v3/advisory/urn:uuid:{id}/download");
@@ -341,8 +379,9 @@ pub async fn delete_option(id: uuid::Uuid, token: Option<&str>) -> Result<(), Ap
     Ok(())
 }
 
-pub async fn fetch_well_known() -> Result<WellKnownInfo, ApiError> {
-    fetch_json("/.well-known/trustify", None).await
+/// Discover the instance. With a valid token, the response includes the backend's build.
+pub async fn fetch_well_known(token: Option<&str>) -> Result<WellKnownInfo, ApiError> {
+    fetch_json("/.well-known/trustify", token).await
 }
 
 pub async fn preview(

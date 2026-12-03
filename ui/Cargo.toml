@@ -9,6 +9,7 @@ rust-version.workspace = true
 [features]
 default = ["web"]
 web = [
+    "dep:build-info", "dep:build-info-build",
     "dep:cpe", "dep:packageurl", "dep:browser-panic-hook", "dep:csaf-rs", "dep:cve", "dep:cvss", "dep:gloo-file",
     "dep:gloo-net", "dep:gloo-timers", "dep:gloo-utils", "dep:js-sys", "dep:log",
     "dep:monaco-yew", "dep:osv", "dep:patternfly-yew", "dep:serde", "dep:serde_json",
@@ -25,11 +26,13 @@ path = "src/main.rs"
 required-features = ["web"]
 
 [build-dependencies]
+build-info-build = { workspace = true, optional = true }
 static-files = { workspace = true, optional = true }
 
 [dependencies]
 static-files = { workspace = true, optional = true }
 browser-panic-hook = { version = "0.2", optional = true }
+build-info = { workspace = true, optional = true }
 csaf-rs = { workspace = true, optional = true }
 cve = { workspace = true, optional = true }
 cvss = { workspace = true, optional = true }
@@ -41,7 +44,7 @@ js-sys = { version = "0.3", optional = true }
 log = { version = "0.4", optional = true }
 monaco-yew = { workspace = true, optional = true }
 osv = { workspace = true, features = ["schema"], optional = true }
-patternfly-yew = { version = "0.8", features = ["tree"], optional = true }
+patternfly-yew = { version = "0.10", features = ["tree"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 serde-saphyr = { workspace = true, optional = true }

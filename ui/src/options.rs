@@ -156,7 +156,7 @@ pub fn options_page() -> Html {
                 })
             };
             backdrop.open(Backdrop::new(html! {
-                <Bullseye>
+                <Bullseye plain=true>
                     <ConfirmDialog title="Delete option?" confirm="Delete" danger=true {on_confirm}>
                         <p>
                             { "The option " }<code>{ option.data.key.as_str() }</code>
@@ -180,7 +180,7 @@ pub fn options_page() -> Html {
                 generation.set(generation.wrapping_add(1));
             });
             backdrop.open(Backdrop::new(html! {
-                <Bullseye><AddOption {on_saved} /></Bullseye>
+                <Bullseye plain=true><AddOption {on_saved} /></Bullseye>
             }));
         })
     };
@@ -336,7 +336,9 @@ fn add_option(props: &AddOptionProps) -> Html {
     };
 
     html! {
-        <Modal title="Add option" variant={ModalVariant::Medium}>
+        <Modal variant={ModalVariant::Medium} aria_labelledby="create-option-title">
+            <ModalHeader title="Add option" title_id="create-option-title" />
+            <ModalBody>
             <Form {onsubmit}>
                 if let Some(err) = &*error {
                     <Alert title="Unable to save" r#type={AlertType::Danger} inline=true>
@@ -373,6 +375,7 @@ fn add_option(props: &AddOptionProps) -> Html {
                     <Button variant={ButtonVariant::Link} onclick={close} disabled={*saving}>{ "Cancel" }</Button>
                 </ActionGroup>
             </Form>
+            </ModalBody>
         </Modal>
     }
 }

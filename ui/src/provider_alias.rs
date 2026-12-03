@@ -192,7 +192,9 @@ fn alias_dialog(props: &AliasDialogProps) -> Html {
         </>
     };
     html! {
-        <Modal {title} variant={ModalVariant::Medium} {footer}>
+        <Modal variant={ModalVariant::Medium} aria_labelledby="provider-alias-title">
+            <ModalHeader {title} title_id="provider-alias-title" />
+            <ModalBody>
             <Form onsubmit={Callback::from(|event: SubmitEvent| event.prevent_default())}>
                 if let Some(e)=&*error {<Alert title="Unable to save" r#type={AlertType::Danger} inline=true><p>{e}</p></Alert>}
                 {text_field("Canonical provider",provider)}
@@ -202,6 +204,8 @@ fn alias_dialog(props: &AliasDialogProps) -> Html {
                         onchange={{let value=alias_text.clone();Callback::from(move|text:String|value.set(text))}}/>
                 </FormGroup>
             </Form>
+            </ModalBody>
+            <ModalFooter>{ footer }</ModalFooter>
         </Modal>
     }
 }
@@ -241,7 +245,7 @@ pub fn provider_alias_page() -> Html {
                 generation.set(generation.wrapping_add(1));
             });
             backdrop.open(Backdrop::new(html! {
-                <Bullseye><AliasDialog {alias} {on_saved}/></Bullseye>
+                <Bullseye plain=true><AliasDialog {alias} {on_saved}/></Bullseye>
             }));
         })
     };
@@ -270,7 +274,7 @@ pub fn provider_alias_page() -> Html {
                 })
             };
             backdrop.open(Backdrop::new(html! {
-                <Bullseye>
+                <Bullseye plain=true>
                     <ConfirmDialog title="Delete provider alias?" confirm="Delete" danger=true {on_confirm}>
                         <p>
                             { "The aliases of " }<strong>{ &alias.data.provider }</strong>

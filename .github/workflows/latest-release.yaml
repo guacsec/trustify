@@ -51,6 +51,8 @@ jobs:
     uses: ./.github/workflows/build-binary.yaml
     with:
       version: ${{ needs.init.outputs.version }}
+    secrets:
+      MATRIX_BOT_PASSWORD: ${{ secrets.MATRIX_BOT_PASSWORD }}
 
   publish:
     needs: [ init, build ]

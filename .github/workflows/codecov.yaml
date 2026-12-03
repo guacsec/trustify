@@ -17,29 +17,8 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Maximize build space
-        run: |
-          df -h
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo rm -rf /opt/hostedtoolcache/go
-          sudo rm -rf /opt/hostedtoolcache/node
-          sudo rm -rf /usr/local/lib/node_modules
-          sudo rm -rf /usr/local/share/powershell
-          sudo docker image prune --all --force
-          sudo rm -Rf ${JAVA_HOME_8_X64}
-          sudo rm -Rf ${JAVA_HOME_11_X64}
-          sudo rm -Rf ${JAVA_HOME_17_X64}
-          sudo rm -Rf ${RUBY_PATH}
-          sudo apt purge -y \
-            firefox \
-            google-chrome-stable \
-            microsoft-edge-stable
-          df -h
-
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/maximize-build-space
       - uses: ./.github/actions/setup-rust
         with:
           components: llvm-tools-preview

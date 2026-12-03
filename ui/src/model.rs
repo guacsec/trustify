@@ -11,6 +11,11 @@ pub use trustify_api::correlation::{
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WellKnownInfo {
+    /// The backend's version.
+    pub version: String,
+    /// The backend's build, only sent with a valid token when authentication is enabled.
+    #[serde(default)]
+    pub build: Option<Box<build_info::BuildInfo>>,
     pub frontend: trustify_api::FrontendInfo,
     #[serde(default)]
     pub capabilities: Vec<String>,
@@ -67,7 +72,7 @@ mod test {
             (Some(json!(["recommendations"])), false),
             (Some(json!(["correlation", "futureCapability"])), true),
         ] {
-            let mut discovery = json!({"frontend": {"oidc": null}});
+            let mut discovery = json!({"version": "0.0.0", "frontend": {"oidc": null}});
             if let Some(capabilities) = capabilities {
                 discovery["capabilities"] = capabilities;
             }

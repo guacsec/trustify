@@ -3554,12 +3554,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OrganizationSummary'
+                $ref: '#/components/schemas/PaginatedResults_OrganizationSummary'
   /api/v3/organization/{id}:
     get:
       tags:
       - organization
-      summary: Retrieve organization details
+      summary: Retrieve organization details and all issued advisories
+      description: Use the v4 organization detail and paginated issued advisories endpoints instead.
       operationId: getOrganization
       parameters:
       - name: id
@@ -3578,6 +3579,7 @@ paths:
                 $ref: '#/components/schemas/OrganizationDetails'
         '404':
           description: The organization could not be found
+      deprecated: true
   /api/v3/product:
     get:
       tags:
@@ -6010,6 +6012,80 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedResults_Importer'
+  /api/v4/organization/{id}:
+    get:
+      tags:
+      - organization
+      summary: Retrieve organization metadata
+      operationId: getOrganizationV4
+      parameters:
+      - name: id
+        in: path
+        description: Opaque ID of the organization
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Organization metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationHead'
+        '404':
+          description: The organization could not be found
+  /api/v4/organization/{id}/advisory:
+    get:
+      tags:
+      - organization
+      summary: List advisories issued by an organization
+      operationId: listOrganizationAdvisories
+      parameters:
+      - name: id
+        in: path
+        description: Opaque ID of the organization
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: offset
+        in: query
+        description: |-
+          The first item to return, skipping all that come before it.
+
+          NOTE: The order of items is defined by the API being called.
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - name: limit
+        in: query
+        description: |-
+          The maximum number of entries to return.
+
+          Zero means: return no items (the total count is still computed if requested).
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - name: total
+        in: query
+        description: Whether to compute and return the total count of matching items.
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Issued advisories ordered by UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResults_AdvisoryHead'
+        '404':
+          description: The organization could not be found
 components:
   schemas:
     AdvisoryDetails:
@@ -8417,6 +8493,73 @@ components:
               format: int32
               minimum: 0
             uniqueItems: true
+    PaginatedResults_AdvisoryHead:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - uuid
+            - identifier
+            - document_id
+            - issuer
+            - published
+            - withdrawn
+            - title
+            - labels
+            properties:
+              document_id:
+                type: string
+                description: The identifier of the advisory, as provided by the document.
+              identifier:
+                type: string
+                description: The identifier of the advisory, as assigned by the issuing organization.
+              issuer:
+                oneOf:
+                - $ref: '#/components/schemas/OrganizationSummary'
+                  description: |-
+                    The issuer of the advisory, if known. If no issuer is able to be
+                    determined, this field will not be included in a response.
+                - type: 'null'
+              labels:
+                $ref: '#/components/schemas/Labels'
+                description: Informational labels attached by the system or users to this advisory.
+              modified:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: The date (in RFC3339 format) of when the advisory was last modified, if any.
+              published:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: The date (in RFC3339 format) of when the advisory was published, if any.
+              title:
+                type:
+                - string
+                - 'null'
+                description: The title of the advisory as assigned by the issuing organization.
+              uuid:
+                type: string
+                description: The opaque UUID of the advisory.
+              withdrawn:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: The date (in RFC3339 format) of when the advisory was withdrawn, if any.
+        total:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
     PaginatedResults_AdvisorySummary:
       type: object
       required:
@@ -8882,6 +9025,22 @@ components:
                   items:
                     type: string
                   description: Warnings when processing this node.
+        total:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+    PaginatedResults_OrganizationSummary:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/OrganizationHead'
         total:
           type:
           - integer
