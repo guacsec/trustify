@@ -732,9 +732,14 @@ impl Extractor for PurlExtractor {
         advisory_id: Uuid,
         tx: &DatabaseTransaction,
     ) -> Result<Vec<NodeMatch>, Error> {
+        let stated = load_stated(purl_status::Column::AdvisoryId.eq(advisory_id), tx).await?;
+        if stated.is_empty() {
+            return Ok(Vec::new());
+        }
+
         let rules = rules(tx).await?;
         let sources = sources(&rules).collect::<Vec<_>>();
-        load_advisory_purl_matches(advisory_id, &sources, tx).await
+        load_advisory_purl_matches(advisory_id, &sources, &stated, tx).await
     }
 }
 
@@ -1429,18 +1434,20 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
                 .to_owned(),
         );
     }
+    let mut matched_cte = CommonTableExpression::new();
+    matched_cte.query(matches).table_name(matched);
+    if matches!(scope, Scope::Advisory(_)) {
+        // Keep range checks on the version/range pairs. Inlining this CTE lets PostgreSQL
+        // move the checks past the join that expands each version to its SBOM nodes.
+        matched_cte.materialized(true);
+    }
     with.cte(
         CommonTableExpression::new()
             .query(candidates)
             .table_name(candidate)
             .to_owned(),
     )
-    .cte(
-        CommonTableExpression::new()
-            .query(matches)
-            .table_name(matched)
-            .to_owned(),
-    );
+    .cte(matched_cte);
     Some(rows.with(with))
 }
 
@@ -1690,6 +1697,7 @@ fn ids_param(ids: &[Uuid]) -> SimpleExpr {
 async fn load_advisory_purl_matches(
     advisory_id: Uuid,
     sources: &[(Source<'_>, Candidates)],
+    stated: &StatedRows,
     tx: &DatabaseTransaction,
 ) -> Result<Vec<NodeMatch>, Error> {
     let Some(query) = purl_status_matches(&Scope::Advisory(advisory_id), sources) else {
@@ -1703,11 +1711,6 @@ async fn load_advisory_purl_matches(
         matches = field::Empty
     );
     async {
-        let stated = load_stated(
-            Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId)).eq(advisory_id),
-            tx,
-        )
-        .await?;
         let mut stream = AdvisoryPurlMatch::find_by_statement(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
@@ -1737,7 +1740,7 @@ async fn load_advisory_purl_matches(
             let source = source_of(sources, row.matched.source)?;
             rows.extend(
                 row.matched
-                    .into_rows(&stated, Arc::new(row.sbom_qualifiers))
+                    .into_rows(stated, Arc::new(row.sbom_qualifiers))
                     .into_iter()
                     .map(|status| (target.clone(), source, status)),
             );
