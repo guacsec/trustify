@@ -126,13 +126,6 @@
           "fixed_version": "1.45.5+rhlw.1"
         },
         "vulnerabilities": {
-          "CVE-2026-13769": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "upstream_fixed": [
-              "1.44.78"
-            ]
-          },
           "CVE-2026-18654": {
             "status": "affected",
             "lw_fixed": [
@@ -153,13 +146,6 @@
           "fixed_version": "1.45.26+rhlw.1"
         },
         "vulnerabilities": {
-          "CVE-2026-13769": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "upstream_fixed": [
-              "1.44.78"
-            ]
-          },
           "CVE-2026-18654": {
             "status": "affected",
             "lw_fixed": [
@@ -179,13 +165,6 @@
           "status": "none"
         },
         "vulnerabilities": {
-          "CVE-2026-13769": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "upstream_fixed": [
-              "1.44.78"
-            ]
-          },
           "CVE-2026-18654": {
             "status": "affected",
             "lw_fixed": [
@@ -205,13 +184,6 @@
           "status": "applied"
         },
         "vulnerabilities": {
-          "CVE-2026-13769": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "upstream_fixed": [
-              "1.44.78"
-            ]
-          },
           "CVE-2026-18654": {
             "status": "fixed",
             "lw_fixed": [],

@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-jackson-databind-2_13_4",
       "type": "application",
-      "name": "lightwell_jackson_databind",
+      "name": "jackson-databind-2_13_4",
       "version": "1"
     }
   },
