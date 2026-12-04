@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:2_18_0-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-jackson-core-2.18.0",
+      "type": "application",
+      "name": "jackson-core-2.18.0",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "jackson-core-2.18.0",
+      "type": "library",
+      "name": "jackson-core",
+      "version": "2.18.0",
+      "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-jackson-core-2.18.0",
+      "dependsOn": [
+        "jackson-core-2.18.0"
+      ]
+    }
+  ]
+}

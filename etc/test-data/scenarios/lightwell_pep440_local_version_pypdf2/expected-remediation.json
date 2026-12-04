@@ -1,0 +1,111 @@
+{
+  "advisories": [
+    "advisories/CVE-2023-36464.cve.json",
+    "advisories/GHSA-4vvm-4w3v-6mr8.json",
+    "advisories/RHLW-2026-821eaab8409c2a61.json"
+  ],
+  "sboms": {
+    "sbom_2_0_0.cdx.json": {
+      "pypdf2-2_0_0": {
+        "purl": "pkg:pypi/pypdf2@2.0.0",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2023-36464"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2023-36464": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.0.1+rhlw.1"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_0_0.cdx.json": {
+      "pypdf2-3_0_0": {
+        "purl": "pkg:pypi/pypdf2@3.0.0",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2023-36464"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2023-36464": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.0.1+rhlw.1"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_0_1.cdx.json": {
+      "pypdf2-3_0_1": {
+        "purl": "pkg:pypi/pypdf2@3.0.1",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "3.0.1+rhlw.1",
+          "remediated_cves": [
+            "CVE-2023-36464"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2023-36464": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.0.1+rhlw.1"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_0_1_rhlw_1.cdx.json": {
+      "pypdf2-3_0_1_rhlw_1": {
+        "purl": "pkg:pypi/pypdf2@3.0.1+rhlw.1",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2023-36464"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2023-36464": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          }
+        }
+      }
+    },
+    "sbom_3_0_2.cdx.json": {
+      "pypdf2-3_0_2": {
+        "purl": "pkg:pypi/pypdf2@3.0.2",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2023-36464": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          }
+        }
+      }
+    }
+  }
+}

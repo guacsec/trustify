@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:1_5_16_rhlw_00002-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-logback-core-1_5_16_rhlw_00002",
+      "type": "application",
+      "name": "logback-core-1_5_16_rhlw_00002",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "logback-core-1_5_16_rhlw_00002",
+      "type": "library",
+      "name": "logback-core",
+      "version": "1.5.16.rhlw-00002",
+      "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00002"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-logback-core-1_5_16_rhlw_00002",
+      "dependsOn": [
+        "logback-core-1_5_16_rhlw_00002"
+      ]
+    }
+  ]
+}
