@@ -17,7 +17,7 @@ use std::str::FromStr;
 use trustify_auth::{ReadAdvisory, ReadSbom, authorizer::Require};
 use trustify_common::{
     capability::{Recommendations, RequireCapability},
-    db::{self, pagination_cache::PaginationCache, query::Query},
+    db::{self, DatabaseExt, pagination_cache::PaginationCache, query::Query},
     id::IdError,
     model::{Paginated, PaginatedResults},
     purl::Purl,
@@ -201,7 +201,7 @@ mod v3 {
         _: Require<ReadAdvisory>,
         _: Require<ReadSbom>,
     ) -> Result<impl Responder, Error> {
-        let tx = db.begin().await?;
+        let tx = db.begin_read().await?;
         let total = purl_service
             .count_sbom_packages(&request.sbom_ids, &tx)
             .await?;

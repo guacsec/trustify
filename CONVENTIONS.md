@@ -181,11 +181,37 @@ Source of truth: `xtask/src/precommit.rs` — do not run the individual steps se
 - Endpoints are registered in a `configure()` function that takes `ServiceConfig`, the `ReadOnly` and/or `ReadWrite` connection types, and config params
 - Services are injected via `web::Data<T>` (Actix application data)
 - Authorization uses `Require<Permission>` extractor or `authorizer.require(&user, Permission::...)` call
-- Read operations use the `ReadOnly` connection: `let tx = db.begin().await?;`
+- Read operations use the `ReadOnly` connection; choose isolation according to
+  [Read Snapshot Consistency](#read-snapshot-consistency).
 - Write operations use the `ReadWrite` connection and its `transaction()` method
 - List endpoints accept `Query` (search/filter), `Paginated` (pagination), and return `PaginatedResults<T>`
 - Every endpoint has a `#[utoipa::path(...)]` attribute for OpenAPI documentation with `tag`, `operation_id`, `params`, and `responses`
 - Route attributes use Actix macros: `#[get("/v3/...")]`, `#[post("/v3/...")]`, `#[delete("/v3/...")]`
+
+### Read Snapshot Consistency
+
+When multiple queries jointly determine a response and concurrent changes could invalidate their
+combined result, use `DatabaseExt::begin_read()`. This opens a **REPEATABLE READ, READ ONLY**
+transaction so all queries observe the committed snapshot established by its first data statement.
+Create the transaction before the first read and pass it through every participating helper.
+Examples include a report's input count, fixing evidence, source applicability, and summary counts.
+
+```rust
+use trustify_common::db::DatabaseExt;
+
+let tx = db.begin_read().await?;
+// Pass &tx to all queries contributing to this response.
+```
+
+`ReadOnly::begin()` prevents writes but does not request repeatable-read isolation. Under
+PostgreSQL's default READ COMMITTED isolation, successive queries can see different concurrent
+commits. It remains appropriate when statement-level consistency is sufficient; do not replace
+every `begin()` indiscriminately or change write-transaction behavior.
+
+A consistent snapshot is not a promise to include changes committed after the first read.
+Regression tests for consistency-sensitive paths should coordinate a real concurrent commit
+between reads, verify that the response stays consistent, and show that a later request sees the
+change. Use explicit synchronization rather than timing-dependent sleeps.
 
 ### DELETE Idempotency
 
