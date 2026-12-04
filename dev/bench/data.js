@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796401842997,
+  "lastUpdate": 1796406847764,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25943,6 +25943,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/660937f5d0b29824b65154d7a55e639f69795659"
         },
         "date": 1796401840746,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "jfuller@redhat.com",
+            "name": "rh-jfuller",
+            "username": "rh-jfuller"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": true,
+          "id": "7f571d2316e2ab000a2436f0c15f78193a9f5aad",
+          "message": " perf(correlation): reuse PURL target lookups during advisory extraction",
+          "timestamp": "2026-12-04T16:47:39Z",
+          "tree_id": "d7c3f86847593f6b1668895527db2753e4696b46",
+          "url": "https://github.com/guacsec/trustify/commit/7f571d2316e2ab000a2436f0c15f78193a9f5aad"
+        },
+        "date": 1796406845409,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
