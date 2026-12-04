@@ -29,6 +29,8 @@ const MAX_OUTPUT_NODES: usize = 250_000;
 const MAX_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_DIAGNOSTICS: usize = 100;
 
+const NOASSERTION: &str = "NOASSERTION";
+
 /// Filter applied to source SBOMs, including SBOMs discovered through external links.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -97,12 +99,14 @@ pub async fn generate_spdx<C: ConnectionTrait>(
     }
     let source_ids: Vec<_> = sources.keys().copied().collect();
 
-    let (nodes, node_ids) = fetch_nodes(&source_ids, db, &mut diagnostics).await?;
-    let relationships = fetch_relationships(&source_ids, db).await?;
     let extracted_licenses = licensing_infos::Entity::find()
         .filter(licensing_infos::Column::SbomId.is_in(source_ids.clone()))
         .all(db)
         .await?;
+    let mut license_refs = LicenseRefs::new(extracted_licenses, &mut diagnostics);
+    let (nodes, node_ids) =
+        fetch_nodes(&source_ids, &mut license_refs, db, &mut diagnostics).await?;
+    let relationships = fetch_relationships(&source_ids, db).await?;
     let mut external_targets: HashMap<NodeKey, Vec<NodeKey>> = HashMap::new();
     for link in links {
         external_targets
@@ -117,7 +121,7 @@ pub async fn generate_spdx<C: ConnectionTrait>(
         &node_ids,
         &relationships,
         &external_targets,
-        &extracted_licenses,
+        license_refs.glossary(),
         options,
         &mut diagnostics,
     )?;
@@ -178,6 +182,11 @@ async fn resolve_sources<C: ConnectionTrait>(
     let mut sources = BTreeMap::new();
     let mut pending = VecDeque::new();
     for model in initial {
+        // Sources excluded by an explicit `source_format` filter are dropped
+        // without a diagnostic: the caller asked for that filter, so their
+        // absence is expected rather than a completeness problem. This differs
+        // from an unresolved external link, which is a source the document
+        // meant to include and could not.
         if source_formats.accepts(&model) {
             pending.push_back(model.sbom_id);
             sources.insert(model.sbom_id, model);
@@ -390,6 +399,7 @@ struct ComposedNode {
 
 async fn fetch_nodes<C: ConnectionTrait>(
     source_ids: &[Uuid],
+    license_refs: &mut LicenseRefs,
     db: &C,
     diagnostics: &mut Vec<String>,
 ) -> Result<(Vec<ComposedNode>, HashMap<NodeKey, String>), Error> {
@@ -577,7 +587,7 @@ async fn fetch_nodes<C: ConnectionTrait>(
                     &mut raw_nodes[index].concluded_licenses
                 }
             };
-            target.insert(license.text);
+            target.insert(license_refs.rewrite(reference.sbom_id, &license.text, diagnostics));
         }
     }
 
@@ -723,7 +733,7 @@ fn render_spdx(
     node_ids: &HashMap<NodeKey, String>,
     relationships: &[package_relates_to_package::Model],
     external_targets: &HashMap<NodeKey, Vec<NodeKey>>,
-    extracted_licenses: &[licensing_infos::Model],
+    extracted_licenses: Vec<Value>,
     options: &GenerationOptions,
     diagnostics: &mut Vec<String>,
 ) -> Result<Vec<u8>, Error> {
@@ -856,6 +866,7 @@ fn render_spdx(
                     "filesAnalyzed": files_analyzed,
                     "licenseConcluded": concluded,
                     "licenseDeclared": declared,
+                    // The graph stores no copyright text, so it cannot be sourced.
                     "copyrightText": "NOASSERTION",
                     "supplier": supplier,
                     "checksums": checksums,
@@ -880,6 +891,7 @@ fn render_spdx(
                 "checksums": checksums,
                 "licenseConcluded": concluded,
                 "licenseInfoInFiles": [declared],
+                // The graph stores no copyright text, so it cannot be sourced.
                 "copyrightText": "NOASSERTION",
                 "comment": comment,
             })),
@@ -990,50 +1002,6 @@ fn render_spdx(
             })
         })
         .collect();
-    // SPDX 2.3 requires every `LicenseRef-*` used by the document to be defined
-    // in `hasExtractedLicensingInfos`; carry the definitions through from the
-    // source documents.
-    //
-    // `licensing_infos` also holds CycloneDX license metadata keyed by BOM ref
-    // or license name. Those are not SPDX definitions, and a definition without
-    // `extractedText` is invalid, so only well-formed `LicenseRef-*` rows with
-    // text are emitted.
-    let mut extracted: BTreeMap<&str, Value> = BTreeMap::new();
-    for info in extracted_licenses {
-        if !is_license_ref(&info.license_id) {
-            continue;
-        }
-        if info.extracted_text.trim().is_empty() {
-            diagnostics.push(format!(
-                "extracted license {} has no extracted text",
-                info.license_id
-            ));
-            continue;
-        }
-        let entry = extracted
-            .entry(info.license_id.as_str())
-            .or_insert_with(|| {
-                let mut entry = json!({
-                    "licenseId": &info.license_id,
-                    "extractedText": &info.extracted_text,
-                });
-                if !info.name.is_empty() {
-                    entry["name"] = json!(&info.name);
-                }
-                if !info.comment.is_empty() {
-                    entry["comment"] = json!(&info.comment);
-                }
-                entry
-            });
-        if entry["extractedText"].as_str() != Some(info.extracted_text.as_str()) {
-            diagnostics.push(format!(
-                "conflicting definitions for extracted license {}",
-                info.license_id
-            ));
-        }
-    }
-    let extracted: Vec<Value> = extracted.into_values().collect();
-
     let creators = vec!["Tool: Trustify SBOM generator".to_string()];
     let now = OffsetDateTime::now_utc();
     // SPDX 2.3 requires `YYYY-MM-DDThh:mm:ssZ`; RFC 3339 would add fractional
@@ -1071,8 +1039,10 @@ fn render_spdx(
             sources.len(), options.source_formats
         ),
     });
-    if !extracted.is_empty() {
-        document["hasExtractedLicensingInfos"] = json!(extracted);
+    // SPDX 2.3 requires every `LicenseRef-*` the document uses to be defined in
+    // `hasExtractedLicensingInfos`; `LicenseRefs` collects exactly those.
+    if !extracted_licenses.is_empty() {
+        document["hasExtractedLicensingInfos"] = json!(extracted_licenses);
     }
     if incomplete {
         document["annotations"] = json!([{
@@ -1157,57 +1127,63 @@ fn external_references(purls: &BTreeSet<String>, cpes: &BTreeSet<String>) -> Vec
     references
 }
 
+/// The licence expression to publish for a node's source assertions.
+///
+/// Only one expression fits the field, so a node whose sources assert several
+/// distinct expressions gets `NOASSERTION`; the package comment records what each
+/// source claimed. A source's `NOASSERTION` is the absence of a claim, so it does
+/// not compete with another source's real assertion.
 fn license_expression(licenses: &BTreeSet<String>, diagnostics: &mut Vec<String>) -> String {
-    match licenses.len() {
-        0 => "NOASSERTION".into(),
-        1 => {
-            let Some(license) = licenses.first() else {
-                return "NOASSERTION".into();
-            };
-            if matches!(license.as_str(), "NONE" | "NOASSERTION") {
-                return license.clone();
-            }
-            match spdx_expression::SpdxExpression::parse(license) {
-                Ok(expression) => {
-                    // `spdx-expression` validates grammar only; the identifier
-                    // must also be on the SPDX license list (or be a
-                    // `LicenseRef-*`, which is defined in the document).
-                    let mut unknown = Vec::new();
-                    for simple in expression.licenses() {
-                        if !simple.license_ref && spdx::license_id(&simple.identifier).is_none() {
-                            unknown.push(simple.identifier.clone());
-                        }
-                    }
-                    for exception in expression.exceptions() {
-                        if spdx::exception_id(exception).is_none() {
-                            unknown.push(exception.to_string());
-                        }
-                    }
-                    if unknown.is_empty() {
-                        expression.to_string()
-                    } else {
-                        unknown.sort();
-                        diagnostics.push(format!(
-                            "non-SPDX license identifier(s) in source assertion `{license}`: {}",
-                            unknown.join(", ")
-                        ));
-                        "NOASSERTION".into()
-                    }
-                }
-                Err(_) => {
-                    diagnostics.push(format!("unparsed source license assertion: {license}"));
-                    "NOASSERTION".into()
-                }
-            }
-        }
+    let asserted: Vec<&str> = licenses
+        .iter()
+        .map(String::as_str)
+        .filter(|license| *license != NOASSERTION)
+        .collect();
+    let license = match asserted.as_slice() {
+        [] => return NOASSERTION.into(),
+        [license] => *license,
         _ => {
             diagnostics.push(format!(
                 "multiple distinct license assertions: {}",
-                licenses.iter().cloned().collect::<Vec<_>>().join(" | ")
+                asserted.join(" | ")
             ));
-            "NOASSERTION".into()
+            return NOASSERTION.into();
+        }
+    };
+    if license == "NONE" {
+        return license.into();
+    }
+    let Ok(expression) = spdx_expression::SpdxExpression::parse(license) else {
+        diagnostics.push(format!("unparsed source license assertion: {license}"));
+        return NOASSERTION.into();
+    };
+    // `spdx-expression` validates grammar only; the identifier must also be on
+    // the SPDX license list (or be a `LicenseRef-*`, which the document defines).
+    //
+    // External references are rejected: the document has no
+    // `externalDocumentRefs`, so `DocumentRef-x:LicenseRef-y` would be unbound.
+    let mut unknown = Vec::new();
+    for simple in expression.licenses() {
+        if simple.document_ref.is_some() {
+            unknown.push(simple.to_string());
+        } else if !simple.license_ref && spdx::license_id(&simple.identifier).is_none() {
+            unknown.push(simple.identifier.clone());
         }
     }
+    for exception in expression.exceptions() {
+        if spdx::exception_id(exception).is_none() {
+            unknown.push(exception.to_string());
+        }
+    }
+    if unknown.is_empty() {
+        return expression.to_string();
+    }
+    unknown.sort();
+    diagnostics.push(format!(
+        "non-SPDX license identifier(s) in source assertion `{license}`: {}",
+        unknown.join(", ")
+    ));
+    NOASSERTION.into()
 }
 
 /// Whether `id` is a well-formed SPDX `LicenseRef-*` identifier.
@@ -1218,6 +1194,154 @@ fn is_license_ref(id: &str) -> bool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
     })
+}
+
+/// One `LicenseRef-*` definition from a source SBOM.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct ExtractedLicense {
+    text: String,
+    name: String,
+    comment: String,
+}
+
+impl ExtractedLicense {
+    /// The identifier this definition has in the composed document.
+    ///
+    /// It is derived from the licence text, which is the normative part of the
+    /// definition, so it does not depend on which sources contribute it or on
+    /// the order they are read in.
+    fn document_id(&self) -> String {
+        let digest = Sha256::digest(self.text.as_bytes());
+        format!("LicenseRef-{}", &digest_hex(&digest)[..16])
+    }
+
+    fn to_json(&self, license_id: &str) -> Value {
+        let mut entry = json!({
+            "licenseId": license_id,
+            "extractedText": self.text,
+        });
+        if !self.name.is_empty() {
+            entry["name"] = json!(self.name);
+        }
+        if !self.comment.is_empty() {
+            entry["comment"] = json!(self.comment);
+        }
+        entry
+    }
+}
+
+/// `LicenseRef-*` definitions from the source SBOMs, and the ones the composed
+/// document uses.
+///
+/// `LicenseRef-*` identifiers are document-local: each source numbers them
+/// independently, so `LicenseRef-0` usually means something different in every
+/// source. Each assertion is therefore rewritten as it is read from its source,
+/// replacing local references with identifiers derived from the licence text.
+/// Assertions that mean the same thing then compare equal when nodes from
+/// different sources are merged, and every identifier the document emits has
+/// exactly one definition.
+struct LicenseRefs {
+    /// (source SBOM, source identifier) -> definition
+    sources: HashMap<(Uuid, String), ExtractedLicense>,
+    /// document identifier -> definition, for `hasExtractedLicensingInfos`
+    used: BTreeMap<String, ExtractedLicense>,
+}
+
+impl LicenseRefs {
+    /// Index the source definitions.
+    ///
+    /// `licensing_infos` also holds CycloneDX licence metadata keyed by BOM ref
+    /// or licence name. Those are not SPDX definitions, and a definition without
+    /// `extractedText` is invalid, so only `LicenseRef-*` rows with text are kept.
+    fn new(infos: Vec<licensing_infos::Model>, diagnostics: &mut Vec<String>) -> Self {
+        let mut sources = HashMap::new();
+        for info in infos {
+            if !is_license_ref(&info.license_id) {
+                continue;
+            }
+            if info.extracted_text.trim().is_empty() {
+                diagnostics.push(format!(
+                    "extracted license {} has no extracted text",
+                    info.license_id
+                ));
+                continue;
+            }
+            sources.insert(
+                (info.sbom_id, info.license_id),
+                ExtractedLicense {
+                    text: info.extracted_text,
+                    name: info.name,
+                    comment: info.comment,
+                },
+            );
+        }
+        Self {
+            sources,
+            used: BTreeMap::new(),
+        }
+    }
+
+    /// Normalise one assertion from `sbom_id` and rewrite its local references.
+    ///
+    /// Parsable expressions are re-rendered by the parser, so spelling
+    /// differences (`and` vs `AND`, whitespace) do not make sources disagree.
+    /// If a local reference has no definition in its source, the whole assertion
+    /// becomes `NOASSERTION`, which is not valid inside a compound expression.
+    /// External `DocumentRef-*:LicenseRef-*` operands are left untouched;
+    /// `license_expression` refuses to publish them, and reports expressions
+    /// that do not parse.
+    fn rewrite(
+        &mut self,
+        sbom_id: Uuid,
+        expression: &str,
+        diagnostics: &mut Vec<String>,
+    ) -> String {
+        if matches!(expression, "NONE" | NOASSERTION) {
+            return expression.into();
+        }
+        let Ok(parsed) = spdx_expression::SpdxExpression::parse(expression) else {
+            return expression.into();
+        };
+        // The parser renders operands separated only by spaces and parentheses.
+        const DELIMITERS: [char; 3] = [' ', '(', ')'];
+        let canonical = parsed.to_string();
+        let mut rewritten = String::with_capacity(canonical.len());
+        let mut definitions = Vec::new();
+        for piece in canonical.split_inclusive(DELIMITERS) {
+            let operand = piece.trim_end_matches(DELIMITERS);
+            if is_license_ref(operand) {
+                let Some(definition) = self.sources.get(&(sbom_id, operand.to_string())) else {
+                    diagnostics.push(format!(
+                        "license reference {operand} is not defined by source SBOM {sbom_id}"
+                    ));
+                    return NOASSERTION.into();
+                };
+                let id = definition.document_id();
+                rewritten.push_str(&id);
+                definitions.push((id, definition.clone()));
+            } else {
+                rewritten.push_str(operand);
+            }
+            rewritten.push_str(&piece[operand.len()..]);
+        }
+        for (id, definition) in definitions {
+            // Same text, possibly different name or comment: keep the least one
+            // so the output does not depend on the order sources are read in.
+            let kept = self.used.entry(id).or_insert_with(|| definition.clone());
+            if definition < *kept {
+                *kept = definition;
+            }
+        }
+        rewritten
+    }
+
+    /// The `hasExtractedLicensingInfos` entries for the definitions in use.
+    fn glossary(&self) -> Vec<Value> {
+        self.used
+            .iter()
+            .map(|(id, definition)| definition.to_json(id))
+            .collect()
+    }
 }
 
 /// SPDX 2.3 package-level analysis fields for a package that contains files.
@@ -1516,5 +1640,201 @@ mod tests {
         assert!(result.is_err());
         assert!(writer.exceeded);
         assert!(writer.bytes.len() <= 4);
+    }
+
+    const FIRST: Uuid = Uuid::from_u128(1);
+    const SECOND: Uuid = Uuid::from_u128(2);
+
+    fn info(sbom_id: Uuid, license_id: &str, text: &str, name: &str) -> licensing_infos::Model {
+        licensing_infos::Model {
+            sbom_id,
+            license_id: license_id.into(),
+            name: name.into(),
+            extracted_text: text.into(),
+            comment: String::new(),
+        }
+    }
+
+    fn document_id(text: &str) -> String {
+        ExtractedLicense {
+            text: text.into(),
+            name: String::new(),
+            comment: String::new(),
+        }
+        .document_id()
+    }
+
+    #[test]
+    fn colliding_source_identifiers_get_distinct_document_identifiers() {
+        let mut refs = LicenseRefs::new(
+            vec![
+                info(FIRST, "LicenseRef-0", "first text", ""),
+                info(SECOND, "LicenseRef-0", "second text", ""),
+            ],
+            &mut Vec::new(),
+        );
+        let mut diagnostics = Vec::new();
+
+        let first = refs.rewrite(FIRST, "LicenseRef-0", &mut diagnostics);
+        let second = refs.rewrite(SECOND, "LicenseRef-0", &mut diagnostics);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(first, document_id("first text"));
+        assert_eq!(second, document_id("second text"));
+        assert_eq!(refs.glossary().len(), 2);
+    }
+
+    #[test]
+    fn the_same_text_under_different_source_identifiers_is_one_assertion() {
+        let mut refs = LicenseRefs::new(
+            vec![
+                info(FIRST, "LicenseRef-0", "shared text", "Shared"),
+                info(SECOND, "LicenseRef-7", "shared text", "Also shared"),
+            ],
+            &mut Vec::new(),
+        );
+        let mut diagnostics = Vec::new();
+
+        let assertions = BTreeSet::from([
+            refs.rewrite(FIRST, "MIT and LicenseRef-0", &mut diagnostics),
+            refs.rewrite(SECOND, "MIT AND LicenseRef-7", &mut diagnostics),
+        ]);
+
+        assert_eq!(assertions.len(), 1, "{assertions:?}");
+        assert_eq!(
+            license_expression(&assertions, &mut diagnostics),
+            format!("MIT AND {}", document_id("shared text"))
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        // The definition kept for a shared text does not depend on read order.
+        let glossary = refs.glossary();
+        assert_eq!(glossary.len(), 1);
+        assert_eq!(glossary[0]["name"], "Also shared");
+    }
+
+    #[test]
+    fn only_whole_operands_are_rewritten() {
+        let mut refs = LicenseRefs::new(
+            vec![
+                info(FIRST, "LicenseRef-GPL", "GPL text", ""),
+                info(FIRST, "LicenseRef-GPLv2", "GPLv2 text", ""),
+            ],
+            &mut Vec::new(),
+        );
+
+        let rewritten = refs.rewrite(
+            FIRST,
+            "(LicenseRef-GPLv2 OR LicenseRef-GPL) AND MIT",
+            &mut Vec::new(),
+        );
+
+        assert_eq!(
+            rewritten,
+            format!(
+                "({} OR {}) AND MIT",
+                document_id("GPLv2 text"),
+                document_id("GPL text")
+            )
+        );
+    }
+
+    #[test]
+    fn an_undefined_reference_degrades_the_whole_assertion() {
+        let mut refs = LicenseRefs::new(
+            vec![info(FIRST, "LicenseRef-0", "defined text", "")],
+            &mut Vec::new(),
+        );
+        let mut diagnostics = Vec::new();
+
+        let rewritten = refs.rewrite(FIRST, "LicenseRef-0 AND LicenseRef-1", &mut diagnostics);
+
+        assert_eq!(rewritten, NOASSERTION);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        // Nothing references the defined half, so it is not emitted either.
+        assert!(refs.glossary().is_empty());
+    }
+
+    #[test]
+    fn a_definition_from_another_source_does_not_resolve_a_reference() {
+        let mut refs = LicenseRefs::new(
+            vec![info(SECOND, "LicenseRef-0", "second text", "")],
+            &mut Vec::new(),
+        );
+        let mut diagnostics = Vec::new();
+
+        assert_eq!(
+            refs.rewrite(FIRST, "LicenseRef-0", &mut diagnostics),
+            NOASSERTION
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    #[test]
+    fn definitions_without_text_or_outside_the_license_ref_namespace_are_ignored() {
+        let mut diagnostics = Vec::new();
+        let refs = LicenseRefs::new(
+            vec![
+                info(FIRST, "LicenseRef-0", "  ", ""),
+                info(FIRST, "Some CycloneDX licence name", "text", ""),
+            ],
+            &mut diagnostics,
+        );
+
+        assert!(refs.sources.is_empty());
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    #[test]
+    fn external_document_references_are_not_rewritten_or_published() {
+        let mut refs = LicenseRefs::new(Vec::new(), &mut Vec::new());
+        let mut diagnostics = Vec::new();
+
+        let rewritten = refs.rewrite(FIRST, "DocumentRef-ext:LicenseRef-0", &mut diagnostics);
+
+        assert_eq!(rewritten, "DocumentRef-ext:LicenseRef-0");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            license_expression(&BTreeSet::from([rewritten]), &mut diagnostics),
+            NOASSERTION
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    #[test]
+    fn noassertion_does_not_compete_with_a_real_assertion() {
+        let mut diagnostics = Vec::new();
+
+        let published = license_expression(
+            &BTreeSet::from([NOASSERTION.to_string(), "MIT".to_string()]),
+            &mut diagnostics,
+        );
+
+        assert_eq!(published, "MIT");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn distinct_assertions_degrade_to_noassertion() {
+        let mut diagnostics = Vec::new();
+
+        let published = license_expression(
+            &BTreeSet::from(["MIT".to_string(), "Apache-2.0".to_string()]),
+            &mut diagnostics,
+        );
+
+        assert_eq!(published, NOASSERTION);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    #[test]
+    fn field_values_pass_through_unchanged() {
+        let mut refs = LicenseRefs::new(Vec::new(), &mut Vec::new());
+        for value in ["NONE", NOASSERTION] {
+            assert_eq!(refs.rewrite(FIRST, value, &mut Vec::new()), value);
+            assert_eq!(
+                license_expression(&BTreeSet::from([value.to_string()]), &mut Vec::new()),
+                value
+            );
+        }
     }
 }
