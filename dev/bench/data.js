@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796391090266,
+  "lastUpdate": 1796401842997,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25919,6 +25919,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "rromerom@redhat.com",
+            "name": "Ruben Romero Montes",
+            "username": "ruromero"
+          },
+          "committer": {
+            "email": "mrizzi@users.noreply.github.com",
+            "name": "Marco Rizzi",
+            "username": "mrizzi"
+          },
+          "distinct": true,
+          "id": "660937f5d0b29824b65154d7a55e639f69795659",
+          "message": "fix(purl): keep remediation reports on one read snapshot\n\nOpen the report's repeatable-read, read-only transaction before counting inputs so evidence and applicability queries observe one committed database snapshot. Leave ordinary recommendation endpoints unchanged.\n\nDocument when consistent multi-query reads require begin_read(), without indiscriminately changing other transactions. Add a deterministic database-coordinated concurrent advisory revision regression, plus equivalent fixing-source and sequential revision coverage in both range orders.\n\nVerified cargo xtask precommit, all 120 PURL endpoint tests, and the full fundamental crate suites: 666 passed, 37 ignored, zero failures. The concurrency test failed against the previous transaction behavior; equivalent-source tests reject an applicability-bypass mutation.\n\nRefs TC-7895\nRefs TC-7937\n\nAssisted-by: OpenCode (GPT-6.1 Sol)",
+          "timestamp": "2026-12-04T15:30:15Z",
+          "tree_id": "bf52d3ef0615a66d7be02ef054e9c0c7ede467a1",
+          "url": "https://github.com/guacsec/trustify/commit/660937f5d0b29824b65154d7a55e639f69795659"
+        },
+        "date": 1796401840746,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
