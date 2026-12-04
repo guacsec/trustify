@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-woodstox-core-6_0_3_rhlw_00001",
       "type": "application",
-      "name": "lightwell_woodstox",
+      "name": "woodstox-core-6_0_3_rhlw_00001",
       "version": "1"
     }
   },

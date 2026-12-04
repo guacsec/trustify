@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-logback-classic-1_5_15",
       "type": "application",
-      "name": "lightwell_withdrawn_logback",
+      "name": "logback-classic-1_5_15",
       "version": "1"
     }
   },

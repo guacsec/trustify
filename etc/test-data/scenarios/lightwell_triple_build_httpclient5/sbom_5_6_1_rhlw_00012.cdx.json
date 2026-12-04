@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-httpclient5-5_6_1_rhlw_00012",
       "type": "application",
-      "name": "lightwell_triple_build_httpclient5",
+      "name": "httpclient5-5_6_1_rhlw_00012",
       "version": "1"
     }
   },
