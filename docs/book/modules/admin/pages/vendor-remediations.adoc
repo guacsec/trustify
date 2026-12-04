@@ -78,7 +78,7 @@ The Remediation Report lets you select one or more SBOMs and view a summary of w
 . Select one or more SBOMs using the checkboxes.
 . Click *Generate Remediation Report* in the toolbar.
 +
-The button is disabled if the total package count across selected SBOMs exceeds the server-side limit. Select fewer SBOMs and try again.
+The server checks both the input package count and the expanded candidate work. A request can be rejected even when the number of selected SBOMs is small. See <<report-limits,Report limits>> for the independent limits and error codes.
 . The Remediation Report page loads with:
 ** An impact summary: number of addressable SBOMs, addressable packages, and a coverage progress bar.
 ** A *SBOMs with remediations* table listing each selected SBOM and its remediation count.
@@ -86,18 +86,30 @@ The button is disabled if the total package count across selected SBOMs exceeds 
 
 === Multiple fixing builds
 
-A single upstream package can have more than one applicable fixing build, for example `2.17.3.rhlw-00005` and `2.17.3.rhlw-00006` for `jackson-core@2.17.3`. The report keeps one row per fixing build, because each build carries the evidence of its own advisories: the *Recommended Version*, advisory provenance, and addressed CVEs of a row always belong to that row's build.
+A single upstream package can have more than one applicable fixing build, for example `2.17.3.rhlw-00005` and `2.17.3.rhlw-00006` for `jackson-core@2.17.3`. The report retains each applicable fixing build separately, preserving distinctions in resolved status, advisory provenance, and SBOM membership. The *Recommended Version*, advisory provenance, and addressed CVEs of a row always belong to that row's build.
 
-Rows for the same upstream package share the *Package* and *Current Version* values and differ in *Recommended Version*. The report never merges one build's CVEs into another build's row.
+Rows for the same upstream package share the *Package* and *Current Version* values. They can differ in *Recommended Version*, advisory evidence, or SBOM membership. The report never merges one build's CVEs into another build's row.
 
-For an installed vendor build, the report omits older fixing targets using the same build ordering as ordinary recommendations. For example, an installed `2.17.3.rhlw-00006` does not receive a row targeting `2.17.3.rhlw-00005`.
+For an installed vendor build, the report includes only newer fixing targets; it omits both older builds and the installed build itself. For example, installed `2.17.3.rhlw-00005` can receive a row targeting `2.17.3.rhlw-00006`, but not `2.17.3.rhlw-00005`. Installed `2.17.3.rhlw-00006` receives neither target. Already-installed fixes therefore do not produce *Applied* rows or contribute to report counts. Ordinary recommendation endpoints and their installed-fix indications are unchanged.
+
+Within the same configured vendor family and matching upstream base, report ordering compares terminal decimal build numbers numerically, ignoring zero padding and normalizing leading `v` upstream versions. Thus `00010` is newer than `0009`, while `00009` and `0009` are equal. Other configured version forms retain lexical ordering after leading-`v` normalization; this is not a general ecosystem version-ordering policy.
 
 Impact counts remain set-based:
 
 * A repeated upstream package counts once in the addressable package totals, no matter how many fixing-build rows it has.
-* *Vulnerabilities Addressed* counts the distinct CVEs across all retained rows.
+* *Vulnerabilities Addressed* counts the distinct CVEs across all retained rows. It describes the retained targets' evidence, not a measured reduction in the installed package's vulnerabilities.
 
-The `TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT` setting (default: `10000`) also bounds the total candidate targets resolved across the report's independent provider/product-context groups. Overlapping patterns and repeated SBOMs with equivalent contexts do not duplicate targets. If expansion exceeds this limit, the endpoint returns HTTP 413 with `candidate_limit_exceeded` before evidence resolution; it never returns a truncated report.
+[[report-limits]]
+=== Report limits
+
+Two independent server settings control admission:
+
+* `TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT` (default: `10000`) limits input package-to-SBOM associations across the selected SBOMs. A package repeated in different SBOMs contributes an association in each SBOM. Exceeding this limit returns HTTP 413 with `package_limit_exceeded`.
+* `TRUSTD_RECOMMEND_REPORT_CANDIDATE_LIMIT` (default: `20000`) limits the total candidate evaluations across independent package, installed-version, provider, and weighted product-context groups. Each matching target in each independent group consumes one unit, even if its resolved evidence later proves ineligible. Overlapping patterns and repeated SBOMs with equivalent contexts do not duplicate a group's targets. Different provider/product contexts must be evaluated independently. Exceeding this limit returns HTTP 413 with `candidate_limit_exceeded` before candidate-evidence preparation and resolution.
+
+Each setting is checked independently; input and candidate counts are not added together. A count exactly equal to either limit is permitted. For example, `6000` independent input groups with two targets each consume `12000` candidate units and fit both default limits. More targets or independent contexts can exceed the candidate limit while the input count is still within its limit. Select fewer SBOMs or ask the operator to review the corresponding setting; reports are never truncated.
+
+The default candidate limit accommodates two targets per input association at the default input ceiling. It is a configurable work-admission policy, not a latency or total-memory guarantee: initial package, context, catalog, and advisory loading occurs before the candidate guard, and evidence density varies.
 
 === Filtering the report
 
@@ -125,7 +137,7 @@ When you navigate away from a loaded report before exporting, a confirmation dia
 
 == API reference
 
-=== POST /v3/recommend/report
+=== POST /v3/purl/recommend/report
 
 Generates a remediation report for one or more SBOMs.
 
@@ -134,8 +146,7 @@ Generates a remediation report for one or more SBOMs.
 ----
 {
   "sbom_ids": [
-    "urn:uuid:01a066df-3895-7de1-9ac8-d5f651a5e773",
-    "urn:uuid:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    "01a066df-3895-7de1-9ac8-d5f651a5e773"
   ]
 }
 ----
@@ -144,18 +155,24 @@ Generates a remediation report for one or more SBOMs.
 [source,json]
 ----
 {
+  "impact_summary": {
+    "sboms_with_recommendations": 1,
+    "addressable_packages": 1
+  },
   "sboms": [
     {
-      "id": "urn:uuid:01a066df-3895-7de1-9ac8-d5f651a5e773",
+      "id": "01a066df-3895-7de1-9ac8-d5f651a5e773",
       "name": "Help-Im-Vulnerable",
-      "remediation_count": 10
+      "addressable_packages": 1,
+      "vulnerability_count": 1
     }
   ],
   "packages": [
     {
       "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2",
-      "recommended_version": "6.0.3.rhlw-00001",
-      "sbom_ids": ["urn:uuid:01a066df-3895-7de1-9ac8-d5f651a5e773"],
+      "recommended_purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2.rhlw-00001",
+      "advisory_id": "https://example.com/advisories/vendor-fix",
+      "found_in": ["01a066df-3895-7de1-9ac8-d5f651a5e773"],
       "vulnerabilities": ["CVE-2022-40152"]
     }
   ]
@@ -167,7 +184,16 @@ Generates a remediation report for one or more SBOMs.
 ----
 {
   "error": "package_limit_exceeded",
-  "message": "The selected SBOMs contain more packages than the allowed limit."
+  "message": "Total packages (10001) exceeds maximum (10000)."
+}
+----
+
+.Error: expanded candidate work exceeded (413)
+[source,json]
+----
+{
+  "error": "candidate_limit_exceeded",
+  "message": "Remediation report candidate targets exceed maximum (20000)"
 }
 ----
 

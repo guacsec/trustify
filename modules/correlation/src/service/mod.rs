@@ -831,13 +831,7 @@ impl CorrelationService {
             let inputs = items
                 .iter()
                 .map(|(status, m)| DecisionEvidence {
-                    reference: Uuid::new_v5(
-                        &m.advisory_id,
-                        serde_json::json!([m.extractor, m.value, m.status])
-                            .to_string()
-                            .as_bytes(),
-                    )
-                    .to_string(),
+                    reference: query_match_evidence_ref(m),
                     advisory_id: m.advisory_id,
                     status: (*status).into(),
                     confidence: m.confidence,
@@ -883,6 +877,18 @@ impl CorrelationService {
             verdicts,
         })
     }
+}
+
+/// Identifies an ad-hoc query vote, including its statement provider and assertion origin.
+/// Scoped confidence is not part of this reference and must be checked separately.
+pub fn query_match_evidence_ref(matched: &QueryMatch) -> String {
+    Uuid::new_v5(
+        &matched.advisory_id,
+        serde_json::json!([matched.extractor, matched.value, matched.status])
+            .to_string()
+            .as_bytes(),
+    )
+    .to_string()
 }
 
 fn decision_evidence(
