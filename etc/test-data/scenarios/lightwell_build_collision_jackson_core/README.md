@@ -33,7 +33,7 @@ SBOMs — one component per file (one-to-one mapping), CDX only:
 | `sbom_2_17_3_rhlw_00006.cdx.json` | `jackson-core@2.17.3.rhlw-00006` | Final rhlw — Applied | All fixed |
 | `sbom_2_18_0.cdx.json` | `jackson-core@2.18.0` | Higher than LW fix — still affected | Higher + affected (all 5, LW not applicable) |
 | `sbom_2_18_10.cdx.json` | `jackson-core@2.18.10` | Higher than LW fix — at upstream boundary | Higher + partially fixed (3 fixed, 2 affected) |
-| `sbom_2_22_2.cdx.json` | `jackson-core@2.22.2` | Higher than LW fix — partially affected | Higher + unaffected for 2 CVEs, affected for 3 |
+| `sbom_2_22_2.cdx.json` | `jackson-core@2.22.2` | Higher than LW fix — partially affected | Higher + unaffected for 2 CVEs, affected for 2 (CVE-2026-68498 already fixed at 2.22.2) |
 
 ## Expected — Remediation report + Vulnerabilities tab
 
@@ -49,7 +49,7 @@ SBOMs — one component per file (one-to-one mapping), CDX only:
 | `com.fasterxml.jackson.core:jackson-core` | `2.17.3.rhlw-00006` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 | `2.17.3` | — |<ul><li>**Remediation report:** `Applied` (`status: applied`, `lw_fixed: []`)</li><li>**Vulnerabilities tab:** <ul><li>all 5 `fixed` → `display: Applied` **blue chip**, `lw_fixed: []`, `upstream_fixed` per CVE as above — per `expected-remediation.json#sbom_2_17_3_rhlw_00006`</li></ul></li></ul>|
 | `com.fasterxml.jackson.core:jackson-core` | `2.18.0` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 | — (higher, no LW base) | — |<ul><li>**Remediation report:** `none` (higher than LW fix, base `2.18.0` ≠ `2.17.3` — LW remediation not applicable)</li><li>**Vulnerabilities tab:** <ul><li>all 5 `affected` → `lw_fixed: []` + `upstream_fixed` per CVE: `18401 → [2.18.6, 2.21.1]`, `68494 → [2.18.8, 2.21.4]`, `68498 → [2.18.10, 2.21.6, 2.22.2]`, `89407 → [2.18.11, 2.21.7, 2.22.3]`, `89425 → [2.18.11, 2.21.7, 2.22.3]` — still affected, no LW candidate — per `expected-remediation.json#sbom_2_18_0`</li></ul></li></ul>|
 | `com.fasterxml.jackson.core:jackson-core` | `2.18.10` | CVE-2026-89407, CVE-2026-89425 (plus 18401/68494/68498 already upstream-fixed) | — (higher) | — |<ul><li>**Remediation report:** `none`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401` `fixed` → `display: Fixed (upstream)`, `lw_fixed: []`, `upstream_fixed: []`</li><li>`CVE-2026-68494` `fixed` → `display: Fixed (upstream)`, `lw_fixed: []`</li><li>`CVE-2026-68498` `fixed` → `display: Fixed (upstream)`</li><li>`CVE-2026-89407/89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]` — per `expected-remediation.json#sbom_2_18_10`</li></ul></li></ul>|
-| `com.fasterxml.jackson.core:jackson-core` | `2.22.2` | CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 (plus 18401/68494 upstream-fixed) | — (higher) | — |<ul><li>**Remediation report:** `none` (higher, base mismatch)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401/68494` `fixed` → `display: Fixed (upstream)`</li><li>`CVE-2026-89407/89425` `affected` → `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-68498` `affected` → `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]` — per `expected-remediation.json#sbom_2_22_2`</li></ul></li></ul>|
+| `com.fasterxml.jackson.core:jackson-core` | `2.22.2` | CVE-2026-89407, CVE-2026-89425 (plus 18401/68494 upstream-fixed, CVE-2026-68498 already fixed at 2.22.2 — no row) | — (higher) | — |<ul><li>**Remediation report:** `none` (higher, base mismatch)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401/68494` `fixed` → `display: Fixed (upstream)`</li><li>`CVE-2026-89407/89425` `affected` → `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]` — per `expected-remediation.json#sbom_2_22_2` (CVE-2026-68498 omitted — `2.22.2` is its fixed version, so not `affected`)</li></ul></li></ul>|
 
 ## Cases
 
@@ -59,7 +59,7 @@ SBOMs — one component per file (one-to-one mapping), CDX only:
 - **C-4 — Final rhlw, fully Applied:** `jackson-core@2.17.3.rhlw-00006` is at/above all fixed bounds → `Applied` on both report and vulnerabilities tab.
 - **C-5 — Higher than LW fix, still affected:** `jackson-core@2.18.0` is higher than LW fix but in upstream affected ranges — no LW remediation (base mismatch), upstream `fixed_in` (2.18.6-2.18.11) shows affected. Tests LW fix doesn't leak to higher bases.
 - **C-6 — Higher than LW fix, at upstream boundary:** `jackson-core@2.18.10` is at/past some upstream fixes (`18401` fixed in 2.18.6, etc.) — 3 CVEs fixed, 2 still need `2.18.11`.
-- **C-7 — Higher than LW fix, partially affected:** `jackson-core@2.22.2` is out of range for `18401`/`68494` (fixed), but affected for `89407`/`89425`/`68498` (need `2.22.3`). No LW remediation.
+- **C-7 — Higher than LW fix, partially affected:** `jackson-core@2.22.2` is out of range for `18401`/`68494`/`68498` (fixed — `2.22.2` is the fixed version for `68498`), but affected for `89407`/`89425` (need `2.22.3`). No LW remediation. No `CVE-2026-68498` row at this version.
 
 ## References
 - LW Advisories: [`RHLW-2026-7dcb1a44e2edeb0e`](https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-7dcb1a44e2edeb0e.json), [`RHLW-2026-18cc190ee66fb1ed`](https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-18cc190ee66fb1ed.json)

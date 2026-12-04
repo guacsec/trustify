@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-assertj-core-3_24_1",
       "type": "application",
-      "name": "lightwell_superseded_rebuild_assertj",
+      "name": "assertj-core-3_24_1",
       "version": "1"
     }
   },
