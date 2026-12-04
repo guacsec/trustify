@@ -291,9 +291,14 @@ async fn publication_rolls_back_and_cached_totals_follow_the_generation(
         total: true,
         ..Default::default()
     };
+    // A node filter still uses the generation-keyed pagination cache.
+    let request = ResolutionRequest {
+        node_id: Some("hyper".into()),
+        ..Default::default()
+    };
     let tx = ctx.db.begin().await?;
     let first = service
-        .verdict_page(id, &ResolutionRequest::default(), page, &cache, &tx)
+        .verdict_page(id, &request, page, &cache, &tx)
         .await?;
     assert_eq!(first.total, Some(1));
     let work = tx.begin().await?;
@@ -303,7 +308,7 @@ async fn publication_rolls_back_and_cached_totals_follow_the_generation(
     work.rollback().await?;
     assert_eq!(
         service
-            .verdict_page(id, &ResolutionRequest::default(), page, &cache, &tx)
+            .verdict_page(id, &request, page, &cache, &tx)
             .await?
             .items,
         first.items
@@ -317,23 +322,75 @@ async fn publication_rolls_back_and_cached_totals_follow_the_generation(
     while run_step(&db, &WorkerConfig::default()).await? {}
     let tx = ctx.db.begin().await?;
     let empty = service
-        .verdict_page(id, &ResolutionRequest::default(), page, &cache, &tx)
+        .verdict_page(id, &request, page, &cache, &tx)
         .await?;
     assert_eq!(empty.total, Some(0));
     assert!(empty.items.is_empty());
     assert_ne!(empty.freshness.generation, first.freshness.generation);
     assert!(
         service
-            .verdict_page(
-                id,
-                &ResolutionRequest::default(),
-                Paginated { limit: 26, ..page },
-                &cache,
-                &tx
-            )
+            .verdict_page(id, &request, Paginated { limit: 26, ..page }, &cache, &tx)
             .await
             .is_err()
     );
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn verdict_page_uses_current_published_totals(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let db = db::ReadWrite::new(ctx.db.clone());
+    while run_step(&db, &WorkerConfig::default()).await? {}
+    let tx = ctx.db.begin().await?;
+    let service = CorrelationService::default();
+    let cache = PaginationCache::for_test();
+    let page = Paginated {
+        limit: 0,
+        total: true,
+        ..Default::default()
+    };
+    let verdict = correlation_verdict::Entity::find()
+        .filter(correlation_verdict::Column::SbomId.eq(id))
+        .one(&tx)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("fixture has no published verdict"))?;
+    let status = VerdictStatus::from(verdict.status);
+    let other_status = if status == VerdictStatus::Fixed {
+        VerdictStatus::Affected
+    } else {
+        VerdictStatus::Fixed
+    };
+    let request = ResolutionRequest::default();
+    assert_eq!(page_state_with_total(id, None, &tx).await?.1, Some(1));
+    for (filter, expected) in [(None, 1), (Some(status), 1), (Some(other_status), 0)] {
+        let result = service
+            .filtered_verdict_page(id, &request, filter, page, &cache, &tx)
+            .await?;
+        assert_eq!(result.total, Some(expected));
+        assert!(result.items.is_empty());
+        assert_eq!(result.freshness.status, FreshnessStatus::Current);
+    }
+
+    // A changed class can fan out an old snapshot to additional members before
+    // its replacement is published. The live page should retain that behavior.
+    tx.execute_raw(sql(
+        "INSERT INTO correlation_node_class(sbom_id, node_id, representative_node_id) \
+         VALUES ($1, 'new-member-for-total-test', $2)",
+        [id.into(), verdict.node_id.into()],
+    ))
+    .await?;
+    tx.execute_raw(sql(
+        "SELECT correlation_verdict_dirty(ARRAY[$1]::uuid[])",
+        [id.into()],
+    ))
+    .await?;
+    assert_eq!(page_state_with_total(id, None, &tx).await?.1, None);
+    let result = service
+        .filtered_verdict_page(id, &request, Some(status), page, &cache, &tx)
+        .await?;
+    assert_eq!(result.freshness.status, FreshnessStatus::Stale);
+    assert_eq!(result.total, Some(2));
     Ok(())
 }
 
