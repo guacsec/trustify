@@ -36,9 +36,6 @@ jobs:
 
       - uses: actions/checkout@v7
       - uses: ./.github/actions/maximize-build-space
-        with:
-          repository: "guacsec/trustify-scale-test-runs"
-
       - run: |
           mkdir report
           mkdir baseline

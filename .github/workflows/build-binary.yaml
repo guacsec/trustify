@@ -180,11 +180,6 @@ jobs:
         run: |
           set -x
 
-          if [[ "${{ matrix.xcode }}" == "true" ]]; then
-            export SDKROOT=$(xcrun -sdk macosx --show-sdk-path)
-            export MACOSX_DEPLOYMENT_TARGET=$(xcrun -sdk macosx --show-sdk-platform-version)
-          fi
-
           CMD="cargo"
 
           # build options
