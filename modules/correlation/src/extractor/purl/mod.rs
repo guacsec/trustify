@@ -1389,8 +1389,6 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
             .map(|name| (matched.clone(), Alias::new(name))),
     )
     .from(matched.clone());
-    scope.targets(&mut rows, &matched);
-
     let mut with = WithClause::new();
     if let Scope::Versions(inputs, _) = scope {
         // Shadow the persisted table for this statement. Parallel arrays keep the parameter
@@ -1435,7 +1433,7 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
         );
     }
     let mut matched_cte = CommonTableExpression::new();
-    matched_cte.query(matches).table_name(matched);
+    matched_cte.query(matches).table_name(matched.clone());
     if matches!(scope, Scope::Advisory(_)) {
         // Keep range checks on the version/range pairs. Inlining this CTE lets PostgreSQL
         // move the checks past the join that expands each version to its SBOM nodes.
@@ -1448,6 +1446,7 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
             .to_owned(),
     )
     .cte(matched_cte);
+    scope.targets(&mut rows, &matched, &mut with);
     Some(rows.with(with))
 }
 
@@ -1502,7 +1501,7 @@ impl Scope {
 
     /// Select the targets of the matched rows: the versioned PURL, or the SBOM nodes with their
     /// qualifiers.
-    fn targets(&self, rows: &mut SelectStatement, matched: &Alias) {
+    fn targets(&self, rows: &mut SelectStatement, matched: &Alias, with: &mut WithClause) {
         match self {
             Self::Versions(..) => {
                 // ordered, as the rows are read per version, see `match_batch`
@@ -1513,92 +1512,74 @@ impl Scope {
                     );
             }
             Self::Advisory(_) => {
-                let sbom_purl = Alias::new("sbom_purl");
-                rows.join_as(
-                    JoinType::InnerJoin,
-                    qualified_purl::Entity,
-                    sbom_purl.clone(),
-                    Expr::col((sbom_purl.clone(), qualified_purl::Column::VersionedPurlId))
-                        .equals((matched.clone(), Alias::new("versioned_purl_id"))),
+                let targets = Alias::new("targets");
+                with.cte(
+                    CommonTableExpression::new()
+                        .table_name(targets.clone())
+                        .query(advisory_targets(matched))
+                        .materialized(true)
+                        .to_owned(),
+                );
+                let version = qualified_purl::Column::VersionedPurlId;
+                let sbom = (targets.clone(), sbom_node_purl_ref::Column::SbomId);
+                let node = (targets.clone(), sbom_node_purl_ref::Column::NodeId);
+                rows.inner_join(
+                    targets.clone(),
+                    Expr::col((targets.clone(), version)).equals((matched.clone(), version)),
                 )
-                .inner_join(
-                    sbom_node_purl_ref::Entity,
-                    Expr::col((
-                        sbom_node_purl_ref::Entity,
-                        sbom_node_purl_ref::Column::QualifiedPurlId,
-                    ))
-                    .equals((sbom_purl.clone(), qualified_purl::Column::Id)),
-                )
-                // only the representative of a node's class, if the SBOM has classes
-                .join(
-                    JoinType::LeftJoin,
-                    correlation_node_class::Entity,
-                    Expr::col((
-                        correlation_node_class::Entity,
-                        correlation_node_class::Column::SbomId,
-                    ))
-                    .equals((
-                        sbom_node_purl_ref::Entity,
-                        sbom_node_purl_ref::Column::SbomId,
-                    ))
-                    .and(
-                        Expr::col((
-                            correlation_node_class::Entity,
-                            correlation_node_class::Column::NodeId,
-                        ))
-                        .equals((
-                            sbom_node_purl_ref::Entity,
-                            sbom_node_purl_ref::Column::NodeId,
-                        )),
-                    ),
-                )
-                .and_where(
-                    Expr::col((
-                        correlation_node_class::Entity,
-                        correlation_node_class::Column::NodeId,
-                    ))
-                    .is_null()
-                    .or(Expr::col((
-                        correlation_node_class::Entity,
-                        correlation_node_class::Column::RepresentativeNodeId,
-                    ))
-                    .equals((
-                        correlation_node_class::Entity,
-                        correlation_node_class::Column::NodeId,
-                    ))),
-                )
-                .columns([
-                    (
-                        sbom_node_purl_ref::Entity,
-                        sbom_node_purl_ref::Column::SbomId,
-                    ),
-                    (
-                        sbom_node_purl_ref::Entity,
-                        sbom_node_purl_ref::Column::NodeId,
-                    ),
-                ])
+                .columns([sbom.clone(), node.clone()])
                 .expr_as(
-                    Expr::col((sbom_purl, qualified_purl::Column::Qualifiers)),
+                    Expr::col((targets, qualified_purl::Column::Qualifiers)),
                     Alias::new("sbom_qualifiers"),
                 )
-                // grouped per node while reading
-                .order_by(
-                    (
-                        sbom_node_purl_ref::Entity,
-                        sbom_node_purl_ref::Column::SbomId,
-                    ),
-                    Order::Asc,
-                )
-                .order_by(
-                    (
-                        sbom_node_purl_ref::Entity,
-                        sbom_node_purl_ref::Column::NodeId,
-                    ),
-                    Order::Asc,
-                );
+                .order_by(sbom, Order::Asc)
+                .order_by(node, Order::Asc);
             }
         }
     }
+}
+
+/// Expand each qualified PURL of the matched versions once, even when several rules or ranges
+/// match the same version. The caller joins these nodes back to *all* of their matched groups.
+fn advisory_targets(matched: &Alias) -> SelectStatement {
+    use correlation_node_class::Column as Class;
+    use qualified_purl::Column as Purl;
+    use sbom_node_purl_ref::Column as Ref;
+
+    let representative = Query::select()
+        .expr(Expr::col(Class::NodeId).equals(Class::RepresentativeNodeId))
+        .from(correlation_node_class::Entity)
+        .and_where(Expr::col(Class::SbomId).equals((sbom_node_purl_ref::Entity, Ref::SbomId)))
+        .and_where(Expr::col(Class::NodeId).equals((sbom_node_purl_ref::Entity, Ref::NodeId)))
+        .to_owned();
+    let refs = Query::select()
+        .columns([Ref::SbomId, Ref::NodeId])
+        .from(sbom_node_purl_ref::Entity)
+        .and_where(Expr::col(Ref::QualifiedPurlId).equals((qualified_purl::Entity, Purl::Id)))
+        // An SBOM without classes still matches every node.
+        .and_where(Expr::cust_with_expr(
+            "$1 IS NOT FALSE",
+            Expr::from(representative),
+        ))
+        // Keep the lookup parameterized by qualified PURL. Without this fence PostgreSQL can
+        // flatten the lateral join and scan every SBOM reference in the generic plan.
+        .offset(0)
+        .to_owned();
+    let nodes = Alias::new("nodes");
+    Query::select()
+        .columns([Purl::VersionedPurlId, Purl::Qualifiers].map(|col| (qualified_purl::Entity, col)))
+        .columns([Ref::SbomId, Ref::NodeId].map(|col| (nodes.clone(), col)))
+        .from(qualified_purl::Entity)
+        .join_lateral(JoinType::InnerJoin, refs, nodes, Expr::val(true))
+        .and_where(
+            Expr::col((qualified_purl::Entity, Purl::VersionedPurlId)).in_subquery(
+                Query::select()
+                    .column(Purl::VersionedPurlId)
+                    .from(matched.clone())
+                    .to_owned(),
+            ),
+        )
+        .to_owned()
 }
 
 /// Load the stated rows matching a condition on `purl_status`.
