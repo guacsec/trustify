@@ -34,10 +34,12 @@ pub fn configure(
     cache: PaginationCache,
     recommend_patterns: Vec<Regex>,
     report_package_limit: u64,
+    report_candidate_limit: u64,
 ) {
     let purl_service = PurlService::new(cache)
         .with_recommend_patterns(recommend_patterns)
-        .with_report_package_limit(report_package_limit);
+        .with_report_package_limit(report_package_limit)
+        .with_report_candidate_limit(report_candidate_limit);
 
     config
         .app_data(web::Data::new(db))
@@ -185,7 +187,7 @@ mod v3 {
         request_body = RecommendReportRequest,
         responses(
             (status = 200, description = "Aggregated recommendation report for the requested SBOMs", body = RecommendReportResponse),
-            (status = 413, description = "Input package count or expanded candidate target count exceeds the configured report limit"),
+            (status = 413, description = "Input PURL-to-SBOM association count or candidate evaluations across independent input-version/provider/product-context groups exceed their respective configured report limits"),
             (status = 422, description = "Endpoint disabled — TRUSTD_RECOMMEND_PATTERNS not configured"),
         )
     )]

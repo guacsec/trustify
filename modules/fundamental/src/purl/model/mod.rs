@@ -178,9 +178,9 @@ pub struct RecommendReportRequest {
 /// High-level impact summary for a recommendation report.
 #[derive(Serialize, Deserialize, Debug, Default, ToSchema)]
 pub struct RecommendReportImpactSummary {
-    /// Number of SBOMs containing at least one package with a vendor recommendation.
+    /// Number of SBOMs containing at least one package with a retained fixing target.
     pub sboms_with_recommendations: usize,
-    /// Count of distinct upstream packages that have a vendor recommendation.
+    /// Count of distinct input package PURLs with retained fixing targets, excluding self targets.
     pub addressable_packages: usize,
 }
 
@@ -191,9 +191,10 @@ pub struct RecommendReportSbom {
     pub id: Uuid,
     /// SBOM document name.
     pub name: String,
-    /// Number of packages in this SBOM that have a vendor recommendation.
+    /// Number of distinct input package PURLs in this SBOM with retained fixing targets.
     pub addressable_packages: usize,
-    /// Number of distinct vulnerabilities across addressable packages in this SBOM.
+    /// Number of distinct vulnerabilities evidenced by retained targets in this SBOM,
+    /// not a measured net reduction in the installed packages' vulnerabilities.
     pub vulnerability_count: usize,
 }
 
@@ -202,6 +203,8 @@ pub struct RecommendReportSbom {
 /// Each entry pairs one upstream package with one fixing target. The same upstream `purl` can
 /// therefore appear in several entries when more than one applicable fixing build exists; each
 /// entry keeps the advisory and vulnerabilities that address its own `recommended_purl`.
+/// For installed vendor builds, only newer targets are retained; equal/older targets contribute
+/// neither rows nor summary counts. Ordinary recommendation endpoints are unchanged.
 #[derive(Serialize, Deserialize, Debug, ToSchema)]
 pub struct RecommendReportPackage {
     /// The upstream package PURL (type+namespace+name+version, no qualifiers).

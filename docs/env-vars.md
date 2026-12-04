@@ -94,7 +94,8 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `TRUSTD_DATASET_ENTRY_LIMIT`             | Size limit of documents in a dataset, uncompressed                                  | `1 GiB`                                 |
 | `TRUSTD_SCAN_LIMIT`                      | Size limit of documents for a scan, uncompressed                                    | `1 GiB`                                 |
 | `TRUSTD_MAX_GROUP_NAME_LENGTH`           | Maximum length of a group name                                                      | `255`                                   |
-| `TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT`  | Maximum number of packages (across all SBOMs) of one recommendation report request  | `10000`                                 |
+| `TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT`  | Maximum input package-to-SBOM associations across the selected SBOMs of one recommendation report request | `10000` |
+| `TRUSTD_RECOMMEND_REPORT_CANDIDATE_LIMIT` | Maximum candidate evaluations across independent package/version/provider/weighted-product-context groups per report; checked before candidate-evidence preparation, independently of the input limit; not a total-memory bound | `20000` |
 | `TRUSTD_PAGINATION_MAX_LIMIT`            | Maximum limit of pagination queries (`0` = no maximum)                              | `1000`                                  |
 | `TRUSTIFY_ANALYSIS_CONCURRENCY` | Concurrent graph loading and collection operations within analysis requests; must be > 0 | `10` |
 | `TRUSTD_WORKER_JOBS` | Job types for `trustd worker` (comma-separated); currently only `correlation`; does not set the task count | `correlation` |

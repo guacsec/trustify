@@ -1,4 +1,5 @@
 use std::{
+    cmp::Ordering,
     collections::{BTreeSet, HashMap, HashSet},
     iter::once,
 };
@@ -60,10 +61,12 @@ use trustify_entity::{
 use trustify_module_correlation::{
     extractor::{
         Assertion, NodeRef, SourceAssertionRef,
-        context::{NodeCpe, format_cpe, load_node_cpes},
+        context::{
+            AssertionContext, NodeCpe, Scope, format_cpe, load_contexts, load_node_cpes, scope,
+        },
     },
     service::{
-        CorrelationService, ReportQueryCache,
+        CorrelationService, ReportQueryCache, query_match_evidence_ref,
         resolution::{ProviderSnapshot, store::provider_identifiers},
     },
 };
@@ -107,6 +110,9 @@ struct EffectivePurlStatus {
 
 // Three VALUES columns plus one explicit base-PURL filter parameter per winner.
 const RECOMMENDATION_WINNER_BINDS: usize = 4;
+
+/// Identifies the synthetic fixing assertions whose originating affected interval must apply.
+const VENDOR_FIX_EXTRACTOR: &str = "purl_vendor_fix";
 
 /// A PURL-to-SBOM association row fetched for the recommendation report endpoint.
 #[derive(FromQueryResult)]
@@ -363,10 +369,17 @@ impl InputPurl {
     }
 }
 
+/// Default input PURL-to-SBOM association capacity of a recommendation report.
+pub(crate) const DEFAULT_REPORT_PACKAGE_LIMIT: u64 = 10_000;
+/// Default candidate evaluation capacity across independent report contexts.
+/// Accommodates two evaluations per default input association, not a latency guarantee.
+pub(crate) const DEFAULT_REPORT_CANDIDATE_LIMIT: u64 = 20_000;
+
 pub struct PurlService {
     cache: PaginationCache,
     recommend_patterns: Vec<Regex>,
     pub(crate) report_package_limit: u64,
+    report_candidate_limit: u64,
 }
 
 impl PurlService {
@@ -374,7 +387,8 @@ impl PurlService {
         Self {
             cache,
             recommend_patterns: vec![],
-            report_package_limit: 10_000,
+            report_package_limit: DEFAULT_REPORT_PACKAGE_LIMIT,
+            report_candidate_limit: DEFAULT_REPORT_CANDIDATE_LIMIT,
         }
     }
 
@@ -397,10 +411,21 @@ impl PurlService {
         &self.recommend_patterns
     }
 
-    /// Sets the maximum total package count allowed for a recommendation report request.
+    /// Sets the maximum input PURL-to-SBOM association count for a recommendation report.
     pub fn with_report_package_limit(self, limit: u64) -> Self {
         Self {
             report_package_limit: limit,
+            ..self
+        }
+    }
+
+    /// Sets the maximum candidate evaluations across independent report contexts.
+    ///
+    /// This budget is independent of the input package limit. Exceeding it rejects the entire
+    /// report before candidate evidence preparation; zero allows only reports with no candidates.
+    pub fn with_report_candidate_limit(self, limit: u64) -> Self {
+        Self {
+            report_candidate_limit: limit,
             ..self
         }
     }
@@ -1487,7 +1512,7 @@ impl PurlService {
                         .entry(id)
                         .or_default()
                         .push(Assertion {
-                            extractor: "purl_vendor_fix",
+                            extractor: VENDOR_FIX_EXTRACTOR,
                             advisory_id: row.purl_status_advisory_id,
                             vulnerability_id: row.vulnerability_id.clone(),
                             status: AssertionStatus::Fixed,
@@ -1676,6 +1701,71 @@ impl PurlService {
             && upstream.patch == input_version.patch
     }
 
+    /// Compares report targets with installed builds without changing ordinary recommendations.
+    ///
+    /// A shared configured pattern must identify the same upstream patch and vendor family before
+    /// terminal decimal build numbers are compared numerically. Leading zeroes do not distinguish
+    /// builds, and comparing digit lengths then bytes avoids integer overflow. Other configured
+    /// version forms retain lexical ordering after optional leading-`v` normalization.
+    fn compare_report_vendor_builds(
+        patterns: &[Regex],
+        input_version: &semver::Version,
+        candidate: &str,
+        installed: &str,
+    ) -> Ordering {
+        for pattern in patterns {
+            let Some((candidate_prefix, candidate_family, candidate_number)) =
+                Self::report_vendor_build_parts(pattern, input_version, candidate)
+            else {
+                continue;
+            };
+            let Some((installed_prefix, installed_family, installed_number)) =
+                Self::report_vendor_build_parts(pattern, input_version, installed)
+            else {
+                continue;
+            };
+            if candidate_prefix == installed_prefix && candidate_family == installed_family {
+                return candidate_number
+                    .len()
+                    .cmp(&installed_number.len())
+                    .then_with(|| candidate_number.cmp(installed_number));
+            }
+        }
+
+        candidate
+            .strip_prefix('v')
+            .unwrap_or(candidate)
+            .cmp(installed.strip_prefix('v').unwrap_or(installed))
+    }
+
+    /// Extracts the vendor prefix, suffix family, and significant terminal build digits for reports.
+    ///
+    /// Capture group 1 is the configured upstream version, not part of the vendor family. A lone
+    /// leading `v` outside that capture is normalized; all other prefixes remain distinct. A missing
+    /// terminal number yields no numeric comparison; an all-zero number has no significant digits.
+    fn report_vendor_build_parts<'a>(
+        pattern: &Regex,
+        input_version: &semver::Version,
+        version: &'a str,
+    ) -> Option<(&'a str, &'a str, &'a str)> {
+        if !Self::matches_vendor_patch(pattern, input_version, version) {
+            return None;
+        }
+        let captures = pattern.captures(version)?;
+        let upstream = captures.get(1)?;
+        let suffix = &version[upstream.end()..];
+        let family = suffix.trim_end_matches(|character: char| character.is_ascii_digit());
+        if family.len() == suffix.len() {
+            return None;
+        }
+        let number = suffix[family.len()..].trim_start_matches('0');
+        let prefix = match &version[..upstream.start()] {
+            "v" => "",
+            prefix => prefix,
+        };
+        Some((prefix, family, number))
+    }
+
     /// Counts the total number of PURL-to-SBOM associations for the given SBOM IDs.
     #[instrument(skip(self, connection), err(level=tracing::Level::INFO))]
     pub async fn count_sbom_packages<C: ConnectionTrait>(
@@ -1697,6 +1787,8 @@ impl PurlService {
     /// vulnerabilities, the advisory that reported the status, and which SBOMs contain the
     /// package. Every applicable fixing build is retained as its own row, so a single upstream
     /// package can appear once per fixing target while the impact summary still counts it once.
+    /// VendorFix boundary evidence applies only inside its originating affected interval; each
+    /// target's provider/product-context verdict remains independent of the installed verdict.
     #[instrument(skip(self, connection), err(level=tracing::Level::INFO))]
     pub async fn report_for_sboms(
         &self,
@@ -1829,14 +1921,22 @@ impl PurlService {
                 }) {
                     continue;
                 }
-                // Preserve the existing recommendation build ordering, but never expose an older
-                // target for an installed vendor build. Unrebuilt inputs still retain every fix.
-                if installed_vendor_build && candidate.version < key.version {
+                // Reports expose upgrades only, excluding equal builds before budgets and counts.
+                // Unrebuilt inputs still retain every matching fix; ordinary selection is unchanged.
+                if installed_vendor_build
+                    && !Self::compare_report_vendor_builds(
+                        &self.recommend_patterns,
+                        &input_version,
+                        &candidate.version,
+                        &key.version,
+                    )
+                    .is_gt()
+                {
                     continue;
                 }
-                if candidate_count == self.report_package_limit {
+                if candidate_count == self.report_candidate_limit {
                     return Err(Error::ReportCandidateLimit {
-                        limit: self.report_package_limit,
+                        limit: self.report_candidate_limit,
                     });
                 }
                 candidate_count += 1;
@@ -1852,6 +1952,29 @@ impl PurlService {
             .iter()
             .map(|base| (base.id, base))
             .collect::<HashMap<_, _>>();
+        // A fixed boundary is useful only to installed versions in its own affected interval.
+        // Match source rows in batches without resolving the installed package's verdict: an
+        // independent authoritative assessment must not suppress another target's fixing source.
+        let affected_sources = Self::fetch_report_affected_sources(
+            groups
+                .iter()
+                .filter(|(_, _, matching)| {
+                    matching.iter().any(|target| {
+                        candidates
+                            .vendor_fix_evidence_by_vp
+                            .contains_key(&target.id)
+                    })
+                })
+                .map(|(key, _, _)| {
+                    (
+                        key.base_purl_id,
+                        key.version.as_str(),
+                        Uuid::new_v5(&key.base_purl_id, key.version.as_bytes()),
+                    )
+                }),
+            connection,
+        )
+        .await?;
         let correlation = CorrelationService::default();
         // Reports enumerate every matching target instead of selecting a single best build.
         // Prepare evidence once, then keep only effective Fixed/NotAffected targets per context.
@@ -1867,6 +1990,15 @@ impl PurlService {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        let fixing_contexts = load_contexts(
+            queries
+                .iter()
+                .flat_map(|(_, assertions)| assertions)
+                .filter_map(|assertion| assertion.context_id)
+                .collect::<HashSet<_>>(),
+            connection,
+        )
+        .await?;
         let prepared = correlation
             .prepare_purl_candidates(&queries, connection)
             .await?;
@@ -1888,6 +2020,7 @@ impl PurlService {
                 &prepared,
                 &target_purls,
                 &ResolutionRequest {
+                    include_explanation: true,
                     component_provider: group.component_provider.clone(),
                     ..Default::default()
                 },
@@ -1909,24 +2042,29 @@ impl PurlService {
             }
             .to_string();
 
+            let input_id = Uuid::new_v5(&key.base_purl_id, key.version.as_bytes());
             for (target, purl) in targets {
                 let Some(result) = verdicts.remove(&target.id) else {
                     continue;
                 };
-                // Only an effective Fixed/NotAffected verdict addresses this build. Affected and
-                // UnderInvestigation verdicts stay unaddressed, exactly as before.
-                if !result.verdicts.iter().any(|verdict| {
-                    matches!(
-                        verdict.status,
-                        VerdictStatus::Fixed | VerdictStatus::NotAffected
-                    )
-                }) {
+                let verdicts = Self::report_fixing_verdicts(
+                    candidates
+                        .vendor_fix_evidence_by_vp
+                        .get(&target.id)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
+                    affected_sources.get(&input_id),
+                    &group.product_context,
+                    &fixing_contexts,
+                    result.verdicts,
+                );
+                if verdicts.is_empty() {
                     continue;
                 }
                 fixing_targets.push(ReportFixingTarget {
                     upstream_purl: upstream_purl.clone(),
                     recommended_purl: purl.to_string(),
-                    verdicts: result.verdicts,
+                    verdicts,
                     found_in: group.sbom_ids.clone(),
                 });
             }
@@ -2122,6 +2260,131 @@ impl PurlService {
             .into_iter()
             .map(|(node, cpes)| ((node.sbom_id, node.node_id), cpes))
             .collect())
+    }
+
+    /// Matches installed versions to current, non-default affected source statements in batches.
+    /// Effective ranges retain their original `stated_id`, including exact-version fallbacks.
+    /// Raw and leading-`v`-normalized versions share applicability, but retain their input IDs.
+    #[instrument(skip_all, err(level = tracing::Level::INFO))]
+    async fn fetch_report_affected_sources<'a, C: ConnectionTrait>(
+        inputs: impl IntoIterator<Item = (Uuid, &'a str, Uuid)>,
+        connection: &C,
+    ) -> Result<HashMap<Uuid, HashSet<Uuid>>, Error> {
+        let mut input_ids = HashMap::<Uuid, HashSet<Uuid>>::new();
+        let mut versions = Vec::new();
+        for (base_id, version, input_id) in inputs {
+            for version in once(version).chain(version.strip_prefix('v')) {
+                let query_id = Uuid::new_v5(&base_id, version.as_bytes());
+                input_ids.entry(query_id).or_default().insert(input_id);
+                versions.push((base_id, version, query_id));
+            }
+        }
+        let mut sources = HashMap::<Uuid, HashSet<Uuid>>::new();
+        for query in Self::recommendation_status_queries(versions) {
+            let statuses = query
+                .join(InnerJoin, purl_status::Relation::Status.def())
+                .join(InnerJoin, purl_status::Relation::Advisory.def())
+                .filter(purl_status::Column::IsDefault.eq(false))
+                .filter(status::Column::Slug.eq("affected"))
+                .filter(advisory::Column::Deprecated.eq(false))
+                .into_model::<EffectivePurlStatus>()
+                .all(connection)
+                .instrument(info_span!("querying report affected sources"))
+                .await?;
+            for status in statuses {
+                for input_id in input_ids
+                    .get(&status.winner_versioned_purl_id)
+                    .into_iter()
+                    .flatten()
+                {
+                    sources
+                        .entry(*input_id)
+                        .or_default()
+                        .insert(status.stated_id);
+                }
+            }
+        }
+        Ok(sources)
+    }
+
+    /// Retains positive target verdicts only when their winning evidence is applicable.
+    /// VendorFix votes must reference an affected source of this installed version, not merely
+    /// the same vulnerability in another advisory or target. Direct assessments remain independent.
+    fn report_fixing_verdicts(
+        fixing_evidence: &[Assertion],
+        affected_sources: Option<&HashSet<Uuid>>,
+        product_context: &[NodeCpe],
+        fixing_contexts: &HashMap<Uuid, AssertionContext>,
+        mut verdicts: Vec<QueryVerdict>,
+    ) -> Vec<QueryVerdict> {
+        let applicable = fixing_evidence
+            .iter()
+            .filter(|assertion| {
+                assertion
+                    .source_assertions
+                    .iter()
+                    .any(|source| match source {
+                        SourceAssertionRef::Purl(id) => {
+                            affected_sources.is_some_and(|sources| sources.contains(id))
+                        }
+                        _ => false,
+                    })
+            })
+            .filter_map(|assertion| {
+                // Reuse correlation's scope and confidence rules so a relevant source dropped in
+                // this product cannot lend relevance to an otherwise identical in-scope source.
+                let scoped = scope(
+                    assertion.context_id.and_then(|id| fixing_contexts.get(&id)),
+                    product_context,
+                    &[],
+                    assertion.requires_context,
+                );
+                if scoped == Scope::Dropped {
+                    return None;
+                }
+                let mut assertion = assertion.clone();
+                if let Some(factor) = scoped.factor() {
+                    assertion.apply(factor);
+                }
+                Some(assertion)
+            })
+            .collect::<Vec<_>>();
+        verdicts.retain_mut(|verdict| {
+            let status = match verdict.status {
+                VerdictStatus::Fixed => AssertionStatus::Fixed,
+                VerdictStatus::NotAffected => AssertionStatus::NotAffected,
+                _ => return false,
+            };
+            let Some(winning_evidence) = verdict
+                .resolution
+                .explanation
+                .take()
+                .and_then(|explanation| explanation.winning_evidence)
+            else {
+                return false;
+            };
+            verdict.matches.retain(|matched| {
+                matched.extractor != VENDOR_FIX_EXTRACTOR
+                    || applicable.iter().any(|assertion| {
+                        assertion.advisory_id == matched.advisory_id
+                            && assertion.vulnerability_id == verdict.vulnerability_id
+                            && matched.status == assertion.status.into()
+                            && assertion.matched_value == matched.value
+                            && assertion.confidence == matched.confidence
+                    })
+            });
+            // Never promote a losing positive assessment after removing an irrelevant vote.
+            // The existing resolver's provider/context decision still controls addressability.
+            verdict.matches.iter().any(|matched| {
+                Some(matched.advisory_id) == verdict.winning_advisory_id
+                    && matched.status == status.into()
+                    && matched.confidence == verdict.resolution.confidence
+                    // Advisory/status/confidence alone can confuse a losing statement provider
+                    // with an authoritative removed winner; retain the resolver's exact identity.
+                    && query_match_evidence_ref(matched) == winning_evidence
+            })
+        });
+        verdicts
     }
 }
 

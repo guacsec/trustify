@@ -4034,7 +4034,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecommendReportResponse'
         '413':
-          description: Input package count or expanded candidate target count exceeds the configured report limit
+          description: Input PURL-to-SBOM association count or candidate evaluations across independent input-version/provider/product-context groups exceed their respective configured report limits
         '422':
           description: Endpoint disabled — TRUSTD_RECOMMEND_PATTERNS not configured
   /api/v3/purl/{key}:
@@ -10174,11 +10174,11 @@ components:
       properties:
         addressable_packages:
           type: integer
-          description: Count of distinct upstream packages that have a vendor recommendation.
+          description: Count of distinct input package PURLs with retained fixing targets, excluding self targets.
           minimum: 0
         sboms_with_recommendations:
           type: integer
-          description: Number of SBOMs containing at least one package with a vendor recommendation.
+          description: Number of SBOMs containing at least one package with a retained fixing target.
           minimum: 0
     RecommendReportPackage:
       type: object
@@ -10188,6 +10188,8 @@ components:
         Each entry pairs one upstream package with one fixing target. The same upstream `purl` can
         therefore appear in several entries when more than one applicable fixing build exists; each
         entry keeps the advisory and vulnerabilities that address its own `recommended_purl`.
+        For installed vendor builds, only newer targets are retained; equal/older targets contribute
+        neither rows nor summary counts. Ordinary recommendation endpoints are unchanged.
       required:
       - purl
       - recommended_purl
@@ -10262,7 +10264,7 @@ components:
       properties:
         addressable_packages:
           type: integer
-          description: Number of packages in this SBOM that have a vendor recommendation.
+          description: Number of distinct input package PURLs in this SBOM with retained fixing targets.
           minimum: 0
         id:
           type: string
@@ -10273,7 +10275,9 @@ components:
           description: SBOM document name.
         vulnerability_count:
           type: integer
-          description: Number of distinct vulnerabilities across addressable packages in this SBOM.
+          description: |-
+            Number of distinct vulnerabilities evidenced by retained targets in this SBOM,
+            not a measured net reduction in the installed packages' vulnerabilities.
           minimum: 0
     RecommendRequest:
       type: object
