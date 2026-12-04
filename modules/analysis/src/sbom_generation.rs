@@ -182,11 +182,6 @@ async fn resolve_sources<C: ConnectionTrait>(
     let mut sources = BTreeMap::new();
     let mut pending = VecDeque::new();
     for model in initial {
-        // Sources excluded by an explicit `source_format` filter are dropped
-        // without a diagnostic: the caller asked for that filter, so their
-        // absence is expected rather than a completeness problem. This differs
-        // from an unresolved external link, which is a source the document
-        // meant to include and could not.
         if source_formats.accepts(&model) {
             pending.push_back(model.sbom_id);
             sources.insert(model.sbom_id, model);
@@ -395,6 +390,7 @@ struct ComposedNode {
     concluded_licenses: BTreeSet<String>,
     suppliers: BTreeSet<String>,
     source_keys: Vec<NodeKey>,
+    spdx_id: String,
 }
 
 async fn fetch_nodes<C: ConnectionTrait>(
@@ -426,27 +422,16 @@ async fn fetch_nodes<C: ConnectionTrait>(
         })
         .collect();
 
+    // Every package and file is also an `sbom_node`, so the limit above bounds
+    // them too.
     let packages = sbom_package::Entity::find()
         .filter(sbom_package::Column::SbomId.is_in(source_ids.to_vec()))
-        .limit(MAX_OUTPUT_NODES as u64 + 1)
         .all(db)
         .await?;
-    if packages.len() > MAX_OUTPUT_NODES {
-        return Err(payload_too_large(format!(
-            "source documents contain more than {MAX_OUTPUT_NODES} package/file nodes"
-        )));
-    }
-    let remaining = MAX_OUTPUT_NODES - packages.len();
     let files = sbom_file::Entity::find()
         .filter(sbom_file::Column::SbomId.is_in(source_ids.to_vec()))
-        .limit(remaining as u64 + 1)
         .all(db)
         .await?;
-    if files.len() > remaining {
-        return Err(payload_too_large(format!(
-            "source documents contain more than {MAX_OUTPUT_NODES} package/file nodes"
-        )));
-    }
     let mut raw_nodes = Vec::with_capacity(packages.len() + files.len());
     for package in packages {
         let key = NodeKey {
@@ -491,12 +476,6 @@ async fn fetch_nodes<C: ConnectionTrait>(
             concluded_licenses: BTreeSet::new(),
             supplier: None,
         });
-    }
-    if raw_nodes.len() > MAX_OUTPUT_NODES {
-        return Err(payload_too_large(format!(
-            "source documents contain {} package/file nodes; limit is {MAX_OUTPUT_NODES}",
-            raw_nodes.len()
-        )));
     }
     raw_nodes.sort_by(|a, b| a.key.cmp(&b.key));
 
@@ -632,6 +611,7 @@ async fn fetch_nodes<C: ConnectionTrait>(
                 concluded_licenses: node.concluded_licenses,
                 suppliers: node.supplier.into_iter().collect(),
                 source_keys: vec![node.key.clone()],
+                spdx_id: String::new(),
             });
         }
     }
@@ -639,8 +619,8 @@ async fn fetch_nodes<C: ConnectionTrait>(
     let mut output_nodes = Vec::new();
     let mut source_node_to_spdx = HashMap::new();
     for variants in composed.into_values() {
-        for node in variants {
-            let spdx_id = format!(
+        for mut node in variants {
+            node.spdx_id = format!(
                 "SPDXRef-{}-{}",
                 match node.kind {
                     NodeKind::Package => "Package",
@@ -649,15 +629,12 @@ async fn fetch_nodes<C: ConnectionTrait>(
                 output_nodes.len() + 1
             );
             for source_key in &node.source_keys {
-                source_node_to_spdx.insert(source_key.clone(), spdx_id.clone());
+                source_node_to_spdx.insert(source_key.clone(), node.spdx_id.clone());
             }
             output_nodes.push(node);
         }
     }
 
-    if node_index.len() != source_node_to_spdx.len() {
-        diagnostics.push("some source component references were not mapped".into());
-    }
     Ok((output_nodes, source_node_to_spdx))
 }
 
@@ -701,17 +678,19 @@ fn identity_key(node: &NodeData) -> String {
     }
 }
 
+/// Map a stored checksum type (the ingestor's names, see
+/// `trustify_module_ingestor::graph::sbom::common::checksum`) to its SPDX 2.3 name.
 fn spdx_checksum_type(checksum_type: &str) -> Option<&'static str> {
     Some(match checksum_type {
         "MD2" => "MD2",
         "MD4" => "MD4",
         "MD5" => "MD5",
         "MD6" => "MD6",
-        "SHA-1" | "SHA1" => "SHA1",
-        "SHA-224" | "SHA224" => "SHA224",
-        "SHA-256" | "SHA256" => "SHA256",
-        "SHA-384" | "SHA384" => "SHA384",
-        "SHA-512" | "SHA512" => "SHA512",
+        "SHA-1" => "SHA1",
+        "SHA-224" => "SHA224",
+        "SHA-256" => "SHA256",
+        "SHA-384" => "SHA384",
+        "SHA-512" => "SHA512",
         "SHA3-256" => "SHA3-256",
         "SHA3-384" => "SHA3-384",
         "SHA3-512" => "SHA3-512",
@@ -744,27 +723,17 @@ fn render_spdx(
         )
     });
 
-    // Resolve each composed node's SPDX ID and license expressions once, so the
-    // containment pass and the emission pass agree and emit each diagnostic once.
+    // Resolve each node's license expressions once, so the containment pass and
+    // the emission pass agree and emit each diagnostic once.
     let mut file_nodes: HashMap<&str, &ComposedNode> = HashMap::new();
     let mut license_expressions: HashMap<&str, (String, String)> = HashMap::new();
     for node in nodes {
-        let source_node = node
-            .source_keys
-            .first()
-            .ok_or_else(|| Error::Data("composed SBOM node has no source provenance".into()))?;
-        let spdx_id = node_ids.get(source_node).ok_or_else(|| {
-            Error::Data(format!(
-                "missing SPDX ID for source node {}",
-                source_node.node_id
-            ))
-        })?;
         if node.kind == NodeKind::File {
-            file_nodes.insert(spdx_id.as_str(), node);
+            file_nodes.insert(&node.spdx_id, node);
         }
         let declared = license_expression(&node.declared_licenses, diagnostics);
         let concluded = license_expression(&node.concluded_licenses, diagnostics);
-        license_expressions.insert(spdx_id.as_str(), (declared, concluded));
+        license_expressions.insert(&node.spdx_id, (declared, concluded));
     }
 
     // SPDX 2.3 requires `filesAnalyzed: true` (plus the verification code and
@@ -810,16 +779,7 @@ fn render_spdx(
     let mut packages = Vec::new();
     let mut files = Vec::new();
     for node in nodes {
-        let source_node = node
-            .source_keys
-            .first()
-            .ok_or_else(|| Error::Data("composed SBOM node has no source provenance".into()))?;
-        let spdx_id = node_ids.get(source_node).ok_or_else(|| {
-            Error::Data(format!(
-                "missing SPDX ID for source node {}",
-                source_node.node_id
-            ))
-        })?;
+        let spdx_id = &node.spdx_id;
         let source_provenance = node
             .source_keys
             .iter()
@@ -832,10 +792,7 @@ fn render_spdx(
             .map(|(algorithm, value)| json!({"algorithm": algorithm, "checksumValue": value}))
             .collect();
         let external_refs = external_references(&node.purls, &node.cpes);
-        let (declared, concluded) = license_expressions
-            .get(spdx_id.as_str())
-            .cloned()
-            .unwrap_or_else(|| ("NOASSERTION".into(), "NOASSERTION".into()));
+        let (declared, concluded) = &license_expressions[spdx_id.as_str()];
         let claims = license_comment(&node.declared_licenses, &node.concluded_licenses);
         let mut comment = format!("Trustify source nodes: {source_provenance}");
         if let Some(group) = &node.group {
@@ -866,7 +823,6 @@ fn render_spdx(
                     "filesAnalyzed": files_analyzed,
                     "licenseConcluded": concluded,
                     "licenseDeclared": declared,
-                    // The graph stores no copyright text, so it cannot be sourced.
                     "copyrightText": "NOASSERTION",
                     "supplier": supplier,
                     "checksums": checksums,
@@ -891,7 +847,6 @@ fn render_spdx(
                 "checksums": checksums,
                 "licenseConcluded": concluded,
                 "licenseInfoInFiles": [declared],
-                // The graph stores no copyright text, so it cannot be sourced.
                 "copyrightText": "NOASSERTION",
                 "comment": comment,
             })),
@@ -921,10 +876,6 @@ fn render_spdx(
         "licenseConcluded": "NOASSERTION",
         "licenseDeclared": "NOASSERTION",
         "copyrightText": "NOASSERTION",
-        "supplier": options.supplier.as_ref().map_or_else(
-            || "NOASSERTION".to_string(),
-            |supplier| format!("Organization: {supplier}"),
-        ),
         "externalRefs": product_external_refs,
         "comment": "Synthetic aggregate root; source provenance is attached to child packages.",
     });
@@ -934,10 +885,8 @@ fn render_spdx(
     if product_files_analyzed {
         product["licenseInfoFromFiles"] = json!(product_license_info);
     }
-    if options.supplier.is_none()
-        && let Some(fields) = product.as_object_mut()
-    {
-        fields.remove("supplier");
+    if let Some(supplier) = &options.supplier {
+        product["supplier"] = json!(format!("Organization: {supplier}"));
     }
     packages.push(product);
 
@@ -987,9 +936,7 @@ fn render_spdx(
         product_id.into(),
     ));
     for node in nodes {
-        if let Some(spdx_id) = node.source_keys.first().and_then(|key| node_ids.get(key)) {
-            relationship_set.insert((product_id.into(), "CONTAINS".into(), spdx_id.clone()));
-        }
+        relationship_set.insert((product_id.into(), "CONTAINS".into(), node.spdx_id.clone()));
     }
 
     let relationships: Vec<_> = relationship_set
@@ -1011,9 +958,6 @@ fn render_spdx(
         .map_err(|err| Error::Any(err.into()))?
         .format(&Rfc3339)
         .map_err(|err| Error::Any(err.into()))?;
-    // The namespace must stay unique per generated document, so its seed keeps
-    // the full timestamp precision that `created` cannot carry.
-    let namespace_time = now.format(&Rfc3339).map_err(|err| Error::Any(err.into()))?;
     let incomplete = !diagnostics.is_empty();
     let diagnostics_text = diagnostics
         .iter()
@@ -1026,7 +970,8 @@ fn render_spdx(
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": document_name,
-        "documentNamespace": document_namespace(sources, options, &namespace_time),
+        // SPDX requires a namespace unique to this document.
+        "documentNamespace": format!("https://trustify.redhat.com/sbom/{}", Uuid::new_v4()),
         "creationInfo": {
             "creators": creators,
             "created": created,
@@ -1039,8 +984,6 @@ fn render_spdx(
             sources.len(), options.source_formats
         ),
     });
-    // SPDX 2.3 requires every `LicenseRef-*` the document uses to be defined in
-    // `hasExtractedLicensingInfos`; `LicenseRefs` collects exactly those.
     if !extracted_licenses.is_empty() {
         document["hasExtractedLicensingInfos"] = json!(extracted_licenses);
     }
@@ -1053,15 +996,13 @@ fn render_spdx(
             "comment": format!("INCOMPLETE aggregate: {diagnostics_text}"),
         }]);
     }
-    let mut writer = LimitedWriter::new(MAX_OUTPUT_BYTES);
-    let result = serde_json::to_writer(&mut writer, &document);
-    if writer.exceeded {
+    let bytes = serde_json::to_vec(&document).map_err(|err| Error::Any(err.into()))?;
+    if bytes.len() > MAX_OUTPUT_BYTES {
         return Err(payload_too_large(format!(
             "generated SPDX document exceeds the {MAX_OUTPUT_BYTES}-byte limit"
         )));
     }
-    result.map_err(|err| Error::Any(anyhow::Error::from(err)))?;
-    Ok(writer.bytes)
+    Ok(bytes)
 }
 
 fn relation_targets(
@@ -1406,17 +1347,7 @@ fn supplier_name(value: &Value) -> Option<String> {
         .get("name")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
-            value
-                .get("identifiers")
-                .and_then(Value::as_array)?
-                .iter()
-                .filter_map(Value::as_str)
-                .find_map(|identifier| identifier.strip_prefix("name:"))
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-        })?;
+        .filter(|name| !name.is_empty())?;
     Some(
         if name.starts_with("Organization:") || name.starts_with("Person:") {
             name.to_owned()
@@ -1472,65 +1403,12 @@ fn license_comment(declared: &BTreeSet<String>, concluded: &BTreeSet<String>) ->
     (!claims.is_empty()).then(|| claims.join("; "))
 }
 
-fn document_namespace(
-    sources: &BTreeMap<Uuid, sbom::Model>,
-    options: &GenerationOptions,
-    timestamp: &str,
-) -> String {
-    let mut seed = String::new();
-    for source in sources.values() {
-        let _ = write!(seed, "{}:{};", source.sbom_id, source.source_document_id);
-    }
-    let _ = write!(
-        seed,
-        "{:?};{:?};{:?};{:?};{}",
-        options.source_formats,
-        options.document_name,
-        options.supplier,
-        options.target_cpe,
-        timestamp
-    );
-    let digest = Sha256::digest(seed.as_bytes());
-    format!("https://trustify.redhat.com/sbom/{}", digest_hex(&digest))
-}
-
 fn digest_hex(digest: &[u8]) -> String {
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest {
         let _ = write!(&mut hex, "{byte:02x}");
     }
     hex
-}
-
-struct LimitedWriter {
-    bytes: Vec<u8>,
-    limit: usize,
-    exceeded: bool,
-}
-
-impl LimitedWriter {
-    fn new(limit: usize) -> Self {
-        Self {
-            bytes: Vec::new(),
-            limit,
-            exceeded: false,
-        }
-    }
-}
-
-impl std::io::Write for LimitedWriter {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if buf.len() > self.limit.saturating_sub(self.bytes.len()) {
-            self.exceeded = true;
-            return Err(std::io::Error::other("serialized output limit exceeded"));
-        }
-        self.bytes.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -1555,6 +1433,7 @@ mod tests {
             ("SHA3-256", "SHA3-256"),
             ("BLAKE2b-256", "BLAKE2b-256"),
             ("SHA-256", "SHA256"),
+            ("ADLER32", "ADLER32"),
         ] {
             let algorithm = spdx_checksum_type(source).expect("supported checksum");
             assert_eq!(algorithm, expected);
@@ -1584,10 +1463,6 @@ mod tests {
         assert_eq!(
             supplier_name(&json!({"name": "Person: Jane Doe"})).as_deref(),
             Some("Person: Jane Doe")
-        );
-        assert_eq!(
-            supplier_name(&json!({"identifiers": ["name:Acme"]})).as_deref(),
-            Some("Organization: Acme")
         );
         assert_eq!(supplier_name(&json!({"name": "  "})), None);
         assert_eq!(supplier_name(&json!({})), None);
@@ -1621,25 +1496,6 @@ mod tests {
         );
         assert!(diagnostics.is_empty());
         assert_eq!(supplier_comment(&single), None);
-    }
-
-    #[test]
-    fn namespace_includes_the_creation_timestamp() {
-        let sources = BTreeMap::new();
-        let options = GenerationOptions::default();
-        assert_ne!(
-            document_namespace(&sources, &options, "2026-01-01T00:00:00Z"),
-            document_namespace(&sources, &options, "2026-01-01T00:00:01Z")
-        );
-    }
-
-    #[test]
-    fn limited_writer_never_exceeds_its_byte_limit() {
-        let mut writer = LimitedWriter::new(4);
-        let result = serde_json::to_writer(&mut writer, "123");
-        assert!(result.is_err());
-        assert!(writer.exceeded);
-        assert!(writer.bytes.len() <= 4);
     }
 
     const FIRST: Uuid = Uuid::from_u128(1);
