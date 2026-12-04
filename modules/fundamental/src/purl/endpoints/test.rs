@@ -39,17 +39,24 @@ use std::{
     collections::BTreeSet,
     str::FromStr,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 use test_context::test_context;
 use test_log::test;
+use tokio::{task::yield_now, time::timeout, try_join};
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::{Layer, layer::Context, prelude::*};
 use trustify_api::correlation::{ProviderAliasData, ProviderAliasIdentifier};
 use trustify_common::{
-    db::Database, db::pagination_cache::PaginationCache, model::PaginatedResults, purl::Purl,
+    db::{Database, pagination_cache::PaginationCache, sql},
+    model::PaginatedResults,
+    purl::Purl,
 };
 use trustify_module_correlation::service::resolution::store;
-use trustify_module_ingestor::graph::Graph;
+use trustify_module_ingestor::{
+    graph::Graph,
+    service::{Cache, Format},
+};
 use trustify_test_context::{TrustifyContext, call::CallService, subset::ContainsSubset};
 use urlencoding::encode;
 use uuid::Uuid;
@@ -5419,6 +5426,245 @@ async fn recommend_report_does_not_borrow_fixing_source_relevance(
         }])
     );
     assert_eq!(fixing_rows.count(&ctx.db).await?, 0);
+    Ok(())
+}
+
+/// Equivalent fixing statements earn one row when any source applies, regardless of range order.
+/// A newer advisory revision retaining only the unrelated range must earn no rows or credit.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_retains_equivalent_fixing_sources(
+    ctx: &TrustifyContext,
+    #[values(false, true)] unrelated_first: bool,
+) -> anyhow::Result<()> {
+    const BASE: &str = "pkg:maven/org.example/equivalent-sources";
+    const INSTALLED: &str = "pkg:maven/org.example/equivalent-sources@5.3.18.rhlw-00001";
+    const FIXED: &str = "pkg:maven/org.example/equivalent-sources@5.3.18.rhlw-00099";
+    const FIXED_VERSION: &str = "5.3.18.rhlw-00099";
+    const CVE: &str = "CVE-2099-79373";
+    const ADVISORY: &str = "RHLW-equivalent-sources";
+
+    // Given one advisory whose two affected ranges supply the same target, CVE and provider.
+    // Only the interval starting at 5.3.18 contains the installed build; the target is advisory-only.
+    let unrelated_range = json!({
+        "type": "ECOSYSTEM",
+        "events": [{"introduced": "5.3.18.rhlw-00050"}, {"fixed": FIXED_VERSION}]
+    });
+    let mut ranges = vec![
+        json!({
+            "type": "ECOSYSTEM",
+            "events": [{"introduced": "5.3.18"}, {"fixed": FIXED_VERSION}]
+        }),
+        unrelated_range.clone(),
+    ];
+    if unrelated_first {
+        ranges.reverse();
+    }
+    let mut advisory = json!({
+        "schema_version": "1.7.3", "id": ADVISORY, "aliases": [CVE],
+        "modified": "2025-01-01T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Maven", "name": "org.example:equivalent-sources", "purl": BASE},
+            "ranges": ranges
+        }]
+    });
+    ctx.ingest_json(advisory.clone()).await?;
+    let sbom_id = Uuid::parse_str(
+        &ctx.ingest_json(minimal_cdx(
+            "equivalent-sources",
+            "00000000-0000-0000-0000-793700000003",
+            &[("equivalent-sources", "5.3.18.rhlw-00001", INSTALLED)],
+        ))
+        .await?
+        .id,
+    )?;
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![Regex::new(r"^(.+)\.rhlw-[0-9]+$")?],
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When generating a report, equivalent evidence still has an independently applicable source.
+    let report = recommend_report_req(&app, &[sbom_id]).await;
+
+    // Then that source justifies exactly one row and one CVE, without double-counting statements.
+    assert_eq!(
+        report["packages"],
+        json!([{
+            "purl": INSTALLED, "recommended_purl": FIXED, "advisory_id": ADVISORY,
+            "vulnerabilities": [CVE], "found_in": [sbom_id]
+        }])
+    );
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": 1, "addressable_packages": 1})
+    );
+    assert_eq!(
+        report["sboms"],
+        json!([{
+            "id": sbom_id, "name": "equivalent-sources",
+            "addressable_packages": 1, "vulnerability_count": 1
+        }])
+    );
+
+    // When the advisory is corrected to retain only 00050..00099, the target itself still exists
+    // in advisory data, but neither the new source nor the superseded revision can justify a row.
+    advisory["modified"] = json!("2025-02-01T00:00:00Z");
+    advisory["affected"][0]["ranges"] = json!([unrelated_range]);
+    ctx.ingest_json(advisory).await?;
+    let corrected = recommend_report_req(&app, &[sbom_id]).await;
+
+    // Then there are no recommendations or counts borrowed from the old applicable interval.
+    assert_eq!(corrected["packages"], json!([]));
+    assert_eq!(
+        corrected["impact_summary"],
+        json!({"sboms_with_recommendations": 0, "addressable_packages": 0})
+    );
+    assert_eq!(
+        corrected["sboms"],
+        json!([{
+            "id": sbom_id, "name": "equivalent-sources",
+            "addressable_packages": 0, "vulnerability_count": 0
+        }])
+    );
+    Ok(())
+}
+
+/// An advisory revision committed during a report cannot change the snapshot of that response.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn recommend_report_uses_one_snapshot_during_advisory_revision(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    const BASE: &str = "pkg:maven/org.example/report-snapshot";
+    const INSTALLED: &str = "pkg:maven/org.example/report-snapshot@5.3.18.rhlw-00001";
+    const FIXED: &str = "pkg:maven/org.example/report-snapshot@5.3.18.rhlw-00099";
+    const CVE: &str = "CVE-2099-79374";
+    const ADVISORY: &str = "RHLW-report-snapshot";
+
+    // Given an applicable advisory-only fix and a report input that establishes the read snapshot.
+    let mut advisory = json!({
+        "schema_version": "1.7.3", "id": ADVISORY, "aliases": [CVE],
+        "modified": "2025-01-01T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Maven", "name": "org.example:report-snapshot", "purl": BASE},
+            "ranges": [{
+                "type": "ECOSYSTEM",
+                "events": [{"introduced": "5.3.18"}, {"fixed": "5.3.18.rhlw-00099"}]
+            }]
+        }]
+    });
+    ctx.ingest_json(advisory.clone()).await?;
+    let sbom_id = Uuid::parse_str(
+        &ctx.ingest_json(minimal_cdx(
+            "report-snapshot",
+            "00000000-0000-0000-0000-793700000004",
+            &[("report-snapshot", "5.3.18.rhlw-00001", INSTALLED)],
+        ))
+        .await?
+        .id,
+    )?;
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![Regex::new(r"^(.+)\.rhlw-[0-9]+$")?],
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // And an uncommitted correction removing applicability. A database lock delays the report's
+    // fixing-evidence read, but not its earlier input count, without adding production test hooks.
+    let writer = ctx.db.begin().await?;
+    advisory["modified"] = json!("2025-02-01T00:00:00Z");
+    advisory["affected"][0]["ranges"][0]["events"][0]["introduced"] = json!("5.3.18.rhlw-00050");
+    ctx.ingestor
+        .ingest(
+            &serde_json::to_vec(&advisory)?,
+            Format::OSV,
+            ("source", "report-snapshot"),
+            None,
+            Cache::Skip,
+            &writer,
+        )
+        .await?;
+    writer
+        .execute_unprepared("LOCK TABLE remediation_purl_status IN ACCESS EXCLUSIVE MODE")
+        .await?;
+    let writer_pid: i32 = writer
+        .query_one_raw(sql("SELECT pg_backend_pid() AS pid", vec![]))
+        .await?
+        .expect("the writer has a backend")
+        .try_get("", "pid")?;
+
+    // When the report has reached the locked read, commit the revision on the other connection.
+    // Observe the actual database barrier rather than relying on sleeps or task scheduling.
+    let (report, ()) = timeout(Duration::from_secs(30), async {
+        try_join!(
+            async { Ok::<_, anyhow::Error>(recommend_report_req(&app, &[sbom_id]).await) },
+            async {
+                loop {
+                    let waiting: bool = ctx
+                        .db
+                        .query_one_raw(sql(
+                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid))) AS waiting",
+                            vec![writer_pid.into()],
+                        ))
+                        .await?
+                        .expect("the lock observation returns one row")
+                        .try_get("", "waiting")?;
+                    if waiting {
+                        break;
+                    }
+                    yield_now().await;
+                }
+                writer.commit().await?;
+                Ok::<_, anyhow::Error>(())
+            }
+        )
+    })
+    .await??;
+
+    // Then the in-flight response retains the fix from its initial committed snapshot.
+    assert_eq!(
+        report["packages"],
+        json!([{
+            "purl": INSTALLED, "recommended_purl": FIXED, "advisory_id": ADVISORY,
+            "vulnerabilities": [CVE], "found_in": [sbom_id]
+        }])
+    );
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": 1, "addressable_packages": 1})
+    );
+    assert_eq!(
+        report["sboms"],
+        json!([{
+            "id": sbom_id, "name": "report-snapshot",
+            "addressable_packages": 1, "vulnerability_count": 1
+        }])
+    );
+
+    // And a new request sees the committed correction, proving the writer actually took effect.
+    let corrected = recommend_report_req(&app, &[sbom_id]).await;
+    assert_eq!(corrected["packages"], json!([]));
+    assert_eq!(
+        corrected["impact_summary"],
+        json!({"sboms_with_recommendations": 0, "addressable_packages": 0})
+    );
+    assert_eq!(
+        corrected["sboms"],
+        json!([{
+            "id": sbom_id, "name": "report-snapshot",
+            "addressable_packages": 0, "vulnerability_count": 0
+        }])
+    );
     Ok(())
 }
 
