@@ -12,6 +12,7 @@ use crate::{
 };
 use sea_orm::{
     ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter,
+    sea_query::Expr,
 };
 use std::collections::{BTreeSet, HashMap};
 use tracing::{Instrument, info_span, instrument};
@@ -199,16 +200,7 @@ impl Extractor for ProductIdentifierExtractor {
         Ok(result)
     }
 
-    /// Look up SBOM product identifiers by the identifiers of an advisory, which may be patterns.
-    ///
-    /// Splits the advisory's values into exact values and CSAF glob patterns:
-    ///
-    /// 1. Exact values: loads SBOM rows having one of the values, in chunks.
-    /// 2. Patterns: each pattern is translated into a SQL `LIKE` expression, loading the candidate
-    ///    SBOM rows with one query per pattern.
-    ///
-    /// The candidates are then checked against all advisory values in memory (exact or glob
-    /// match), requiring the same identifier type.
+    /// Look up an advisory's exact values and CSAF globs in one query per identifier type.
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
     async fn match_advisory(
         &self,
@@ -226,46 +218,63 @@ impl Extractor for ProductIdentifierExtractor {
         }
         let ranges = load_ranges(&advisory_pids, tx).await?;
 
-        let mut value_map =
-            HashMap::<&str, Vec<&advisory_vulnerability_product_identifier::Model>>::new();
+        let mut by_type = HashMap::<ProductIdentifierType, Vec<_>>::new();
         for ap in &advisory_pids {
-            value_map.entry(ap.value.as_str()).or_default().push(ap);
-        }
-
-        let (exact_values, wildcard_values): (Vec<&str>, Vec<&str>) =
-            value_map.keys().copied().partition(|v| !has_wildcards(v));
-
-        let mut sbom_pids = load_sbom_product_identifiers_by_values(&exact_values, tx).await?;
-
-        for pattern in &wildcard_values {
-            let like = csaf_glob_to_like(pattern);
-            let rows = sbom_node_product_identifier::Entity::find()
-                .filter(sbom_node_product_identifier::Column::Value.like(&like))
-                .all(tx)
-                .instrument(info_span!("loading sbom identifiers by wildcard"))
-                .await?;
-            sbom_pids.extend(rows);
+            by_type.entry(ap.identifier_type).or_default().push(ap);
         }
 
         let mut result = Vec::new();
-        for si in sbom_pids {
-            let matching = value_map
-                .iter()
-                .filter(|(pattern, _)| {
-                    if has_wildcards(pattern) {
-                        csaf_glob_matches(pattern, &si.value)
-                    } else {
-                        **pattern == si.value.as_str()
-                    }
-                })
-                .flat_map(|(_, entries)| entries);
+        for (identifier_type, assertions) in by_type {
+            let mut exact = HashMap::<&str, Vec<_>>::new();
+            let mut globs = HashMap::<&str, Vec<_>>::new();
+            for ap in assertions {
+                let by_value = if has_wildcards(&ap.value) {
+                    &mut globs
+                } else {
+                    &mut exact
+                };
+                by_value.entry(ap.value.as_str()).or_default().push(ap);
+            }
 
-            for ap in matching {
-                if si.identifier_type == ap.identifier_type {
+            use sbom_node_product_identifier::Column;
+            let mut values = Condition::any();
+            if !exact.is_empty() {
+                values =
+                    values.add(Column::Value.eq_any(exact.keys().map(|&value| value.to_owned())));
+            }
+            if !globs.is_empty() {
+                let patterns = globs
+                    .keys()
+                    .map(|pattern| csaf_glob_to_like(pattern))
+                    .collect::<Vec<_>>();
+                values = values.add(Expr::cust_with_exprs(
+                    "$1 LIKE ANY($2::text[])",
+                    [Expr::col(Column::Value), Expr::val(patterns)],
+                ));
+            }
+            let candidates = sbom_node_product_identifier::Entity::find()
+                .filter(Column::IdentifierType.eq(identifier_type))
+                .filter(values)
+                .all(tx)
+                .instrument(info_span!("loading sbom product identifier candidates"))
+                .await?;
+
+            for candidate in candidates {
+                let matching = exact
+                    .get(candidate.value.as_str())
+                    .into_iter()
+                    .flatten()
+                    .chain(
+                        globs
+                            .iter()
+                            .filter(|(pattern, _)| csaf_glob_matches(pattern, &candidate.value))
+                            .flat_map(|(_, entries)| entries),
+                    );
+                for ap in matching {
                     result.push(NodeMatch {
                         node: NodeRef {
-                            sbom_id: si.sbom_id,
-                            node_id: si.node_id.clone(),
+                            sbom_id: candidate.sbom_id,
+                            node_id: candidate.node_id.clone(),
                         },
                         assertion: assertion(ap, &ranges),
                     });
@@ -311,23 +320,6 @@ async fn load_wildcard_product_identifiers(
         .all(connection)
         .instrument(info_span!("loading wildcard product identifiers"))
         .await?)
-}
-
-/// Load sbom_node_product_identifier rows matching any of the given values.
-async fn load_sbom_product_identifiers_by_values(
-    values: &[&str],
-    connection: &impl ConnectionTrait,
-) -> Result<Vec<sbom_node_product_identifier::Model>, Error> {
-    let mut results = Vec::new();
-    for chunk in values.chunks(5000) {
-        let rows = sbom_node_product_identifier::Entity::find()
-            .filter(sbom_node_product_identifier::Column::Value.is_in(chunk.iter().copied()))
-            .all(connection)
-            .instrument(info_span!("loading sbom product identifiers by value"))
-            .await?;
-        results.extend(rows);
-    }
-    Ok(results)
 }
 
 #[cfg(test)]
@@ -764,6 +756,55 @@ mod test {
             "wildcard advisory patterns should match SBOM values"
         );
 
+        Ok(())
+    }
+
+    #[test_context(TrustifyContext)]
+    #[test(actix_web::test)]
+    async fn overlapping_advisory_patterns_match_each_source_once(
+        ctx: &TrustifyContext,
+    ) -> anyhow::Result<()> {
+        use trustify_common::db::sql;
+
+        let sbom = ctx
+            .ingest_document("scenarios/S19_sku_correlation/sbom/jbl_flip4.cdx.json")
+            .await?;
+        let advisory = ctx
+            .ingest_document("scenarios/S19_sku_correlation/vex/hbsa-2025-0004.json")
+            .await?;
+        let sbom_id = Uuid::parse_str(&sbom.id)?;
+        let advisory_id = Uuid::parse_str(&advisory.id)?;
+        let tx = ctx.db.begin().await?;
+        tx.execute_raw(sql(
+            "INSERT INTO sbom_node_product_identifier (sbom_id, node_id, identifier_type, value) \
+             VALUES ($1, 'test-sku', 'sku', 'test-literal%_42'), \
+                    ($1, 'test-serial', 'serial_number', 'test-literal%_42'), \
+                    ($1, 'test-other', 'sku', 'test-literalAB42')",
+            [sbom_id.into()],
+        ))
+        .await?;
+        tx.execute_raw(sql(
+            "INSERT INTO advisory_vulnerability_product_identifier \
+                 (id, advisory_id, vulnerability_id, status, identifier_type, value) \
+             SELECT gen_random_uuid(), $1, 'test-vulnerability', 'affected', 'sku', value \
+             FROM unnest(ARRAY['test-literal%_42', 'test-literal%_*', 'test-literal%_4?']) AS p(value)",
+            [advisory_id.into()],
+        ))
+        .await?;
+
+        let mut matches = ProductIdentifierExtractor
+            .match_advisory(advisory_id, &tx)
+            .await?
+            .into_iter()
+            .filter(|m| m.assertion.vulnerability_id == "test-vulnerability")
+            .map(|m| (m.node.node_id, m.assertion.matched_value.identifier))
+            .collect::<Vec<_>>();
+        matches.sort();
+        assert_eq!(
+            matches,
+            ["test-literal%_*", "test-literal%_42", "test-literal%_4?"]
+                .map(|value| ("test-sku".to_string(), value.to_string())),
+        );
         Ok(())
     }
 }

@@ -219,6 +219,9 @@ impl Extractors {
             sboms.extend(matches.iter().map(|m| m.node.sbom_id));
             batches.push((extractor.id(), matches));
         }
+        if sboms.is_empty() {
+            return Ok(0);
+        }
         lock_sboms(tx, sboms.into_iter().collect()).await?;
         let mut total = 0;
         let mut scoper = Scoper::default();

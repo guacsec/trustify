@@ -2215,7 +2215,7 @@ async fn advisory_rows_group_per_node(ctx: &TrustifyContext) -> anyhow::Result<(
             > 1
     );
     assert_eq!(
-        sorted_matches(load_advisory_purl_matches(advisory_id, &sources, &tx).await?),
+        sorted_matches(PurlExtractor.match_advisory(advisory_id, &tx).await?),
         at_once
     );
     Ok(())
