@@ -20,7 +20,7 @@
     {
       "ref": "source-package",
       "dependsOn": [
-        "urn:cdx:urn:uuid:22222222-2222-2222-2222-222222222222/1#target-package"
+        "urn:cdx:22222222-2222-2222-2222-222222222222/1#target-package"
       ]
     }
   ]

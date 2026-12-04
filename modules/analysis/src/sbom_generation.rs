@@ -306,9 +306,9 @@ async fn resolve_external_targets<C: ConnectionTrait>(
             let Some(version) = external.discriminator_value.as_deref() else {
                 return Ok(Vec::new());
             };
-            let document_ids = cyclonedx_document_ids(&external.external_doc_ref, version);
+            let document_id = cyclonedx_document_id(&external.external_doc_ref, version);
             Ok(sbom::Entity::find()
-                .filter(sbom::Column::DocumentId.is_in(document_ids))
+                .filter(sbom::Column::DocumentId.eq(document_id))
                 .order_by_desc(sbom::Column::Published)
                 .all(db)
                 .await?
@@ -341,12 +341,16 @@ async fn resolve_external_targets<C: ConnectionTrait>(
     }
 }
 
-fn cyclonedx_document_ids(serial: &str, version: &str) -> Vec<String> {
-    let document_id = format!("{serial}/{version}");
-    if document_id.starts_with("urn:cdx:") {
-        vec![document_id]
+/// The stored `sbom.document_id` a CycloneDX BOM-Link refers to.
+///
+/// The ingestor stores `{serialNumber}/{version}`, where `serialNumber` is a
+/// `urn:uuid:` URN. A BOM-Link (`urn:cdx:{uuid}/{version}#{bom-ref}`) carries the
+/// bare UUID, so the prefix is restored when it is missing.
+fn cyclonedx_document_id(serial: &str, version: &str) -> String {
+    if serial.starts_with("urn:uuid:") {
+        format!("{serial}/{version}")
     } else {
-        vec![document_id.clone(), format!("urn:cdx:{document_id}")]
+        format!("urn:uuid:{serial}/{version}")
     }
 }
 
@@ -1416,14 +1420,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cyclone_document_lookup_supports_stored_serial_forms() {
+    fn bom_links_resolve_to_the_stored_document_id() {
+        // A BOM-Link carries the bare serial UUID; the ingestor stores the URN.
+        assert_eq!(cyclonedx_document_id("1234", "2"), "urn:uuid:1234/2");
         assert_eq!(
-            cyclonedx_document_ids("urn:uuid:1234", "2"),
-            ["urn:uuid:1234/2", "urn:cdx:urn:uuid:1234/2"]
-        );
-        assert_eq!(
-            cyclonedx_document_ids("1234", "2"),
-            ["1234/2", "urn:cdx:1234/2"]
+            cyclonedx_document_id("urn:uuid:1234", "2"),
+            "urn:uuid:1234/2"
         );
     }
 
