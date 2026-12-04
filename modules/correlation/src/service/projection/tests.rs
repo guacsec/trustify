@@ -355,7 +355,7 @@ async fn verdict_page_uses_current_published_totals(ctx: &TrustifyContext) -> an
         .one(&tx)
         .await?
         .ok_or_else(|| anyhow::anyhow!("fixture has no published verdict"))?;
-    let status = VerdictStatus::from(verdict.status);
+    let status = serde_json::from_value::<VerdictSummary>(verdict.snapshot)?.status;
     let other_status = if status == VerdictStatus::Fixed {
         VerdictStatus::Affected
     } else {
