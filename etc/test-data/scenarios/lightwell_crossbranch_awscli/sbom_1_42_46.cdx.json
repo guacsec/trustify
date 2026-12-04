@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-awscli-1_42_46",
       "type": "application",
-      "name": "lightwell_crossbranch_awscli",
+      "name": "awscli-1_42_46",
       "version": "1"
     }
   },

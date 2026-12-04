@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-logback-core-1_5_18_rhlw_00003",
       "type": "application",
-      "name": "lightwell_crossbranch_per_cve_logback",
+      "name": "logback-core-1_5_18_rhlw_00003",
       "version": "1"
     }
   },

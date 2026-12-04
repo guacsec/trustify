@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-spring-expression-5_3_18",
       "type": "application",
-      "name": "lightwell_bundled_upstream_spring-expression",
+      "name": "spring-expression-5_3_18",
       "version": "1"
     }
   },

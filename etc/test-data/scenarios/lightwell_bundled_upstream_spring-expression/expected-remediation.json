@@ -137,9 +137,7 @@
         "vulnerabilities": {
           "CVE-2023-20861": {
             "status": "affected",
-            "lw_fixed": [
-              "5.3.18.rhlw-00010"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "5.2.23.RELEASE",
               "5.3.26",
@@ -148,9 +146,7 @@
           },
           "CVE-2023-20863": {
             "status": "affected",
-            "lw_fixed": [
-              "5.3.18.rhlw-00010"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "5.2.24.RELEASE",
               "5.3.27",
@@ -159,9 +155,7 @@
           },
           "CVE-2024-38808": {
             "status": "affected",
-            "lw_fixed": [
-              "5.3.18.rhlw-00010"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "5.3.39"
             ]

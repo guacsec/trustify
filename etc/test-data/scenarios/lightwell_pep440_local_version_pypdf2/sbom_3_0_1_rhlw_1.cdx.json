@@ -8,7 +8,7 @@
     "component": {
       "bom-ref": "root-pypdf2-3_0_1_rhlw_1",
       "type": "application",
-      "name": "lightwell_pep440_local_version_pypdf2",
+      "name": "pypdf2-3_0_1_rhlw_1",
       "version": "1"
     }
   },
