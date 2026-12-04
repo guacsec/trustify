@@ -3129,3 +3129,178 @@ async fn generate_spdx_defines_every_license_ref_it_uses(
 
     Ok(())
 }
+
+/// Checks that colliding `LicenseRef-*` identifiers from different source SBOMs
+/// are renumbered rather than merged by identifier.
+/// Why: `LicenseRef-*` identifiers are document-local, so every source numbers
+/// them independently and two sources routinely define `LicenseRef-0`
+/// differently. Keeping the source identifiers would make a package from one
+/// source cite the other source's licence text — a valid-looking document that
+/// states the wrong licence. These two fixtures both define `LicenseRef-0`, with
+/// different texts.
+/// Expected: both definitions survive under distinct identifiers, and every
+/// reference still resolves.
+#[cfg(feature = "sbom_generation")]
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn generate_spdx_renumbers_colliding_license_refs(
+    ctx: &TrustifyContext,
+) -> Result<(), anyhow::Error> {
+    let app = caller(ctx).await?;
+    ctx.ingest_documents(["spdx/mtv-2.6.json", "spdx/SATELLITE-6.15-RHEL-8.json"])
+        .await?;
+
+    let response = app
+        .call_service(
+            TestRequest::get()
+                .uri("/api/v3/sbom?generate_sbom=true&source_format=spdx")
+                .to_request(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let generated: Value = serde_json::from_slice(&read_body(response).await)?;
+
+    let license_ref = Regex::new(r"LicenseRef-[A-Za-z0-9.-]+")?;
+    let mut used = HashSet::new();
+    for package in generated["packages"].as_array().expect("packages array") {
+        for field in ["licenseDeclared", "licenseConcluded"] {
+            if let Some(text) = package[field].as_str() {
+                used.extend(license_ref.find_iter(text).map(|m| m.as_str().to_string()));
+            }
+        }
+    }
+    assert!(
+        !used.is_empty(),
+        "fixture should cause the generated document to use LicenseRef identifiers"
+    );
+
+    let definitions: Vec<(&str, &str)> = generated["hasExtractedLicensingInfos"]
+        .as_array()
+        .expect("hasExtractedLicensingInfos array")
+        .iter()
+        .filter_map(|info| Some((info["licenseId"].as_str()?, info["extractedText"].as_str()?)))
+        .collect();
+
+    let defined: HashSet<&str> = definitions.iter().map(|(id, _)| *id).collect();
+    let mut missing: Vec<_> = used
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !defined.contains(id))
+        .collect();
+    missing.sort_unstable();
+    assert!(
+        missing.is_empty(),
+        "generated document uses {missing:?} without defining them in hasExtractedLicensingInfos"
+    );
+
+    // The definition a package's licence field points at must be the one its own
+    // source asserted. `mtv-operator-bundle` comes only from mtv-2.6, where
+    // `LicenseRef-0` is Apache License 2.0; `qpid-proton` comes only from
+    // SATELLITE-6.15-RHEL-8, where `LicenseRef-0` is ASL 2.0. Merging by source
+    // identifier instead of renumbering makes both cite whichever text arrived
+    // first, which these assertions catch.
+    for (package, expected_text) in [
+        ("mtv-operator-bundle", "Apache License 2.0"),
+        ("qpid-proton", "ASL 2.0"),
+    ] {
+        let package = generated["packages"]
+            .as_array()
+            .expect("packages array")
+            .iter()
+            .find(|candidate| candidate["name"] == package)
+            .unwrap_or_else(|| panic!("package {package} missing from the generated document"));
+        let declared = package["licenseDeclared"]
+            .as_str()
+            .expect("licenseDeclared");
+        let identifier = license_ref
+            .find(declared)
+            .map(|matched| matched.as_str())
+            .unwrap_or_else(|| panic!("{declared} is not a LicenseRef"));
+        let (_, text) = definitions
+            .iter()
+            .find(|(id, _)| *id == identifier)
+            .unwrap_or_else(|| panic!("{identifier} is not defined"));
+        assert!(
+            text.contains(expected_text),
+            "package points at the licence text of another source: expected `{expected_text}`, got `{text}`"
+        );
+    }
+
+    Ok(())
+}
+
+/// Checks how licence assertions combine when two source SBOMs describe the same
+/// package.
+/// Why: `LicenseRef-*` identifiers are document-local, so equality of the source
+/// identifier says nothing about equality of the licence. Two sources can use
+/// different identifiers for the same text (which must not count as a
+/// disagreement), or the same identifier for different texts (which must).
+/// Expected: `same-text` publishes one reference to the shared definition;
+/// `conflict` publishes `NOASSERTION`, and its comment cites both definitions,
+/// which are present in `hasExtractedLicensingInfos`.
+#[cfg(feature = "sbom_generation")]
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn generate_spdx_merges_license_refs_by_text(
+    ctx: &TrustifyContext,
+) -> Result<(), anyhow::Error> {
+    let app = caller(ctx).await?;
+    ctx.ingest_documents([
+        "spdx/sbom-generation/license-ref-a.json",
+        "spdx/sbom-generation/license-ref-b.json",
+    ])
+    .await?;
+
+    let response = app
+        .call_service(
+            TestRequest::get()
+                .uri("/api/v3/sbom?generate_sbom=true&source_format=spdx")
+                .to_request(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let generated: Value = serde_json::from_slice(&read_body(response).await)?;
+
+    let definitions: HashMap<&str, &str> = generated["hasExtractedLicensingInfos"]
+        .as_array()
+        .expect("hasExtractedLicensingInfos array")
+        .iter()
+        .filter_map(|info| Some((info["licenseId"].as_str()?, info["extractedText"].as_str()?)))
+        .collect();
+    let package = |name: &str| {
+        let matches: Vec<&Value> = generated["packages"]
+            .as_array()
+            .expect("packages array")
+            .iter()
+            .filter(|candidate| candidate["name"] == name)
+            .collect();
+        assert_eq!(matches.len(), 1, "{name} should be one merged package");
+        matches[0]
+    };
+
+    let same_text = package("same-text")["licenseDeclared"]
+        .as_str()
+        .expect("licenseDeclared");
+    assert_eq!(
+        definitions.get(same_text).copied(),
+        Some("Acme Public Licence text"),
+        "same-text should cite the shared definition, got `{same_text}`"
+    );
+
+    let conflict = package("conflict");
+    assert_eq!(conflict["licenseDeclared"], "NOASSERTION");
+    let comment = conflict["comment"].as_str().expect("comment");
+    let license_ref = Regex::new(r"LicenseRef-[A-Za-z0-9.-]+")?;
+    let mut cited: Vec<&str> = license_ref
+        .find_iter(comment)
+        .filter_map(|id| definitions.get(id.as_str()).copied())
+        .collect();
+    cited.sort_unstable();
+    assert_eq!(
+        cited,
+        ["Alpha licence text", "Beta licence text"],
+        "comment should cite both definitions: {comment}"
+    );
+
+    Ok(())
+}
