@@ -9,8 +9,8 @@ use crate::{
     compute::on_worker,
     error::Error,
     model::{
-        CurrentSbom, ResolutionRequest, SbomVerdictCounts, SbomVerdictPage, VerdictFreshness,
-        VerdictLag, VerdictStatus, VerdictSummary, WorkProgress,
+        CurrentSbom, FreshnessStatus, ResolutionRequest, SbomVerdictCounts, SbomVerdictPage,
+        VerdictFreshness, VerdictLag, VerdictStatus, VerdictSummary, WorkProgress,
     },
 };
 use sea_orm::{
@@ -58,7 +58,7 @@ pub async fn state(
 }
 
 impl CorrelationService {
-    /// Page published verdicts. Counts are optional and cached by generation and filters.
+    /// Page published verdicts. Totals use the published counts when possible.
     pub async fn verdict_page(
         &self,
         sbom_id: Uuid,
@@ -83,11 +83,26 @@ impl CorrelationService {
         tx: &DatabaseTransaction,
     ) -> Result<SbomVerdictPage, Error> {
         cache.check_limit(paginated.limit())?;
-        let freshness = state(&[sbom_id], tx)
-            .await?
-            .remove(&sbom_id)
-            .unwrap_or_default();
+        let status = status.map(StoredVerdictStatus::from);
+        let (freshness, published_total) =
+            if paginated.total() && request.node_id.is_none() && request.vulnerability_id.is_none()
+            {
+                page_state_with_total(sbom_id, status, tx).await?
+            } else {
+                (
+                    state(&[sbom_id], tx)
+                        .await?
+                        .remove(&sbom_id)
+                        .unwrap_or_default(),
+                    None,
+                )
+            };
         let mut query = correlation_verdict::Entity::find()
+            .select_only()
+            .columns([
+                correlation_verdict::Column::NodeId,
+                correlation_verdict::Column::Snapshot,
+            ])
             .filter(correlation_verdict::Column::SbomId.eq(sbom_id));
         if let Some(node) = request.node_id.as_deref() {
             // Look up the representative first so the verdict primary key can serve this page.
@@ -121,8 +136,7 @@ impl CorrelationService {
             query = query.filter(correlation_verdict::Column::VulnerabilityId.eq(vuln));
         }
         if let Some(status) = status {
-            query = query
-                .filter(correlation_verdict::Column::Status.eq(StoredVerdictStatus::from(status)));
+            query = query.filter(correlation_verdict::Column::Status.eq(status));
         }
         // Include the generation in the shared limiter's bound-value cache key.
         let generation = freshness.generation.unwrap_or_default();
@@ -132,7 +146,10 @@ impl CorrelationService {
             .limiting_as::<VerdictRow>(tx, paginated, cache)?
             .fetch()
             .await?;
-        let total = selected.total.requested(paginated.total()).await?;
+        let total = match published_total {
+            Some(total) => Some(total),
+            None => selected.total.requested(paginated.total()).await?,
+        };
         let members = selected
             .items
             .iter()
@@ -158,6 +175,55 @@ impl CorrelationService {
             freshness,
         })
     }
+}
+
+/// Read the total alongside freshness. An SBOM refresh can change class membership before
+/// a new verdict generation is published, so a stale page still counts from its live join.
+async fn page_state_with_total(
+    sbom_id: Uuid,
+    status: Option<StoredVerdictStatus>,
+    tx: &DatabaseTransaction,
+) -> Result<(VerdictFreshness, Option<u64>), Error> {
+    #[derive(FromQueryResult)]
+    struct PageState {
+        #[sea_orm(nested)]
+        freshness: correlation_verdict_freshness::Model,
+        published_total: Option<i64>,
+    }
+
+    use correlation_verdict_count as counts;
+    use correlation_verdict_freshness as state;
+
+    let total = match status {
+        Some(status) => Expr::col((counts::Entity, counts::Column::for_status(status))),
+        None => Expr::cust(
+            "correlation_verdict_count.affected + correlation_verdict_count.fixed \
+             + correlation_verdict_count.not_affected + correlation_verdict_count.under_investigation \
+             + correlation_verdict_count.none",
+        ),
+    };
+    let row = state::Entity::find_by_id(sbom_id)
+        .join(
+            JoinType::LeftJoin,
+            state::Entity::belongs_to(counts::Entity)
+                .from(state::Column::SbomId)
+                .to(counts::Column::SbomId)
+                .into(),
+        )
+        .column_as(total, "published_total")
+        .into_model::<PageState>()
+        .one(tx)
+        .await?;
+    let Some(row) = row else {
+        return Ok((VerdictFreshness::default(), None));
+    };
+    let freshness = VerdictFreshness::from(row.freshness);
+    let total = if freshness.status == FreshnessStatus::Current {
+        row.published_total.map(u64::try_from).transpose()?
+    } else {
+        None
+    };
+    Ok((freshness, total))
 }
 
 /// The member node of a verdict row, see [`class`].
