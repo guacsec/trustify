@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796309523793,
+  "lastUpdate": 1796391090266,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25890,6 +25890,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "jfuller@redhat.com",
+            "name": "rh-jfuller",
+            "username": "rh-jfuller"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "fe09eb17a1ffd7ac8ad398042465e05d126739d7",
+          "message": "chore(clippy): fix clippy warning",
+          "timestamp": "2026-12-04T11:58:05Z",
+          "tree_id": "d7c3bfb483e77cabad6b6c6a31acb97fcd88f503",
+          "url": "https://github.com/guacsec/trustify/commit/fe09eb17a1ffd7ac8ad398042465e05d126739d7"
+        },
+        "date": 1796391086341,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
