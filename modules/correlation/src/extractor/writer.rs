@@ -4,10 +4,7 @@ use crate::{
     model::{ConfidenceFactor, ConfidenceReason, ContextSource, StreamRelation},
 };
 use sea_orm::{
-    ActiveEnum,
-    ActiveValue::Set,
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, FromQueryResult,
-    sea_query::{Expr, OnConflict},
+    ActiveEnum, ConnectionTrait, DatabaseConnection, DatabaseTransaction, FromQueryResult,
 };
 use serde::Serialize;
 use std::{
@@ -15,7 +12,7 @@ use std::{
     hash::{Hash, Hasher},
 };
 use tracing::{Instrument, field, info_span};
-use trustify_common::db::{chunk::EntityChunkedIter, sql};
+use trustify_common::db::sql;
 use trustify_entity::{
     correlation_evidence, correlation_evidence_context,
     correlation_evidence_context::ContextSource as StoredContextSource,
@@ -27,9 +24,35 @@ const EVIDENCE_NAMESPACE: Uuid = Uuid::from_bytes([
     0xd1, 0x9e, 0x57, 0xa3, 0x2b, 0x4c, 0x6d, 0x8e, 0x9f, 0xa0, 0xb1, 0xc2, 0xd3, 0xe4, 0xf5, 0x06,
 ]);
 
-// Partial/repeated extraction can find additional source statements for an existing evidence
-// ID. Union their references without changing the pre-existing match/confidence fields.
-const MERGE_SOURCE_ASSERTIONS: &str = r#"(
+const EVIDENCE_BATCH_SIZE: usize = 5_000;
+
+// Filter unchanged rows before INSERT: ON CONFLICT DO UPDATE would lock them even if its WHERE
+// clause rejected the update. Compare sources as sets, since a previous merge can reorder them.
+// Keep the conflict check for a row that changes between the initial lookup and the upsert.
+const INSERT_EVIDENCE: &str = r#"
+INSERT INTO correlation_evidence
+    (id, sbom_id, node_id, advisory_id, vulnerability_id, status, confidence, extractor,
+     matched_value_id, confidence_factors_id, context_set_id, source_assertions, created_at)
+SELECT incoming.id, incoming.sbom_id, incoming.node_id, incoming.advisory_id,
+       incoming.vulnerability_id, incoming.status::assertion_status, incoming.confidence,
+       incoming.extractor, nullif(incoming.matched_value_id, '')::uuid,
+       incoming.confidence_factors_id, nullif(incoming.context_set_id, '')::uuid,
+       incoming.source_assertions, incoming.created_at
+FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::uuid[], $5::text[], $6::text[],
+            $7::double precision[], $8::text[], $9::text[], $10::uuid[], $11::text[],
+            $12::jsonb[], $13::timestamptz[])
+    AS incoming(id, sbom_id, node_id, advisory_id, vulnerability_id, status, confidence, extractor,
+                matched_value_id, confidence_factors_id, context_set_id, source_assertions, created_at)
+LEFT JOIN correlation_evidence existing ON existing.id = incoming.id
+WHERE existing.id IS NULL OR (
+    existing.source_assertions <> incoming.source_assertions AND EXISTS (
+        SELECT jsonb_array_elements(incoming.source_assertions)
+        EXCEPT
+        SELECT jsonb_array_elements(existing.source_assertions)
+    )
+)
+ORDER BY incoming.id
+ON CONFLICT (id) DO UPDATE SET source_assertions = (
     SELECT COALESCE(jsonb_agg(source ORDER BY source), '[]'::jsonb)
     FROM (
         SELECT DISTINCT source
@@ -37,20 +60,13 @@ const MERGE_SOURCE_ASSERTIONS: &str = r#"(
             correlation_evidence.source_assertions || EXCLUDED.source_assertions
         ) AS sources(source)
     ) AS distinct_sources
-)"#;
-
-// Only update a row when the new statements add a source to it. Updating it anyway fires the
-// update trigger, which marks the SBOM as changed, rebuilding its verdicts for nothing. Compared
-// as a set, as the stored order is the merge's, not the one of a fresh insert.
-const NEW_SOURCE_ASSERTIONS: &str = r#"EXISTS (
-    SELECT 1
-    FROM jsonb_array_elements(EXCLUDED.source_assertions) AS new_sources(source)
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM jsonb_array_elements(correlation_evidence.source_assertions) AS sources(source)
-        WHERE sources.source = new_sources.source
-    )
-)"#;
+)
+WHERE correlation_evidence.source_assertions <> EXCLUDED.source_assertions AND EXISTS (
+    SELECT jsonb_array_elements(EXCLUDED.source_assertions)
+    EXCEPT
+    SELECT jsonb_array_elements(correlation_evidence.source_assertions)
+)
+"#;
 
 // Retain the previous seven-column VALUES insert's maximum rows per batch.
 const CONTEXT_BATCH_SIZE: usize = 9_343;
@@ -498,46 +514,100 @@ impl EvidenceWriter {
                         confidence: link.confidence,
                     });
                 }
-                models.push(correlation_evidence::ActiveModel {
-                    id: Set(id),
-                    sbom_id: Set(node.sbom_id),
-                    node_id: Set(node.node_id),
-                    advisory_id: Set(assertion.advisory_id),
-                    vulnerability_id: Set(assertion.vulnerability_id),
-                    status: Set(assertion.status),
-                    confidence: Set(assertion.confidence),
-                    extractor: Set(assertion.extractor.to_string()),
-                    matched_value_id: Set(Some(matched_value_id)),
-                    created_at: Set(time::OffsetDateTime::now_utc()),
-                    confidence_factors_id: Set(confidence_factors_id),
-                    context_set_id: Set(context_set_id),
-                    source_assertions: Set(serde_json::to_value(&assertion.source_assertions)
-                        .map_err(Error::MatchedValue)?),
+                models.push(correlation_evidence::Model {
+                    id,
+                    sbom_id: node.sbom_id,
+                    node_id: node.node_id,
+                    advisory_id: assertion.advisory_id,
+                    vulnerability_id: assertion.vulnerability_id,
+                    status: assertion.status,
+                    confidence: assertion.confidence,
+                    extractor: assertion.extractor.to_string(),
+                    matched_value_id: Some(matched_value_id),
+                    created_at: time::OffsetDateTime::now_utc(),
+                    confidence_factors_id,
+                    context_set_id,
+                    source_assertions: serde_json::to_value(&assertion.source_assertions)
+                        .map_err(Error::MatchedValue)?,
                 });
             }
             (models, links)
         };
 
-        for batch in models.chunked() {
-            correlation_evidence::Entity::insert_many(batch)
-                .on_conflict(
-                    OnConflict::column(correlation_evidence::Column::Id)
-                        .value(
-                            correlation_evidence::Column::SourceAssertions,
-                            Expr::cust(MERGE_SOURCE_ASSERTIONS),
-                        )
-                        .action_and_where(Expr::cust(NEW_SOURCE_ASSERTIONS))
-                        .to_owned(),
-                )
-                // with all rows unchanged, nothing is inserted or updated
-                .exec_without_returning(target.tx)
-                .instrument(info_span!("inserting evidence"))
-                .await?;
-        }
+        insert_evidence(models, target.tx).await?;
         insert_contexts(links, target.tx).await?;
 
         Ok(count)
     }
+}
+
+async fn insert_evidence(
+    rows: Vec<correlation_evidence::Model>,
+    tx: &DatabaseTransaction,
+) -> Result<(), Error> {
+    let mut rows = rows.into_iter().peekable();
+    while rows.peek().is_some() {
+        let size = rows.len().min(EVIDENCE_BATCH_SIZE);
+        let mut ids = Vec::with_capacity(size);
+        let mut sbom_ids = Vec::with_capacity(size);
+        let mut node_ids = Vec::with_capacity(size);
+        let mut advisory_ids = Vec::with_capacity(size);
+        let mut vulnerability_ids = Vec::with_capacity(size);
+        let mut statuses = Vec::with_capacity(size);
+        let mut confidences = Vec::with_capacity(size);
+        let mut extractors = Vec::with_capacity(size);
+        let mut matched_value_ids = Vec::with_capacity(size);
+        let mut confidence_factors_ids = Vec::with_capacity(size);
+        let mut context_set_ids = Vec::with_capacity(size);
+        let mut source_assertions = Vec::with_capacity(size);
+        let mut created_at = Vec::with_capacity(size);
+        for row in rows.by_ref().take(size) {
+            ids.push(row.id);
+            sbom_ids.push(row.sbom_id);
+            node_ids.push(row.node_id);
+            advisory_ids.push(row.advisory_id);
+            vulnerability_ids.push(row.vulnerability_id);
+            statuses.push(row.status.to_value());
+            confidences.push(row.confidence);
+            extractors.push(row.extractor);
+            // Bind nullable UUID columns as text arrays: the array binder does not handle NULL
+            // elements. The insert maps empty strings back to NULL.
+            matched_value_ids.push(
+                row.matched_value_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_default(),
+            );
+            confidence_factors_ids.push(row.confidence_factors_id);
+            context_set_ids.push(
+                row.context_set_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_default(),
+            );
+            source_assertions.push(row.source_assertions);
+            created_at.push(row.created_at);
+        }
+        tx.execute_raw(sql(
+            INSERT_EVIDENCE,
+            [
+                ids.into(),
+                sbom_ids.into(),
+                node_ids.into(),
+                advisory_ids.into(),
+                vulnerability_ids.into(),
+                statuses.into(),
+                confidences.into(),
+                extractors.into(),
+                matched_value_ids.into(),
+                confidence_factors_ids.into(),
+                context_set_ids.into(),
+                source_assertions.into(),
+                created_at.into(),
+            ],
+        ))
+        .instrument(info_span!("inserting evidence"))
+        .await?;
+    }
+    Ok(())
 }
 
 /// Write in the same deterministic order across concurrent flushes, but return IDs in slot order.
@@ -632,8 +702,8 @@ mod test {
         model::{ConfidenceFactor, ConfidenceReason, MatchedRange, MatchedValue},
     };
     use sea_orm::{
-        ColumnTrait, DatabaseTransaction, IntoActiveModel, Iterable, QueryFilter, QueryOrder,
-        TransactionTrait,
+        ColumnTrait, DatabaseTransaction, EntityTrait, IntoActiveModel, Iterable, QueryFilter,
+        QueryOrder, TransactionTrait,
     };
     use std::time::{Duration, Instant};
     use test_context::test_context;
@@ -755,6 +825,72 @@ mod test {
             evidence,
             vec![expected("a")?, expected("b")?, expected("c")?]
         );
+        Ok(())
+    }
+
+    #[test_context(TrustifyContext)]
+    #[test_log::test(tokio::test)]
+    async fn unchanged_evidence_does_not_lock_the_row(ctx: &TrustifyContext) -> anyhow::Result<()> {
+        let sbom_id = Uuid::parse_str(&ctx.ingest_document("spdx/simple.json").await?.id)?;
+        let advisory_id =
+            Uuid::parse_str(&ctx.ingest_document("csaf/cve-2023-33201.json").await?.id)?;
+        let node = NodeRef {
+            sbom_id,
+            node_id: "node".into(),
+        };
+        let first = SourceAssertionRef::Purl(Uuid::from_u128(1));
+        let second = SourceAssertionRef::Purl(Uuid::from_u128(2));
+        let assertion = Assertion {
+            source_assertions: [first].into(),
+            extractor: "purl",
+            advisory_id,
+            vulnerability_id: "CVE-2023-33201".into(),
+            status: AssertionStatus::Affected,
+            confidence: 0.9,
+            factors: vec![ConfidenceFactor::new(ConfidenceReason::Purl, 0.9)],
+            matched_value: MatchedValue::new("pkg:rpm/redhat/openssl"),
+            context_id: None,
+            requires_context: false,
+            version_range_id: None,
+        };
+        let id = EvidenceWriter::evidence_id(&node, &assertion);
+        let tx = ctx.db.begin().await?;
+        let mut writer = EvidenceWriter::new();
+        writer.add(&node, assertion.clone())?;
+        writer.write(Target::transaction(&tx)).await?;
+        let mut writer = EvidenceWriter::new();
+        writer.add(
+            &node,
+            Assertion {
+                source_assertions: [second].into(),
+                ..assertion.clone()
+            },
+        )?;
+        writer.write(Target::transaction(&tx)).await?;
+        tx.commit().await?;
+
+        // A subset of the stored sources is still unchanged. Keep this transaction open so
+        // the second transaction detects any tuple lock the writer left behind.
+        let tx = ctx.db.begin().await?;
+        let mut writer = EvidenceWriter::new();
+        writer.add(&node, assertion)?;
+        assert_eq!(writer.write(Target::transaction(&tx)).await?, 1);
+
+        let other = ctx.db.begin().await?;
+        let stored = other
+            .query_one_raw(sql(
+                "SELECT source_assertions FROM correlation_evidence WHERE id = $1 FOR UPDATE NOWAIT",
+                [id.into()],
+            ))
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("missing evidence"))?;
+        let sources: serde_json::Value = stored.try_get("", "source_assertions")?;
+        assert_eq!(
+            serde_json::from_value::<BTreeSet<SourceAssertionRef>>(sources)?,
+            [first, second].into(),
+        );
+        other.rollback().await?;
+        tx.rollback().await?;
         Ok(())
     }
 
