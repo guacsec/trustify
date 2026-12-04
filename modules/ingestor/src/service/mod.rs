@@ -339,7 +339,11 @@ impl IngestorService {
         attach_validation(&mut result, reports);
 
         let change_entity = match fmt {
-            Format::CSAF | Format::CVE | Format::NVD | Format::OSV => Some(ChangeEntity::Advisory),
+            // An existing advisory has not changed. A new Added event would schedule
+            // another evidence extraction for the same document.
+            Format::CSAF | Format::CVE | Format::NVD | Format::OSV => {
+                (!result.duplicate).then_some(ChangeEntity::Advisory)
+            }
             Format::SPDX | Format::CycloneDX => Some(ChangeEntity::Sbom),
             _ => None,
         };

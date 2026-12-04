@@ -32,13 +32,44 @@ async fn nvd_advisory_is_queued(ctx: &TrustifyContext) -> anyhow::Result<()> {
 
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
+async fn duplicate_advisory_uploads_do_not_queue_extraction(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    const ADVISORY: &str = "csaf/cve-2023-33201.json";
+    let first = ctx.ingest_document(ADVISORY).await?;
+    assert!(!first.duplicate);
+
+    let duplicate = ctx.ingest_document(ADVISORY).await?;
+    assert!(duplicate.duplicate);
+    assert_eq!(duplicate.id, first.id);
+    assert_eq!(status(ctx).await?.pending_advisories, 1);
+
+    let db = db::ReadWrite::new(ctx.db.clone());
+    assert!(run_step(&db, &Extractors::new(vec![]), &WorkerConfig::default()).await?);
+    assert_eq!(status(ctx).await?, ExtractionLag::default());
+    assert!(ctx.ingest_document(ADVISORY).await?.duplicate);
+    assert_eq!(status(ctx).await?, ExtractionLag::default());
+
+    let mut revised: serde_json::Value =
+        serde_json::from_slice(&trustify_test_context::document_bytes(ADVISORY).await?)?;
+    revised["document"]["title"] = serde_json::json!("Updated advisory title");
+    let revised = ctx.ingest_json(revised).await?;
+    assert!(!revised.duplicate);
+    assert_ne!(revised.id, first.id);
+    assert_eq!(revised.document_id, first.document_id);
+    assert_eq!(status(ctx).await?.pending_advisories, 1);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
 async fn two_thousand_advisories_remain_pending_until_extraction_commits(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
     let id = Uuid::parse_str(&ctx.ingest_document("csaf/cve-2023-33201.json").await?.id)?;
     let tx = ctx.db.begin().await?;
-    // Each committed ingestion event needs acknowledgement, even for an advisory
-    // already seen before. A zero-match extraction must clear it too.
+    // Already queued events still need acknowledgement, including legacy repeats of the
+    // same advisory. A zero-match extraction must clear them too.
     for _ in 1..2000 {
         record_change(
             &tx,
