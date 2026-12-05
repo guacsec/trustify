@@ -8,7 +8,7 @@ use sea_orm::{
 };
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
     hash::{Hash, Hasher},
 };
 use tracing::{Instrument, field, info_span};
@@ -90,9 +90,9 @@ ON CONFLICT (evidence_id, context_id, node_identifier, context_identifier) DO NO
 const INSERT_CONTEXT_SETS: &str = r#"
 INSERT INTO correlation_evidence_context_set_link
     (sbom_id, set_id, context_id, source, distance, node_identifier, context_identifier, confidence)
-SELECT $1::uuid, sets.id, (link->>0)::uuid, (link->>1)::correlation_context_source,
+SELECT sets.sbom_id, sets.id, (link->>0)::uuid, (link->>1)::correlation_context_source,
        (link->>2)::integer, link->>3, link->>4, (link->>5)::double precision
-FROM unnest($2::uuid[], $3::text[]) AS sets(id, links)
+FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS sets(sbom_id, id, links)
 CROSS JOIN LATERAL jsonb_array_elements(sets.links::jsonb) AS item(link)
 ON CONFLICT (sbom_id, set_id, context_id, node_identifier, context_identifier) DO NOTHING
 "#;
@@ -137,6 +137,15 @@ struct StoredDetail {
     id: Uuid,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ContextStorage {
+    Individual,
+    /// A full refresh has removed the SBOM's previous evidence.
+    Refresh,
+    /// Share initial links; subsequent writes may only add links to existing evidence.
+    Advisory(Uuid),
+}
+
 /// Where evidence is written to.
 #[derive(Clone, Copy)]
 pub struct Target<'a> {
@@ -149,9 +158,7 @@ pub struct Target<'a> {
     /// value, until the transaction ends. Committed right away, a detail outlives an extraction
     /// failing later, until the unreferenced details are removed.
     pub details: Option<&'a DatabaseConnection>,
-    /// Share context sets while replacing the evidence of this SBOM. Incremental extraction
-    /// adds links to the existing evidence instead, without replacing its original set.
-    pub(super) share_contexts_for: Option<Uuid>,
+    pub(super) contexts: ContextStorage,
 }
 
 impl<'a> Target<'a> {
@@ -160,7 +167,7 @@ impl<'a> Target<'a> {
         Self {
             tx,
             details: None,
-            share_contexts_for: None,
+            contexts: ContextStorage::Individual,
         }
     }
 }
@@ -198,9 +205,32 @@ fn context_identity(link: &ContextLink) -> (Uuid, &str, &str) {
 /// the evidence ID or the wildcard multiplier (already recorded in the confidence factors).
 async fn store_context_sets(
     evidence: &BTreeMap<Uuid, Pending>,
-    sbom: Uuid,
-    tx: &DatabaseTransaction,
+    target: Target<'_>,
 ) -> Result<HashMap<Uuid, Uuid>, Error> {
+    let mut existing = HashSet::new();
+    match target.contexts {
+        ContextStorage::Individual => return Ok(HashMap::new()),
+        ContextStorage::Refresh => {}
+        ContextStorage::Advisory(advisory) => {
+            // extract_for_advisory holds the extraction-state lock for each affected SBOM.
+            // Only new evidence may take an initial set. Existing evidence (including rows
+            // from before shared sets) keeps its set and receives individual additions.
+            let ids: Vec<_> = evidence
+                .iter()
+                .filter(|(_, pending)| !pending.links.is_empty())
+                .map(|(id, _)| *id)
+                .collect();
+            for batch in ids.chunks(EVIDENCE_BATCH_SIZE) {
+                let rows = target.tx.query_all_raw(sql(
+                    "SELECT id FROM correlation_evidence WHERE advisory_id=$1 AND id=ANY($2::uuid[])",
+                    [advisory.into(), batch.to_vec().into()],
+                )).await?;
+                for row in rows {
+                    existing.insert(row.try_get_by_index::<Uuid>(0)?);
+                }
+            }
+        }
+    }
     let namespace = Uuid::from_bytes([
         0xfd, 0x35, 0x7d, 0x1d, 0xb8, 0x45, 0x4a, 0xbc, 0x92, 0xa0, 0x2b, 0xb6, 0x02, 0xef, 0xe1,
         0x31,
@@ -212,18 +242,19 @@ async fn store_context_sets(
             evidence_with_contexts = field::Empty
         )
         .entered();
-        let mut by_set = HashMap::<Vec<ContextKey<'_>>, Uuid>::new();
+        let mut by_set = HashMap::<(Uuid, Vec<ContextKey<'_>>), Uuid>::new();
         let mut by_evidence = HashMap::new();
         let mut payloads = Vec::new();
         for (id, pending) in evidence {
-            if pending.links.is_empty() {
+            if pending.links.is_empty() || existing.contains(id) {
                 continue;
             }
             let mut links: Vec<_> = pending.links.iter().collect();
             links.sort_by(|a, b| context_identity(a).cmp(&context_identity(b)));
             links.dedup_by(|a, b| context_identity(a) == context_identity(b));
             let key = links.iter().map(|link| context_key(link)).collect();
-            let set = match by_set.entry(key) {
+            let sbom = pending.node.sbom_id;
+            let set = match by_set.entry((sbom, key)) {
                 Entry::Occupied(entry) => *entry.get(),
                 Entry::Vacant(entry) => {
                     let stored = links
@@ -241,7 +272,7 @@ async fn store_context_sets(
                         .collect::<Result<Vec<_>, Error>>()?;
                     let json = serde_json::to_string(&stored).map_err(Error::MatchedValue)?;
                     let set = Uuid::new_v5(&namespace, json.as_bytes());
-                    payloads.push((set, json));
+                    payloads.push((sbom, set, json));
                     *entry.insert(set)
                 }
             };
@@ -253,13 +284,15 @@ async fn store_context_sets(
     };
     let mut payloads = payloads.into_iter().peekable();
     while payloads.peek().is_some() {
-        let (ids, links): (Vec<_>, Vec<_>) = payloads.by_ref().take(1000).unzip();
-        tx.execute_raw(sql(
-            INSERT_CONTEXT_SETS,
-            [sbom.into(), ids.into(), links.into()],
-        ))
-        .instrument(info_span!("inserting shared evidence contexts"))
-        .await?;
+        let (sboms, ids, links): (Vec<_>, Vec<_>, Vec<_>) = payloads.by_ref().take(1000).collect();
+        target
+            .tx
+            .execute_raw(sql(
+                INSERT_CONTEXT_SETS,
+                [sboms.into(), ids.into(), links.into()],
+            ))
+            .instrument(info_span!("inserting shared evidence contexts"))
+            .await?;
     }
     Ok(by_evidence)
 }
@@ -476,13 +509,7 @@ impl EvidenceWriter {
         let factor_sets = store_details(DetailTable::ConfidenceFactors, factor_sets, target)
             .instrument(info_span!("storing confidence factors"))
             .await?;
-        // No foreign key needs to probe the evidence table when collecting an SBOM's sets:
-        // the refresh writes the sets before their evidence, in the same transaction, and
-        // removes the evidence before replacing the sets.
-        let context_sets = match target.share_contexts_for {
-            Some(sbom) => store_context_sets(&self.evidence, sbom, target.tx).await?,
-            None => HashMap::new(),
-        };
+        let context_sets = store_context_sets(&self.evidence, target).await?;
 
         let (models, links) = {
             let _span =
@@ -785,7 +812,7 @@ mod test {
         let target = Target {
             tx: &tx,
             details: Some(&*ctx.db),
-            share_contexts_for: None,
+            contexts: ContextStorage::Individual,
         };
         assert_eq!(writer.write(target).await?, 3);
 
@@ -900,6 +927,11 @@ mod test {
         ctx: &TrustifyContext,
     ) -> anyhow::Result<()> {
         let sbom_id = Uuid::parse_str(&ctx.ingest_document("spdx/simple.json").await?.id)?;
+        let other_sbom = Uuid::parse_str(
+            &ctx.ingest_document("cyclonedx/cpe_edge_cases.json")
+                .await?
+                .id,
+        )?;
         let advisory_id =
             Uuid::parse_str(&ctx.ingest_document("csaf/cve-2023-33201.json").await?.id)?;
         let tx = ctx.db.begin().await?;
@@ -935,24 +967,32 @@ mod test {
             confidence: 0.3,
             ..link.clone()
         };
-        let mut writer = EvidenceWriter::new();
-        let nodes = ["a", "b"].map(|node| NodeRef {
+        let target = Target {
+            contexts: ContextStorage::Advisory(advisory_id),
+            ..Target::transaction(&tx)
+        };
+        let nodes =
+            [(sbom_id, "a"), (sbom_id, "b"), (other_sbom, "a")].map(|(sbom_id, node_id)| NodeRef {
+                sbom_id,
+                node_id: node_id.into(),
+            });
+        let legacy = NodeRef {
             sbom_id,
-            node_id: node.into(),
-        });
-        for node in &nodes {
+            node_id: "legacy".into(),
+        };
+        let mut old = EvidenceWriter::new();
+        old.add_in_context(&legacy, assertion.clone(), vec![link.clone()])?;
+        old.write(Target::transaction(&tx)).await?;
+
+        let mut writer = EvidenceWriter::new();
+        for node in nodes.iter().chain([&legacy]) {
             writer.add_in_context(
                 node,
                 assertion.clone(),
                 vec![link.clone(), duplicate.clone()],
             )?;
         }
-        writer
-            .write(Target {
-                share_contexts_for: Some(sbom_id),
-                ..Target::transaction(&tx)
-            })
-            .await?;
+        writer.write(target).await?;
 
         let mut incremental = EvidenceWriter::new();
         let addition = ContextLink {
@@ -960,36 +1000,36 @@ mod test {
             ..link
         };
         incremental.add_in_context(&nodes[0], assertion, vec![duplicate, addition])?;
-        incremental.write(Target::transaction(&tx)).await?;
+        incremental.write(target).await?;
 
         let stored = tx
             .query_one_raw(sql(
-                "SELECT count(*) FROM correlation_evidence_context_set_link WHERE sbom_id = $1",
-                [sbom_id.into()],
+                "SELECT count(*) FROM correlation_evidence_context_set_link",
+                [],
             ))
             .await?
             .ok_or_else(|| anyhow::anyhow!("missing set count"))?;
-        assert_eq!(stored.try_get_by_index::<i64>(0)?, 1);
+        assert_eq!(stored.try_get_by_index::<i64>(0)?, 2);
         let expanded = correlation_evidence_context::Model::find_by_statement(sql(
             "SELECT evidence_id, context_id, source::text AS source, distance, \
              node_identifier, context_identifier, confidence FROM correlation_evidence_context_detail",
             [],
         )).all(&tx).await?;
-        assert_eq!(expanded.len(), 3);
+        assert_eq!(expanded.len(), 5);
         assert!(expanded.iter().all(|link| link.confidence == 0.9));
         assert_eq!(
             expanded
                 .iter()
                 .filter(|link| link.context_identifier == "product")
                 .count(),
-            2
+            4
         );
         assert_eq!(
             correlation_evidence_context::Entity::find()
                 .all(&tx)
                 .await?
                 .len(),
-            1
+            2
         );
         Ok(())
     }
