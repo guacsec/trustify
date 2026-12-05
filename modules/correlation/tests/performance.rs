@@ -226,8 +226,8 @@ struct TableStorage {
     total_bytes: i64,
 }
 
-// Static statements also work on revisions without the two shared detail tables.
-const EVIDENCE_TABLES: [(&str, &str, &str); 4] = [
+// Only measure tables present on the revision being benchmarked.
+const EVIDENCE_TABLES: [(&str, &str, &str); 5] = [
     (
         "correlation_evidence",
         "SELECT count(*) FROM correlation_evidence",
@@ -237,6 +237,11 @@ const EVIDENCE_TABLES: [(&str, &str, &str); 4] = [
         "correlation_evidence_context",
         "SELECT count(*) FROM correlation_evidence_context",
         "VACUUM (FULL, ANALYZE) correlation_evidence_context",
+    ),
+    (
+        "correlation_evidence_context_set_link",
+        "SELECT count(*) FROM correlation_evidence_context_set_link",
+        "VACUUM (FULL, ANALYZE) correlation_evidence_context_set_link",
     ),
     (
         "correlation_matched_value",
