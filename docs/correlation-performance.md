@@ -149,8 +149,8 @@ it and run the same command there.
 
 Every result includes `evidence_storage`: per-table row counts and PostgreSQL
 allocated sizes, plus their combined total. This includes `correlation_evidence`,
-`correlation_evidence_context`, and, where present, `correlation_matched_value`
-and `correlation_confidence_factors`. `table_bytes` includes TOAST storage and its
+`correlation_evidence_context`, and, where present, `correlation_evidence_context_set_link`,
+`correlation_matched_value` and `correlation_confidence_factors`. `table_bytes` includes TOAST storage and its
 indexes; `index_bytes` counts the table's own indexes. `total_bytes` includes both.
 Verdict snapshots and unrelated database tables are excluded.
 
@@ -167,8 +167,8 @@ CORRELATION_BENCH_OUTPUT=/tmp/correlation-storage.jsonl \
 This reports both as-loaded and compacted sizes for the same 1.2 million evidence
 rows. Measurement and compaction run after the timed pipeline and validation, only
 in the disposable embedded database. The generated workload and existing timing
-boundaries are unchanged. Compare totals including all four tables; comparing only
-`correlation_evidence` would omit the new tables' cost. The synthetic workload's
+boundaries are unchanged. Compare totals including all evidence tables; comparing only
+`correlation_evidence` would omit the shared details and context links. The synthetic workload's
 repetition determines the savings, so these figures are not a prediction for every
 production dataset.
 

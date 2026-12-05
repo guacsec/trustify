@@ -326,7 +326,7 @@ async fn load_wildcard_product_identifiers(
 mod test {
     use super::*;
     use crate::{extractor::Extractors, model::ContextSource as ApiContextSource};
-    use sea_orm::{QueryOrder, TransactionTrait};
+    use sea_orm::{FromQueryResult, QueryOrder, TransactionTrait};
     use serde_json::{Value, json};
     use test_context::test_context;
     use test_log::test;
@@ -336,7 +336,7 @@ mod test {
         correlation_evidence_context::ContextSource,
         correlation_evidence_detail,
     };
-    use trustify_test_context::TrustifyContext;
+    use trustify_test_context::{TrustifyContext, document_bytes};
 
     const EXTRACTOR_ID: &str = "product_identifier";
 
@@ -373,10 +373,13 @@ mod test {
             .all(&ctx.db)
             .await?
         {
-            let links = correlation_evidence_context::Entity::find()
-                .filter(correlation_evidence_context::Column::EvidenceId.eq(evidence.id))
-                .order_by_asc(correlation_evidence_context::Column::NodeIdentifier)
-                .order_by_asc(correlation_evidence_context::Column::ContextIdentifier)
+            let links =
+                correlation_evidence_context::Model::find_by_statement(trustify_common::db::sql(
+                    "SELECT evidence_id, context_id, source::text, distance, node_identifier, \
+                 context_identifier, confidence FROM correlation_evidence_context_detail \
+                 WHERE evidence_id=$1 ORDER BY node_identifier, context_identifier",
+                    [evidence.id.into()],
+                ))
                 .all(&ctx.db)
                 .await?
                 .into_iter()
@@ -633,26 +636,38 @@ mod test {
     #[test_context(TrustifyContext)]
     #[test(actix_web::test)]
     async fn extract_for_advisory_finds_matches(ctx: &TrustifyContext) -> anyhow::Result<()> {
+        const ADVISORY: &str = "scenarios/S19_sku_correlation/vex/hbsa-2025-0003.json";
         let sbom = ctx
             .ingest_document("scenarios/S19_sku_correlation/sbom/jbl_flip4.cdx.json")
             .await?;
-        let advisory = ctx
-            .ingest_document("scenarios/S19_sku_correlation/vex/hbsa-2025-0003.json")
-            .await?;
+        let advisory = ctx.ingest_document(ADVISORY).await?;
+        // A second advisory reports the same product and therefore the same context links.
+        let mut other_advisory: Value = serde_json::from_slice(&document_bytes(ADVISORY).await?)?;
+        other_advisory["document"]["tracking"]["id"] = json!("HBSA-2025-0003-copy");
+        let other_advisory = ctx.ingest_json(other_advisory).await?;
 
         let sbom_id = Uuid::parse_str(&sbom.id)?;
-        let advisory_id = Uuid::parse_str(&advisory.id)?;
-
-        let count = extract_for_advisory(ctx, advisory_id).await?;
-        assert!(count > 0, "should produce evidence from advisory direction");
+        for advisory in [advisory, other_advisory] {
+            let count = extract_for_advisory(ctx, Uuid::parse_str(&advisory.id)?).await?;
+            assert!(count > 0, "should produce evidence from advisory direction");
+        }
 
         let evidence = correlation_evidence::Entity::find()
             .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
-            .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
             .filter(correlation_evidence::Column::Extractor.eq(EXTRACTOR_ID))
             .all(&ctx.db)
             .await?;
-        assert!(!evidence.is_empty());
+        let [first, second] = evidence.as_slice() else {
+            anyhow::bail!("expected one evidence row per advisory");
+        };
+        assert!(first.context_set_id.is_some());
+        assert!(second.context_set_id.is_some());
+        assert_ne!(first.context_set_id, second.context_set_id);
+
+        let expanded = evidence_of(ctx, sbom_id).await?;
+        assert_eq!(expanded.len(), 2);
+        assert!(!expanded[0].links.is_empty());
+        assert_eq!(expanded[0].links, expanded[1].links);
 
         Ok(())
     }
