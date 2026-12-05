@@ -326,7 +326,7 @@ async fn load_wildcard_product_identifiers(
 mod test {
     use super::*;
     use crate::{extractor::Extractors, model::ContextSource as ApiContextSource};
-    use sea_orm::{QueryOrder, TransactionTrait};
+    use sea_orm::{FromQueryResult, QueryOrder, TransactionTrait};
     use serde_json::{Value, json};
     use test_context::test_context;
     use test_log::test;
@@ -373,10 +373,13 @@ mod test {
             .all(&ctx.db)
             .await?
         {
-            let links = correlation_evidence_context::Entity::find()
-                .filter(correlation_evidence_context::Column::EvidenceId.eq(evidence.id))
-                .order_by_asc(correlation_evidence_context::Column::NodeIdentifier)
-                .order_by_asc(correlation_evidence_context::Column::ContextIdentifier)
+            let links =
+                correlation_evidence_context::Model::find_by_statement(trustify_common::db::sql(
+                    "SELECT evidence_id, context_id, source::text, distance, node_identifier, \
+                 context_identifier, confidence FROM correlation_evidence_context_detail \
+                 WHERE evidence_id=$1 ORDER BY node_identifier, context_identifier",
+                    [evidence.id.into()],
+                ))
                 .all(&ctx.db)
                 .await?
                 .into_iter()

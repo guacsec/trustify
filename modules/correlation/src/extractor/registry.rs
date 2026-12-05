@@ -8,7 +8,7 @@ use super::{
     product_identifier::ProductIdentifierExtractor,
     purl::{PurlExtractor, ecosystem::Ecosystem},
     version::retain_in_range,
-    writer::{EvidenceWriter, Target},
+    writer::{ContextStorage, EvidenceWriter, Target},
 };
 use crate::{
     compute::on_worker,
@@ -107,7 +107,7 @@ impl Extractors {
         Target {
             tx,
             details: self.details.as_ref(),
-            share_contexts_for: None,
+            contexts: ContextStorage::Individual,
         }
     }
 
@@ -140,7 +140,7 @@ impl Extractors {
         tx: &DatabaseTransaction,
     ) -> Result<usize, Error> {
         let target = Target {
-            share_contexts_for: Some(sbom_id),
+            contexts: ContextStorage::Refresh,
             ..self.target(tx)
         };
         self.extract_sbom(sbom_id, progress, target).await
@@ -223,6 +223,10 @@ impl Extractors {
             return Ok(0);
         }
         lock_sboms(tx, sboms.into_iter().collect()).await?;
+        let target = Target {
+            contexts: ContextStorage::Advisory(advisory_id),
+            ..self.target(tx)
+        };
         let mut total = 0;
         let mut scoper = Scoper::default();
         // the evidence of the other members of a class is the one of its representative
@@ -242,7 +246,7 @@ impl Extractors {
             }
 
             let matches = retain_in_range(matches, tx).await?;
-            let count = write_scoped(matches, &mut scoper, self.target(tx)).await?;
+            let count = write_scoped(matches, &mut scoper, target).await?;
 
             tracing::info!(extractor = extractor_id, %advisory_id, evidence_count = count, "extraction for advisory complete");
             total += count;
