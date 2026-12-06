@@ -4,14 +4,15 @@ use crate::{
         PolicyEvaluationResponse, RemediationMapping,
     },
     crypto::service::policy::PolicyVerdict,
-    test::caller,
+    test::{CallerBuilder, caller},
 };
 use actix_http::StatusCode;
 use actix_web::test::TestRequest;
 use serde_json::{Value, json};
+use std::time::Duration;
 use test_context::test_context;
 use test_log::test;
-use trustify_common::model::PaginatedResults;
+use trustify_common::{db::pagination_cache::PaginationCache, model::PaginatedResults};
 use trustify_module_ingestor::model::IngestResult;
 use trustify_test_context::{TrustifyContext, call::CallService, document_bytes};
 use uuid::Uuid;
@@ -257,13 +258,58 @@ async fn deduplicate_material_findings_across_reports(
     Ok(())
 }
 
+/// Group totals reflect new reports immediately even when ordinary totals have a long TTL.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn grouped_keys_total_tracks_committed_ingestion(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let app = CallerBuilder::new(ctx)
+        .pagination_cache(PaginationCache::new(Duration::from_secs(3600), 0))
+        .build()
+        .await?;
+    let keys = "/api/v3/crypto/algorithm?asset_type=related-crypto-material";
+    let with_total = format!("{keys}&total=true");
+    let count_only = format!("{with_total}&limit=0");
+    let project = Some("pkg:golang/github.com/sigstore/cosign/v3");
+    let shared = || material("shared", "secret-key");
+    for (components, expected) in [
+        (vec![shared()], vec![("shared", 1)]),
+        (
+            vec![shared(), material("new", "public-key")],
+            vec![("new", 1), ("shared", 2)],
+        ),
+    ] {
+        ctx.ingest_json(material_report(project, components))
+            .await?;
+        let page = list_findings(&app, &with_total).await;
+        let total = Some(expected.len() as u64);
+        assert_eq!(page.total, total);
+        let mut rows: Vec<_> = page
+            .items
+            .iter()
+            .map(|row| (row.summary.node_id.as_str(), row.summary.sboms_count))
+            .collect();
+        rows.sort_unstable();
+        assert_eq!(rows, expected);
+
+        let page = list_findings(&app, &count_only).await;
+        assert_eq!(page.total, total);
+        assert!(page.items.is_empty());
+    }
+    let page = list_findings(&app, keys).await;
+    assert_eq!(page.total, None);
+    assert_eq!(page.items.len(), 2);
+    Ok(())
+}
+
 /// SBOM predicates select source occurrences before grouping, including their package counts.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
 async fn material_inventory_counts_only_matching_sources(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
-    let ingest = async |purl: &str, generators: &[&str]| -> anyhow::Result<Uuid> {
+    let ingest = async |purl: &str, generators: &[(&str, &str)]| -> anyhow::Result<Uuid> {
         let mut components = vec![
             material("key", "secret-key"),
             json!({
@@ -273,20 +319,29 @@ async fn material_inventory_counts_only_matching_sources(
         ];
         // This package generates a different asset in the same report, not the key.
         let mut dependencies = vec![json!({"ref": "root", "provides": ["aes"]})];
-        for pkg in generators {
-            components.push(json!({"type": "library", "bom-ref": pkg, "name": pkg}));
-            dependencies.push(json!({"ref": pkg, "provides": ["key"]}));
+        for &(node, kind) in generators {
+            components.push(json!({"type": kind, "bom-ref": node, "name": node}));
+            dependencies.push(json!({"ref": node, "provides": ["key"]}));
         }
         let mut report = material_report(Some(purl), components);
         report["dependencies"] = json!(dependencies);
         Ok(ctx.ingest_json(report).await?.id.parse()?)
     };
     let project = "pkg:golang/github.com/sigstore/cosign/v3";
-    let a = ingest(project, &["lib-a"]).await?;
-    let b = ingest(project, &["lib-b", "lib-c"]).await?;
-    let c = ingest(project, &["lib-d"]).await?;
+    // lib-b generates the key in both reports, but is only a package in b.
+    let a = ingest(
+        project,
+        &[("lib-a", "library"), ("lib-b", "machine-learning-model")],
+    )
+    .await?;
+    let b = ingest(project, &[("lib-b", "library"), ("lib-c", "library")]).await?;
+    let c = ingest(project, &[("lib-d", "library")]).await?;
     // Same bom-ref, name and key properties, but not a source of the same finding.
-    let fork = ingest("pkg:golang/github.com/acme/cosign/v3", &["lib-fork"]).await?;
+    let fork = ingest(
+        "pkg:golang/github.com/acme/cosign/v3",
+        &[("lib-fork", "library")],
+    )
+    .await?;
 
     let app = caller(ctx).await?;
     let inventory = "/api/v3/crypto/algorithm?total=true";
