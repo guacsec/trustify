@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796406847764,
+  "lastUpdate": 1796566650928,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -25972,6 +25972,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/7f571d2316e2ab000a2436f0c15f78193a9f5aad"
         },
         "date": 1796406845409,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "gilles@redhat.com",
+            "name": "gildub",
+            "username": "gildub"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": true,
+          "id": "f63d11f60f5d0a5ae357563834e1caf888505625",
+          "message": "address issues for keys query groups matching findings before pagination",
+          "timestamp": "2026-12-06T13:05:01Z",
+          "tree_id": "deb54e4d2a042e8d8dd519dcca03586cbe11d187",
+          "url": "https://github.com/guacsec/trustify/commit/f63d11f60f5d0a5ae357563834e1caf888505625"
+        },
+        "date": 1796566648039,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
