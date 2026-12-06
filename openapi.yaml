@@ -1157,7 +1157,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedResults_CryptoAlgorithmSummary'
+                $ref: '#/components/schemas/PaginatedResults_CryptoInventoryFinding'
   /api/v3/crypto/policy/evaluate:
     post:
       tags:
@@ -5533,12 +5533,6 @@ components:
         sboms_count:
           type: integer
           format: int64
-        source_sbom_ids:
-          type: array
-          items:
-            type: string
-            format: uuid
-          description: Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
     CryptoAssetType:
       type: string
       description: |-
@@ -5549,6 +5543,18 @@ components:
       - certificate
       - protocol
       - related-crypto-material
+    CryptoInventoryFinding:
+      allOf:
+      - $ref: '#/components/schemas/CryptoAlgorithmSummary'
+      - type: object
+        properties:
+          source_sbom_ids:
+            type: array
+            items:
+              type: string
+              format: uuid
+            description: Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
+      description: 'An inventory result: the existing summary plus optional provenance for grouped findings.'
     CryptoSummary:
       type: object
       description: Aggregate KPI metrics for cryptographic assets across all SBOMs.
@@ -6584,12 +6590,31 @@ components:
               sboms_count:
                 type: integer
                 format: int64
-              source_sbom_ids:
-                type: array
-                items:
-                  type: string
-                  format: uuid
-                description: Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
+        total:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+    PaginatedResults_CryptoInventoryFinding:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/CryptoAlgorithmSummary'
+            - type: object
+              properties:
+                source_sbom_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  description: Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
+            description: 'An inventory result: the existing summary plus optional provenance for grouped findings.'
         total:
           type:
           - integer
