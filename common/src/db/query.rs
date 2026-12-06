@@ -172,6 +172,18 @@ impl Query {
         })
     }
 
+    /// Decoded alternatives of each equality filter on one of the supplied column names.
+    /// Include any supported table-qualified names; like SQL column lookup, matching here
+    /// is ASCII case-insensitive. Alternatives within a filter are OR'd; filters are AND'd.
+    pub fn equality_values(&self, fields: &[&str]) -> impl Iterator<Item = Vec<String>> {
+        self.parse().into_iter().filter_map(move |constraint| {
+            let field = constraint.field?;
+            (constraint.op == Some(Operator::Equal)
+                && fields.iter().any(|name| field.eq_ignore_ascii_case(name)))
+            .then_some(constraint.value)
+        })
+    }
+
     pub fn get_constraint_for_field(&self, field: &str) -> Option<Constraint> {
         self.parse()
             .into_iter()

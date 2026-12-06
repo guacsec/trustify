@@ -42,7 +42,7 @@ Two tabs filter the table by asset type:
 
 In the global *Keys* inventory, repeat reports of a finding appear once. Reports must describe the same package (matching qualified PURL and package version) and agree on the component reference, name, OID, material properties, and recorded checksums. If the report does not identify a single package by PURL, its findings stay separate. Grouping reports does not establish that two physical keys are the same.
 
-The global Keys API returns the contributing `source_sbom_ids` and their count (`sboms_count`) for each finding. Search results and pagination count findings, not reports. The per-SBOM view continues to show the original records.
+The global Keys API returns the contributing `source_sbom_ids` and their count (`sboms_count`) for each finding. Search results and pagination count findings, not reports. Selecting material with `q=asset_type=related-crypto-material` works the same way as the Keys tab. A filter on several source SBOMs groups only the matching reports; selecting one SBOM by ID returns its original records.
 
 === Columns
 
@@ -66,7 +66,7 @@ The global Keys API returns the contributing `source_sbom_ids` and their count (
 | The compliance verdict: *Compliant*, *Warning*, or *Non-compliant*. See <<compliance-badges>>.
 
 | *Packages*
-| Number of packages in the SBOM that use this cryptographic asset (via `Generates` relationships).
+| Number of package-to-asset `Generates` relationships. For a grouped Keys finding, this counts relationships across its contributing SBOMs, not just the representative SBOM.
 
 | *SBOMs*
 | For algorithms, the number of distinct SBOMs that contain an algorithm with the same name. For a global Keys finding, the number of SBOMs reporting that finding.

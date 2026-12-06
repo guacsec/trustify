@@ -5,15 +5,16 @@ use crate::{
     Error,
     crypto::{
         model::{
-            AlgorithmPolicyResult, CryptoAlgorithmSummary, CryptoSummary, PolicyEvaluationResponse,
-            PolicySummaryResult, RemediationMapping,
+            AlgorithmPolicyResult, CryptoAlgorithmSummary, CryptoInventoryFinding, CryptoSummary,
+            PolicyEvaluationResponse, PolicySummaryResult, RemediationMapping,
         },
         service::policy::{PolicyVerdict, evaluate_algorithm},
     },
 };
 use sea_orm::{
     ColumnTrait, Condition, ConnectionTrait, EntityTrait, FromQueryResult, JoinType, LoaderTrait,
-    QueryFilter, QueryOrder, QuerySelect, RelationTrait, sea_query::Expr,
+    QueryFilter, QueryOrder, QuerySelect, RelationTrait,
+    sea_query::{Expr, ExprTrait, extension::postgres::PgFunc},
 };
 use std::collections::{HashMap, HashSet};
 use tracing::instrument;
@@ -40,6 +41,17 @@ struct InventoryRow {
     source_sbom_ids: Vec<Uuid>,
 }
 
+impl InventoryRow {
+    /// Every source of this finding, or just the occurrence itself for an ungrouped row.
+    fn sources(&self) -> &[Uuid] {
+        if self.source_sbom_ids.is_empty() {
+            std::slice::from_ref(&self.crypto.sbom_id)
+        } else {
+            &self.source_sbom_ids
+        }
+    }
+}
+
 pub struct CryptoService {
     cache: PaginationCache,
 }
@@ -53,12 +65,28 @@ impl CryptoService {
     #[instrument(skip_all, err(level = tracing::Level::INFO))]
     pub async fn list_algorithms<C: ConnectionTrait>(
         &self,
-        mut query: Query,
+        query: Query,
         paginated: impl Pagination,
         asset_type: Option<CryptoAssetType>,
         sbom_id: Option<Uuid>,
         connection: &C,
     ) -> Result<PaginatedResults<CryptoAlgorithmSummary>, Error> {
+        Ok(self
+            .list_inventory(query, paginated, asset_type, sbom_id, connection)
+            .await?
+            .map(|finding| finding.summary))
+    }
+
+    /// List inventory findings, retaining the contributing SBOMs for grouped Keys results.
+    #[instrument(skip_all, err(level = tracing::Level::INFO))]
+    pub async fn list_inventory<C: ConnectionTrait>(
+        &self,
+        mut query: Query,
+        paginated: impl Pagination,
+        asset_type: Option<CryptoAssetType>,
+        sbom_id: Option<Uuid>,
+        connection: &C,
+    ) -> Result<PaginatedResults<CryptoInventoryFinding>, Error> {
         let mut select = sbom_crypto::Entity::find()
             .join(JoinType::InnerJoin, sbom_node::Relation::Crypto.def().rev());
 
@@ -72,9 +100,7 @@ impl CryptoService {
 
         let columns = Columns::from_entity::<sbom_crypto::Entity>()
             .add_columns(Columns::from_entity::<sbom_node::Entity>());
-        let global_keys = asset_type == Some(CryptoAssetType::RelatedCryptoMaterial)
-            && sbom_id.is_none()
-            && query.get_constraint_for_field("sbom_id").is_none();
+        let global_keys = key_findings::is_global(&query, asset_type, sbom_id);
         let select = if global_keys {
             let filter = Query {
                 q: std::mem::take(&mut query.q),
@@ -110,7 +136,8 @@ impl CryptoService {
 
         let algorithms = items
             .into_iter()
-            .map(|row| {
+            .zip(pkg_counts)
+            .map(|(row, packages_count)| {
                 let InventoryRow {
                     crypto,
                     name,
@@ -122,10 +149,6 @@ impl CryptoService {
                     .get("primitive")
                     .and_then(|p| p.as_str())
                     .map(String::from);
-                let pc = pkg_counts
-                    .get(&(crypto.sbom_id, crypto.node_id.clone()))
-                    .copied()
-                    .unwrap_or(0);
                 let sc = if global_keys {
                     source_sbom_ids.len() as i64
                 } else {
@@ -139,19 +162,21 @@ impl CryptoService {
                 } else {
                     None
                 };
-                CryptoAlgorithmSummary {
-                    sbom_id: crypto.sbom_id,
-                    node_id: crypto.node_id,
-                    name,
-                    asset_type: crypto.asset_type,
-                    oid: crypto.oid,
-                    primitive,
-                    policy_status: verdict,
-                    properties: crypto.properties,
-                    packages_count: pc,
-                    sboms_count: sc,
+                CryptoInventoryFinding {
+                    summary: CryptoAlgorithmSummary {
+                        sbom_id: crypto.sbom_id,
+                        node_id: crypto.node_id,
+                        name,
+                        asset_type: crypto.asset_type,
+                        oid: crypto.oid,
+                        primitive,
+                        policy_status: verdict,
+                        properties: crypto.properties,
+                        packages_count,
+                        sboms_count: sc,
+                        recommendation,
+                    },
                     source_sbom_ids,
-                    recommendation,
                 }
             })
             .collect();
@@ -232,7 +257,7 @@ impl CryptoService {
         })
     }
 
-    /// Count packages related to each crypto asset via Generates relationship.
+    /// Count package-to-asset Generates relationships from all contributing reports for each row.
     ///
     /// Only real packages (nodes with an `sbom_package` row) are counted: other kinds of nodes
     /// (e.g. a CycloneDX machine-learning model) may also generate a crypto asset.
@@ -240,18 +265,21 @@ impl CryptoService {
         &self,
         items: &[InventoryRow],
         connection: &C,
-    ) -> Result<HashMap<(Uuid, String), i64>, Error> {
+    ) -> Result<Vec<i64>, Error> {
         if items.is_empty() {
-            return Ok(HashMap::new());
+            return Ok(Vec::new());
         }
 
         let mut condition = Condition::any();
-        for InventoryRow { crypto: item, .. } in items {
-            condition = condition.add(
-                Condition::all()
-                    .add(package_relates_to_package::Column::SbomId.eq(item.sbom_id))
-                    .add(package_relates_to_package::Column::RightNodeId.eq(item.node_id.clone())),
-            );
+        for row in items {
+            let source_sboms = Expr::col((
+                package_relates_to_package::Entity,
+                package_relates_to_package::Column::SbomId,
+            ))
+            .eq(PgFunc::any(row.sources().to_vec()));
+            condition = condition.add(Condition::all().add(source_sboms).add(
+                package_relates_to_package::Column::RightNodeId.eq(row.crypto.node_id.clone()),
+            ));
         }
 
         let rows: Vec<(Uuid, String, i64)> = package_relates_to_package::Entity::find()
@@ -280,9 +308,18 @@ impl CryptoService {
             .all(connection)
             .await?;
 
-        Ok(rows
-            .into_iter()
-            .map(|(sbom_id, node_id, count)| ((sbom_id, node_id), count))
+        let by_occurrence: HashMap<_, _> = rows
+            .iter()
+            .map(|(sbom, node, count)| ((*sbom, node.as_str()), *count))
+            .collect();
+        Ok(items
+            .iter()
+            .map(|row| {
+                row.sources()
+                    .iter()
+                    .filter_map(|id| by_occurrence.get(&(*id, row.crypto.node_id.as_str())))
+                    .sum()
+            })
             .collect())
     }
 
