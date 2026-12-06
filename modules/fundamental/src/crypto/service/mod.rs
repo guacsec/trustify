@@ -28,7 +28,7 @@ use trustify_common::{
 };
 use trustify_entity::{
     crypto_remediation, package_relates_to_package, relationship::Relationship, sbom_crypto,
-    sbom_crypto::CryptoAssetType, sbom_node, sbom_package,
+    sbom_crypto::CryptoAssetType, sbom_node,
 };
 use uuid::Uuid;
 
@@ -119,7 +119,13 @@ impl CryptoService {
             .limiting_as::<InventoryRow>(connection, paginated, &self.cache)?;
 
         let LimitedResult { items, total } = limiter.fetch().await?;
-        let total = total.requested(paginated.total()).await?;
+        // A new report can add a group immediately. A cached count could describe a
+        // different set of findings from the rows in this request's read snapshot.
+        let total = if global_keys && paginated.total() {
+            Some(total.uncached().await?)
+        } else {
+            total.requested(paginated.total()).await?
+        };
         let pkg_counts = self.batch_packages_count(&items, connection).await?;
         let names: Vec<_> = items
             .iter()
@@ -283,22 +289,16 @@ impl CryptoService {
         }
 
         let rows: Vec<(Uuid, String, i64)> = package_relates_to_package::Entity::find()
+            .join(
+                JoinType::InnerJoin,
+                package_relates_to_package::Relation::LeftPackage.def(),
+            )
             .select_only()
             .column(package_relates_to_package::Column::SbomId)
             .column(package_relates_to_package::Column::RightNodeId)
             .column_as(
                 package_relates_to_package::Column::LeftNodeId.count(),
                 "packages_count",
-            )
-            .join(
-                JoinType::InnerJoin,
-                package_relates_to_package::Entity::belongs_to(sbom_package::Entity)
-                    .from((
-                        package_relates_to_package::Column::SbomId,
-                        package_relates_to_package::Column::LeftNodeId,
-                    ))
-                    .to((sbom_package::Column::SbomId, sbom_package::Column::NodeId))
-                    .into(),
             )
             .filter(condition)
             .filter(package_relates_to_package::Column::Relationship.eq(Relationship::Generates))
