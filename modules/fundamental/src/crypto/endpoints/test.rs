@@ -129,6 +129,117 @@ async fn list_algorithms_with_asset_type_filter(
     Ok(())
 }
 
+/// Only equivalent material findings with an identifiable, shared source project may merge.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn deduplicate_material_findings_across_reports(
+    ctx: &TrustifyContext,
+) -> Result<(), anyhow::Error> {
+    use serde_json::{Value, json};
+    use uuid::Uuid;
+
+    let material = |node: &str, kind: &str| {
+        json!({
+            "type": "cryptographic-asset", "bom-ref": node, "name": "BundleAnnotationKey",
+            "cryptoProperties": {
+                "assetType": "related-crypto-material", "relatedCryptoMaterialProperties": { "type": kind }
+            }
+        })
+    };
+    let ingest = async |purl: Option<&str>, components: Vec<Value>| -> anyhow::Result<Uuid> {
+        let mut root = json!({
+            "type": "application", "bom-ref": "root", "name": "github.com/sigstore/cosign/v3",
+            "version": "3.0.0", "publisher": "sigstore"
+        });
+        if let Some(purl) = purl {
+            root["purl"] = json!(purl);
+        }
+        let report = json!({
+            "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+            "serialNumber": format!("urn:uuid:{}", Uuid::new_v4()),
+            "metadata": { "component": root }, "components": components
+        });
+        Ok(ctx.ingest_json(report).await?.id.parse()?)
+    };
+    let project = Some("pkg:golang/github.com/sigstore/cosign/v3");
+    let shared = || material("shared", "secret-key");
+    let first = ingest(project, vec![shared(), material("other", "secret-key")]).await?;
+    let second = ingest(project, vec![shared(), material("other", "public-key")]).await?;
+    let mut unrelated = material("unrelated", "secret-key");
+    unrelated["name"] = json!("UnrelatedKey"); // excluded by the global name query
+    let fork = ingest(
+        Some("pkg:golang/github.com/acme/cosign/v3"),
+        vec![shared(), unrelated],
+    )
+    .await?;
+    let no_purl_a = ingest(None, vec![shared()]).await?;
+    let no_purl_b = ingest(None, vec![shared()]).await?;
+    assert_ne!(first, second);
+
+    let app = caller(ctx).await?;
+    let list = async |uri: &str| -> PaginatedResults<CryptoAlgorithmSummary> {
+        app.call_and_read_body_json(TestRequest::get().uri(uri).to_request())
+            .await
+    };
+    let keys = "/api/v3/crypto/algorithm?asset_type=related-crypto-material&total=true";
+    let query = "q=name%3DBundleAnnotationKey&sort=name:asc";
+    let expected = [
+        ("shared", "secret-key", vec![first, second]),
+        ("other", "secret-key", vec![first]),
+        ("other", "public-key", vec![second]),
+        ("shared", "secret-key", vec![fork]),
+        ("shared", "secret-key", vec![no_purl_a]),
+        ("shared", "secret-key", vec![no_purl_b]),
+    ];
+    let mut findings = Vec::new();
+    for offset in 0..=expected.len() {
+        let page = list(&format!("{keys}&{query}&limit=1&offset={offset}")).await;
+        assert_eq!(page.total, Some(expected.len() as u64));
+        assert_eq!(
+            page.items.len(),
+            usize::from(offset < expected.len()),
+            "offset {offset}"
+        );
+        findings.extend(page.items);
+    }
+    for (node, kind, mut sources) in expected {
+        let finding = findings
+            .iter()
+            .find(|f| {
+                f.node_id == node && f.properties["type"] == kind && sources.contains(&f.sbom_id)
+            })
+            .unwrap_or_else(|| panic!("missing {node}/{kind} from {sources:?} in {findings:?}"));
+        assert_eq!(finding.name, "BundleAnnotationKey");
+        assert_eq!(finding.sboms_count, sources.len() as i64);
+        let mut actual_sources = finding.source_sbom_ids.clone();
+        actual_sources.sort_unstable();
+        sources.sort_unstable();
+        assert_eq!(actual_sources, sources, "{node}/{kind}");
+    }
+
+    // Both ways to scope the list must return occurrences, not global representatives.
+    for (id, other_kind) in [(first, "secret-key"), (second, "public-key")] {
+        for uri in [
+            format!("/api/v3/sbom/{id}/crypto?total=true"),
+            format!("{keys}&q=sbom_id%3D{id}"),
+        ] {
+            let page = list(&uri).await;
+            assert_eq!(page.total, Some(2));
+            assert_eq!(page.items.len(), 2);
+            for (node, kind) in [("shared", "secret-key"), ("other", other_kind)] {
+                let finding = page.items.iter().find(|f| f.node_id == node).unwrap();
+                assert_eq!(finding.sbom_id, id);
+                assert_eq!(finding.properties["type"], kind);
+                assert!(
+                    finding.source_sbom_ids.is_empty(),
+                    "scoped rows are not groups"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Verifies that the summary endpoint returns correct aggregate KPI metrics.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]

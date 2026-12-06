@@ -21,6 +21,9 @@ pub struct CryptoAlgorithmSummary {
     pub policy_status: PolicyVerdict,
     pub packages_count: i64,
     pub sboms_count: i64,
+    /// Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_sbom_ids: Vec<Uuid>,
     /// NIST PQC replacement recommendation for this algorithm, if a mapping exists.
     #[schema(required)]
     pub recommendation: Option<String>,
