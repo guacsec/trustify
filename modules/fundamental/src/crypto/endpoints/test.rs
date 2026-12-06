@@ -1,18 +1,20 @@
 use crate::{
     crypto::model::{
-        CryptoAlgorithmSummary, CryptoSummary, PolicyEvaluationRequest, PolicyEvaluationResponse,
-        RemediationMapping,
+        CryptoAlgorithmSummary, CryptoInventoryFinding, CryptoSummary, PolicyEvaluationRequest,
+        PolicyEvaluationResponse, RemediationMapping,
     },
     crypto::service::policy::PolicyVerdict,
     test::caller,
 };
 use actix_http::StatusCode;
 use actix_web::test::TestRequest;
+use serde_json::{Value, json};
 use test_context::test_context;
 use test_log::test;
 use trustify_common::model::PaginatedResults;
 use trustify_module_ingestor::model::IngestResult;
 use trustify_test_context::{TrustifyContext, call::CallService, document_bytes};
+use uuid::Uuid;
 
 async fn ingest_cbom(app: &impl CallService) -> IngestResult {
     let request = TestRequest::post()
@@ -129,37 +131,50 @@ async fn list_algorithms_with_asset_type_filter(
     Ok(())
 }
 
+fn material(node: &str, kind: &str) -> Value {
+    json!({
+        "type": "cryptographic-asset", "bom-ref": node, "name": "BundleAnnotationKey",
+        "cryptoProperties": {
+            "assetType": "related-crypto-material", "relatedCryptoMaterialProperties": {"type": kind}
+        }
+    })
+}
+
+fn material_report(purl: Option<&str>, components: Vec<Value>) -> Value {
+    let mut root = json!({
+        "type": "application", "bom-ref": "root", "name": "github.com/sigstore/cosign/v3",
+        "version": "3.0.0", "publisher": "sigstore"
+    });
+    if let Some(purl) = purl {
+        root["purl"] = json!(purl);
+    }
+    json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "serialNumber": format!("urn:uuid:{}", Uuid::new_v4()),
+        "metadata": { "component": root }, "components": components
+    })
+}
+
+async fn list_findings(
+    app: &impl CallService,
+    uri: &str,
+) -> PaginatedResults<CryptoInventoryFinding> {
+    app.call_and_read_body_json(TestRequest::get().uri(uri).to_request())
+        .await
+}
+
 /// Only equivalent material findings with an identifiable, shared source project may merge.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
 async fn deduplicate_material_findings_across_reports(
     ctx: &TrustifyContext,
 ) -> Result<(), anyhow::Error> {
-    use serde_json::{Value, json};
-    use uuid::Uuid;
-
-    let material = |node: &str, kind: &str| {
-        json!({
-            "type": "cryptographic-asset", "bom-ref": node, "name": "BundleAnnotationKey",
-            "cryptoProperties": {
-                "assetType": "related-crypto-material", "relatedCryptoMaterialProperties": { "type": kind }
-            }
-        })
-    };
     let ingest = async |purl: Option<&str>, components: Vec<Value>| -> anyhow::Result<Uuid> {
-        let mut root = json!({
-            "type": "application", "bom-ref": "root", "name": "github.com/sigstore/cosign/v3",
-            "version": "3.0.0", "publisher": "sigstore"
-        });
-        if let Some(purl) = purl {
-            root["purl"] = json!(purl);
-        }
-        let report = json!({
-            "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
-            "serialNumber": format!("urn:uuid:{}", Uuid::new_v4()),
-            "metadata": { "component": root }, "components": components
-        });
-        Ok(ctx.ingest_json(report).await?.id.parse()?)
+        Ok(ctx
+            .ingest_json(material_report(purl, components))
+            .await?
+            .id
+            .parse()?)
     };
     let project = Some("pkg:golang/github.com/sigstore/cosign/v3");
     let shared = || material("shared", "secret-key");
@@ -177,10 +192,6 @@ async fn deduplicate_material_findings_across_reports(
     assert_ne!(first, second);
 
     let app = caller(ctx).await?;
-    let list = async |uri: &str| -> PaginatedResults<CryptoAlgorithmSummary> {
-        app.call_and_read_body_json(TestRequest::get().uri(uri).to_request())
-            .await
-    };
     let keys = "/api/v3/crypto/algorithm?asset_type=related-crypto-material&total=true";
     let query = "q=name%3DBundleAnnotationKey&sort=name:asc";
     let expected = [
@@ -193,7 +204,7 @@ async fn deduplicate_material_findings_across_reports(
     ];
     let mut findings = Vec::new();
     for offset in 0..=expected.len() {
-        let page = list(&format!("{keys}&{query}&limit=1&offset={offset}")).await;
+        let page = list_findings(&app, &format!("{keys}&{query}&limit=1&offset={offset}")).await;
         assert_eq!(page.total, Some(expected.len() as u64));
         assert_eq!(
             page.items.len(),
@@ -206,11 +217,13 @@ async fn deduplicate_material_findings_across_reports(
         let finding = findings
             .iter()
             .find(|f| {
-                f.node_id == node && f.properties["type"] == kind && sources.contains(&f.sbom_id)
+                f.summary.node_id == node
+                    && f.summary.properties["type"] == kind
+                    && sources.contains(&f.summary.sbom_id)
             })
             .unwrap_or_else(|| panic!("missing {node}/{kind} from {sources:?} in {findings:?}"));
-        assert_eq!(finding.name, "BundleAnnotationKey");
-        assert_eq!(finding.sboms_count, sources.len() as i64);
+        assert_eq!(finding.summary.name, "BundleAnnotationKey");
+        assert_eq!(finding.summary.sboms_count, sources.len() as i64);
         let mut actual_sources = finding.source_sbom_ids.clone();
         actual_sources.sort_unstable();
         sources.sort_unstable();
@@ -223,13 +236,17 @@ async fn deduplicate_material_findings_across_reports(
             format!("/api/v3/sbom/{id}/crypto?total=true"),
             format!("{keys}&q=sbom_id%3D{id}"),
         ] {
-            let page = list(&uri).await;
+            let page = list_findings(&app, &uri).await;
             assert_eq!(page.total, Some(2));
             assert_eq!(page.items.len(), 2);
             for (node, kind) in [("shared", "secret-key"), ("other", other_kind)] {
-                let finding = page.items.iter().find(|f| f.node_id == node).unwrap();
-                assert_eq!(finding.sbom_id, id);
-                assert_eq!(finding.properties["type"], kind);
+                let finding = page
+                    .items
+                    .iter()
+                    .find(|f| f.summary.node_id == node)
+                    .unwrap();
+                assert_eq!(finding.summary.sbom_id, id);
+                assert_eq!(finding.summary.properties["type"], kind);
                 assert!(
                     finding.source_sbom_ids.is_empty(),
                     "scoped rows are not groups"
@@ -237,6 +254,90 @@ async fn deduplicate_material_findings_across_reports(
             }
         }
     }
+    Ok(())
+}
+
+/// SBOM predicates select source occurrences before grouping, including their package counts.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn material_inventory_counts_only_matching_sources(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let ingest = async |purl: &str, generators: &[&str]| -> anyhow::Result<Uuid> {
+        let mut components = vec![
+            material("key", "secret-key"),
+            json!({
+                "type": "cryptographic-asset", "bom-ref": "aes", "name": "AES",
+                "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "ae"}}
+            }),
+        ];
+        // This package generates a different asset in the same report, not the key.
+        let mut dependencies = vec![json!({"ref": "root", "provides": ["aes"]})];
+        for pkg in generators {
+            components.push(json!({"type": "library", "bom-ref": pkg, "name": pkg}));
+            dependencies.push(json!({"ref": pkg, "provides": ["key"]}));
+        }
+        let mut report = material_report(Some(purl), components);
+        report["dependencies"] = json!(dependencies);
+        Ok(ctx.ingest_json(report).await?.id.parse()?)
+    };
+    let project = "pkg:golang/github.com/sigstore/cosign/v3";
+    let a = ingest(project, &["lib-a"]).await?;
+    let b = ingest(project, &["lib-b", "lib-c"]).await?;
+    let c = ingest(project, &["lib-d"]).await?;
+    // Same bom-ref, name and key properties, but not a source of the same finding.
+    let fork = ingest("pkg:golang/github.com/acme/cosign/v3", &["lib-fork"]).await?;
+
+    let app = caller(ctx).await?;
+    let inventory = "/api/v3/crypto/algorithm?total=true";
+    let keys = "asset_type=related-crypto-material";
+    for (filter, expected) in [
+        // q alone selects material (not AES) and groups it.
+        (
+            "q=asset_type%3Drelated-crypto-material".to_string(),
+            vec![(vec![a, b, c], 4), (vec![fork], 1)],
+        ),
+        (
+            format!("{keys}&q=sbom_id%3D{a}%7C{b}"),
+            vec![(vec![a, b], 3)],
+        ),
+        (
+            format!("{keys}&q=sbom_id%21%3D{c}"),
+            vec![(vec![a, b], 3), (vec![fork], 1)],
+        ),
+    ] {
+        let page = list_findings(&app, &format!("{inventory}&{filter}")).await;
+        assert_eq!(page.total, Some(expected.len() as u64), "{filter}");
+        assert_eq!(page.items.len(), expected.len(), "{filter}");
+        for (mut sources, packages) in expected {
+            let row = page
+                .items
+                .iter()
+                .find(|f| sources.contains(&f.summary.sbom_id))
+                .expect("missing source group");
+            let mut actual = row.source_sbom_ids.clone();
+            actual.sort_unstable();
+            sources.sort_unstable();
+            assert_eq!(actual, sources, "{filter}");
+            assert_eq!(row.summary.node_id, "key");
+            assert_eq!(row.summary.sboms_count, sources.len() as i64);
+            assert_eq!(
+                row.summary.packages_count, packages,
+                "{filter}: {sources:?}"
+            );
+        }
+    }
+
+    // One exact SBOM returns a local occurrence, not a grouped inventory finding.
+    let page = list_findings(&app, &format!("{inventory}&{keys}&q=sbom_id%3D{b}")).await;
+    assert_eq!(page.total, Some(1));
+    let [row] = page.items.as_slice() else {
+        panic!("expected a single occurrence")
+    };
+    assert_eq!(row.summary.sbom_id, b);
+    assert_eq!(row.summary.node_id, "key");
+    assert!(row.source_sbom_ids.is_empty());
+    assert_eq!(row.summary.packages_count, 2);
     Ok(())
 }
 
@@ -545,8 +646,6 @@ async fn list_algorithms_includes_preloaded_recommendation(
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
 async fn packages_count_ignores_non_packages(ctx: &TrustifyContext) -> Result<(), anyhow::Error> {
-    use serde_json::{Value, json};
-
     // Given a CBOM where `crypto-library` (a package) provides AES
     let mut cbom: Value =
         serde_json::from_slice(&document_bytes("cyclonedx/cryptographic/cbom.json").await?)?;
