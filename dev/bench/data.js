@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796589205862,
+  "lastUpdate": 1796598850430,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26035,6 +26035,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "gilles@redhat.com",
+            "name": "gildub",
+            "username": "gildub"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": false,
+          "id": "b084f7a120a9be21817a1977a7467e62c575c8ff",
+          "message": "test(crypto): clarify expected generating package counts\n\nUse explicit expected counts for grouped and scoped findings.\n\nRefs: TC-7480\nAssisted-by: goose",
+          "timestamp": "2026-12-06T22:10:48Z",
+          "tree_id": "587c56546d3adfe158ba48dec7443891e5835189",
+          "url": "https://github.com/guacsec/trustify/commit/b084f7a120a9be21817a1977a7467e62c575c8ff"
+        },
+        "date": 1796598847448,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
