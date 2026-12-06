@@ -241,7 +241,10 @@ async fn deduplicate_material_findings_across_reports(
         assert_eq!(finding.summary.sboms_count, sources.len() as i64);
         let generated = node == "shared" && sources.contains(&second);
         assert_eq!(finding.summary.has_package_purl, generated);
-        assert_eq!(finding.summary.packages_count, i64::from(generated));
+        assert_eq!(
+            finding.summary.packages_count,
+            if generated { 1 } else { 0 }
+        );
         let mut actual_sources = finding.source_sbom_ids.clone();
         actual_sources.sort_unstable();
         sources.sort_unstable();
@@ -267,7 +270,10 @@ async fn deduplicate_material_findings_across_reports(
                 assert_eq!(finding.summary.properties["type"], kind);
                 let generated = node == "shared" && id == second;
                 assert_eq!(finding.summary.has_package_purl, generated);
-                assert_eq!(finding.summary.packages_count, i64::from(generated));
+                assert_eq!(
+                    finding.summary.packages_count,
+                    if generated { 1 } else { 0 }
+                );
                 assert!(
                     finding.source_sbom_ids.is_empty(),
                     "scoped rows are not groups"
