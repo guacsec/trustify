@@ -86,8 +86,9 @@ The inventory table supports:
 
 === Blast radius links
 
-The *Packages* and *SBOMs* columns display clickable counts.
-These indicate the blast radius of each cryptographic asset — how many software packages depend on the algorithm and how many SBOMs contain it.
+The *Packages* count (`packages_count`) includes generating packages even when they have no PURL.
+The inventory API also returns `has_package_purl`: it is true if any of those packages has a PURL, so clients can offer a link to the PURL-based *Packages* page.
+For example, a single generating library without a PURL yields `packages_count: 1` and `has_package_purl: false`.
 
 [#compliance-badges]
 == Compliance status badges
