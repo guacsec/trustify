@@ -7133,6 +7133,12 @@ components:
         sboms_count:
           type: integer
           format: int64
+        source_sbom_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
     CryptoAssetType:
       type: string
       description: |-
@@ -8658,6 +8664,12 @@ components:
               sboms_count:
                 type: integer
                 format: int64
+              source_sbom_ids:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+                description: Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
         total:
           type:
           - integer

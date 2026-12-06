@@ -40,6 +40,10 @@ Two tabs filter the table by asset type:
 * *Algorithms* — shows `algorithm` type assets (ciphers, hash functions, key-agreement schemes, digital signatures).
 * *Keys* — shows `related-crypto-material` type assets (keys, tokens, certificates, and other cryptographic material).
 
+In the global *Keys* inventory, repeat reports of a finding appear once. Reports must describe the same package (matching qualified PURL and package version) and agree on the component reference, name, OID, material properties, and recorded checksums. If the report does not identify a single package by PURL, its findings stay separate. Grouping reports does not establish that two physical keys are the same.
+
+The global Keys API returns the contributing `source_sbom_ids` and their count (`sboms_count`) for each finding. Search results and pagination count findings, not reports. The per-SBOM view continues to show the original records.
+
 === Columns
 
 [cols="1,2"]
@@ -65,7 +69,7 @@ Two tabs filter the table by asset type:
 | Number of packages in the SBOM that use this cryptographic asset (via `Generates` relationships).
 
 | *SBOMs*
-| Number of distinct SBOMs that contain an algorithm with the same name.
+| For algorithms, the number of distinct SBOMs that contain an algorithm with the same name. For a global Keys finding, the number of SBOMs reporting that finding.
 
 | *Recommendation*
 | The PQC replacement guidance, populated from bundled <<remediation-mappings,remediation mappings>>.
