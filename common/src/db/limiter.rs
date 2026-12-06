@@ -88,6 +88,12 @@ where
             .await
     }
 
+    /// Count on the current database connection without reading or populating the TTL cache.
+    #[instrument(skip(self), err(level=tracing::Level::INFO))]
+    pub async fn uncached(self) -> Result<u64, DbErr> {
+        self.paginator.num_items().await
+    }
+
     /// Compute the total only if requested.
     #[instrument(skip(self), err(level=tracing::Level::INFO))]
     pub async fn requested(self, requested: bool) -> Result<Option<u64>, DbErr> {
