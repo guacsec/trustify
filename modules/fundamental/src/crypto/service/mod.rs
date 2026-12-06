@@ -119,7 +119,13 @@ impl CryptoService {
             .limiting_as::<InventoryRow>(connection, paginated, &self.cache)?;
 
         let LimitedResult { items, total } = limiter.fetch().await?;
-        let total = total.requested(paginated.total()).await?;
+        // A new report can add a group immediately. A cached count could describe a
+        // different set of findings from the rows in this request's read snapshot.
+        let total = if global_keys && paginated.total() {
+            Some(total.uncached().await?)
+        } else {
+            total.requested(paginated.total()).await?
+        };
         let pkg_counts = self.batch_packages_count(&items, connection).await?;
         let names: Vec<_> = items
             .iter()
@@ -283,6 +289,10 @@ impl CryptoService {
         }
 
         let rows: Vec<(Uuid, String, i64)> = package_relates_to_package::Entity::find()
+            .join(
+                JoinType::InnerJoin,
+                package_relates_to_package::Relation::LeftPackage.def(),
+            )
             .select_only()
             .column(package_relates_to_package::Column::SbomId)
             .column(package_relates_to_package::Column::RightNodeId)

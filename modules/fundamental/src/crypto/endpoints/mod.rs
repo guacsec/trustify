@@ -6,6 +6,7 @@ use crate::crypto::{
     service::CryptoService,
 };
 use actix_web::{HttpResponse, Responder, get, post, web};
+use sea_orm::IsolationLevel;
 use trustify_auth::{ReadSbom, authorizer::Require};
 use trustify_common::{
     db::{self, pagination_cache::PaginationCache, query::Query},
@@ -58,7 +59,10 @@ pub async fn list_algorithms(
     web::Query(filter): web::Query<CryptoFilterParams>,
     _: Require<ReadSbom>,
 ) -> actix_web::Result<impl Responder> {
-    let tx = db.begin().await?;
+    // Keep the page and its live grouped count on the same read-only snapshot.
+    let tx = db
+        .begin_with_config(Some(IsolationLevel::RepeatableRead), None)
+        .await?;
     Ok(HttpResponse::Ok().json(
         state
             .list_inventory(search, paginated, filter.asset_type, None, &tx)
