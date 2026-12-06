@@ -52,6 +52,12 @@ impl InventoryRow {
     }
 }
 
+#[derive(Default)]
+struct GeneratingPackages {
+    count: i64,
+    has_purl: bool,
+}
+
 pub struct CryptoService {
     cache: PaginationCache,
 }
@@ -143,7 +149,7 @@ impl CryptoService {
         let algorithms = items
             .into_iter()
             .zip(pkg_counts)
-            .map(|(row, packages_count)| {
+            .map(|(row, packages)| {
                 let InventoryRow {
                     crypto,
                     name,
@@ -178,7 +184,8 @@ impl CryptoService {
                         primitive,
                         policy_status: verdict,
                         properties: crypto.properties,
-                        packages_count,
+                        packages_count: packages.count,
+                        has_package_purl: packages.has_purl,
                         sboms_count: sc,
                         recommendation,
                     },
@@ -271,7 +278,7 @@ impl CryptoService {
         &self,
         items: &[InventoryRow],
         connection: &C,
-    ) -> Result<Vec<i64>, Error> {
+    ) -> Result<Vec<GeneratingPackages>, Error> {
         if items.is_empty() {
             return Ok(Vec::new());
         }
@@ -288,7 +295,7 @@ impl CryptoService {
             ));
         }
 
-        let rows: Vec<(Uuid, String, i64)> = package_relates_to_package::Entity::find()
+        let rows: Vec<(Uuid, String, i64, bool)> = package_relates_to_package::Entity::find()
             .join(
                 JoinType::InnerJoin,
                 package_relates_to_package::Relation::LeftPackage.def(),
@@ -304,13 +311,22 @@ impl CryptoService {
             .filter(package_relates_to_package::Column::Relationship.eq(Relationship::Generates))
             .group_by(package_relates_to_package::Column::SbomId)
             .group_by(package_relates_to_package::Column::RightNodeId)
+            // EXISTS leaves the Generates rows intact: multiple PURLs on one package count once.
+            .column_as(
+                Expr::cust(
+                    "bool_or(EXISTS (SELECT 1 FROM sbom_node_purl_ref p \
+                    WHERE (p.sbom_id, p.node_id) = (package_relates_to_package.sbom_id, \
+                    package_relates_to_package.left_node_id)))",
+                ),
+                "has_package_purl",
+            )
             .into_tuple()
             .all(connection)
             .await?;
 
         let by_occurrence: HashMap<_, _> = rows
             .iter()
-            .map(|(sbom, node, count)| ((*sbom, node.as_str()), *count))
+            .map(|(sbom, node, count, has_purl)| ((*sbom, node.as_str()), (*count, *has_purl)))
             .collect();
         Ok(items
             .iter()
@@ -318,7 +334,14 @@ impl CryptoService {
                 row.sources()
                     .iter()
                     .filter_map(|id| by_occurrence.get(&(*id, row.crypto.node_id.as_str())))
-                    .sum()
+                    .fold(
+                        GeneratingPackages::default(),
+                        |mut packages, &(count, has_purl)| {
+                            packages.count += count;
+                            packages.has_purl |= has_purl;
+                            packages
+                        },
+                    )
             })
             .collect())
     }
