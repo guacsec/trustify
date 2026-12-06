@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796566650928,
+  "lastUpdate": 1796589205862,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26006,6 +26006,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "gilles@redhat.com",
+            "name": "gildub",
+            "username": "gildub"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": true,
+          "id": "dba065f1be85983eb0257a8ca125cb3cfcff98f8",
+          "message": "fix(crypto): count grouped key findings on the current read snapshot\n\nBypass the pagination total cache for grouped key searches only. Use the composite LeftPackage relation when counting generators, and cover both stale totals and non-package generators across source reports.\n\nAddresses TC-7478 (backport review on #2969).\n\nAssisted-by: Goose - gpt-6.2-astra",
+          "timestamp": "2026-12-06T19:28:04Z",
+          "tree_id": "d0718256395f38258de7c3037e2c1256aa160ea7",
+          "url": "https://github.com/guacsec/trustify/commit/dba065f1be85983eb0257a8ca125cb3cfcff98f8"
+        },
+        "date": 1796589201614,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
