@@ -21,12 +21,19 @@ pub struct CryptoAlgorithmSummary {
     pub policy_status: PolicyVerdict,
     pub packages_count: i64,
     pub sboms_count: i64,
-    /// Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub source_sbom_ids: Vec<Uuid>,
     /// NIST PQC replacement recommendation for this algorithm, if a mapping exists.
     #[schema(required)]
     pub recommendation: Option<String>,
+}
+
+/// An inventory result: the existing summary plus optional provenance for grouped findings.
+#[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
+pub struct CryptoInventoryFinding {
+    #[serde(flatten)]
+    pub summary: CryptoAlgorithmSummary,
+    /// Distinct source SBOMs for a grouped Keys inventory finding, including the representative `sbom_id`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_sbom_ids: Vec<Uuid>,
 }
 
 /// Aggregate KPI metrics for cryptographic assets across all SBOMs.
@@ -81,4 +88,39 @@ pub struct RemediationMapping {
     pub replacement_standard: Option<String>,
     #[schema(required)]
     pub replacement_primitive: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, to_value};
+
+    /// Existing Rust literals need no provenance, and inventory provenance is additive on the wire.
+    #[test]
+    fn inventory_preserves_summary_contract() -> serde_json::Result<()> {
+        let sbom_id = Uuid::from_u128(1);
+        let summary = CryptoAlgorithmSummary {
+            sbom_id,
+            node_id: "key/1".into(),
+            name: "BundleAnnotationKey".into(),
+            asset_type: CryptoAssetType::RelatedCryptoMaterial,
+            oid: None,
+            primitive: None,
+            properties: json!({"type": "key"}),
+            policy_status: PolicyVerdict::Warning,
+            packages_count: 0,
+            sboms_count: 1,
+            recommendation: None,
+        };
+        let mut expected = to_value(&summary)?;
+        let mut finding = CryptoInventoryFinding {
+            summary,
+            source_sbom_ids: Vec::new(),
+        };
+        assert_eq!(to_value(&finding)?, expected);
+        finding.source_sbom_ids.push(sbom_id);
+        expected["source_sbom_ids"] = json!([sbom_id]);
+        assert_eq!(to_value(&finding)?, expected);
+        Ok(())
+    }
 }

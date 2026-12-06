@@ -1,7 +1,7 @@
 use crate::crypto::{
     model::{
-        CryptoAlgorithmSummary, CryptoSummary, PolicyEvaluationRequest, PolicyEvaluationResponse,
-        RemediationMapping,
+        CryptoAlgorithmSummary, CryptoInventoryFinding, CryptoSummary, PolicyEvaluationRequest,
+        PolicyEvaluationResponse, RemediationMapping,
     },
     service::CryptoService,
 };
@@ -46,7 +46,7 @@ struct CryptoFilterParams {
         CryptoFilterParams,
     ),
     responses(
-        (status = 200, description = "Matching crypto algorithms", body = PaginatedResults<CryptoAlgorithmSummary>),
+        (status = 200, description = "Matching crypto algorithms", body = PaginatedResults<CryptoInventoryFinding>),
     ),
 )]
 #[get("/v3/crypto/algorithm")]
@@ -61,7 +61,7 @@ pub async fn list_algorithms(
     let tx = db.begin().await?;
     Ok(HttpResponse::Ok().json(
         state
-            .list_algorithms(search, paginated, filter.asset_type, None, &tx)
+            .list_inventory(search, paginated, filter.asset_type, None, &tx)
             .await?,
     ))
 }
