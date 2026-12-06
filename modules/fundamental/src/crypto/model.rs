@@ -20,6 +20,8 @@ pub struct CryptoAlgorithmSummary {
     pub properties: serde_json::Value,
     pub policy_status: PolicyVerdict,
     pub packages_count: i64,
+    /// Whether any generating package counted for this finding has a PURL.
+    pub has_package_purl: bool,
     pub sboms_count: i64,
     /// NIST PQC replacement recommendation for this algorithm, if a mapping exists.
     #[schema(required)]
@@ -109,6 +111,7 @@ mod tests {
             properties: json!({"type": "key"}),
             policy_status: PolicyVerdict::Warning,
             packages_count: 0,
+            has_package_purl: false,
             sboms_count: 1,
             recommendation: None,
         };

@@ -5498,11 +5498,15 @@ components:
       - properties
       - policy_status
       - packages_count
+      - has_package_purl
       - sboms_count
       - recommendation
       properties:
         asset_type:
           $ref: '#/components/schemas/CryptoAssetType'
+        has_package_purl:
+          type: boolean
+          description: Whether any generating package counted for this finding has a PURL.
         name:
           type: string
         node_id:
@@ -6555,11 +6559,15 @@ components:
             - properties
             - policy_status
             - packages_count
+            - has_package_purl
             - sboms_count
             - recommendation
             properties:
               asset_type:
                 $ref: '#/components/schemas/CryptoAssetType'
+              has_package_purl:
+                type: boolean
+                description: Whether any generating package counted for this finding has a PURL.
               name:
                 type: string
               node_id:
