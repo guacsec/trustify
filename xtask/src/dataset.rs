@@ -20,7 +20,7 @@ use trustify_db::embedded;
 use trustify_module_correlation::{
     extractor::Extractors,
     model::ExtractionLag,
-    service::{extraction, freshness, tuning::WorkerConfig},
+    service::{extraction, freshness, projection, tuning::WorkerConfig},
 };
 use trustify_module_importer::{
     model::{
@@ -72,7 +72,7 @@ pub struct GenerateDump {
     #[arg(long, conflicts_with = "input")]
     fetch_retries: Option<usize>,
 
-    /// Skip correlation extraction before writing the dump.
+    /// Skip correlation extraction and verdict computation before writing the dump.
     #[arg(long)]
     no_correlation: bool,
 
@@ -90,7 +90,7 @@ pub struct GenerateDump {
 /// Drain the fixed input set. An idle worker may exit while others hold claims; those
 /// workers keep draining any follow-up work before they exit too. Dropping the JoinSet
 /// on an error cancels the remaining tasks, so no export can race unfinished work.
-async fn drain_correlation(db: &ReadWrite, config: WorkerConfig) -> anyhow::Result<u64> {
+async fn drain_extraction(db: &ReadWrite, config: WorkerConfig) -> anyhow::Result<u64> {
     let mut workers = JoinSet::new();
     for _ in 0..config.workers.get() {
         let db = db.clone();
@@ -127,6 +127,45 @@ async fn drain_correlation(db: &ReadWrite, config: WorkerConfig) -> anyhow::Resu
         overview.needs_refresh,
     );
     Ok(events)
+}
+
+async fn drain_verdicts(db: &ReadWrite, config: WorkerConfig) -> anyhow::Result<u64> {
+    // Each computation holds a claim and a read snapshot while publishing progress
+    // on a separate connection. Leave room for progress even at full concurrency.
+    let pool_size = db
+        .get_postgres_connection_pool()
+        .options()
+        .get_max_connections() as usize;
+    let concurrency = config
+        .workers
+        .get()
+        .min((pool_size.saturating_sub(1) / 2).max(1));
+    let mut workers = JoinSet::new();
+    for _ in 0..concurrency {
+        let db = db.clone();
+        let config = config.clone();
+        workers.spawn(async move {
+            let mut computed = 0u64;
+            while projection::run_step(&db, &config).await? {
+                computed += 1;
+            }
+            Ok::<_, anyhow::Error>(computed)
+        });
+    }
+
+    let mut computed = 0;
+    while let Some(result) = workers.join_next().await {
+        computed += result??;
+    }
+    let lag = db.transaction(async |tx| projection::lag(tx).await).await?;
+    anyhow::ensure!(
+        lag.pending == 0 && lag.failed == 0 && lag.current.is_empty(),
+        "Correlation verdict computation is incomplete: {} SBOMs pending ({} failed), {} in progress",
+        lag.pending,
+        lag.failed,
+        lag.current.len(),
+    );
+    Ok(computed)
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
@@ -240,13 +279,14 @@ impl GenerateDump {
         self.ingest(importer).await?;
         let ingestion = start.elapsed();
 
-        let extraction = if self.no_correlation {
+        let correlation = if self.no_correlation {
             None
         } else {
             tracing::info!("Extracting correlation evidence before dumping");
             let start = Instant::now();
             let db_rw = ReadWrite::new(db.clone());
-            let events = drain_correlation(&db_rw, self.correlation.clone().into()).await?;
+            let config = WorkerConfig::from(self.correlation.clone());
+            let events = drain_extraction(&db_rw, config.clone()).await?;
             let elapsed = start.elapsed();
 
             let rate = match elapsed.as_secs_f64() {
@@ -256,7 +296,14 @@ impl GenerateDump {
             tracing::info!(
                 "Correlation extraction complete: {events} events in {elapsed:?} ({rate:.1} events/s)"
             );
-            Some(elapsed)
+            tracing::info!("Computing correlation verdicts before dumping");
+            let verdict_start = Instant::now();
+            let computed = drain_verdicts(&db_rw, config).await?;
+            tracing::info!(
+                "Correlation verdict computation complete: {computed} SBOMs in {:?}",
+                verdict_start.elapsed()
+            );
+            Some(start.elapsed())
         };
 
         // create DB dump
@@ -289,11 +336,11 @@ impl GenerateDump {
 
         // done
 
-        let extraction = extraction
+        let correlation = correlation
             .map(|elapsed| format!("{elapsed:?}"))
             .unwrap_or_else(|| "skipped".into());
         tracing::info!(
-            "Timings: ingestion {ingestion:?}, correlation extraction {extraction}, dump {dump:?}"
+            "Timings: ingestion {ingestion:?}, correlation {correlation}, dump {dump:?}"
         );
 
         Ok(())
@@ -1037,8 +1084,13 @@ mod tests {
         let test = DumpTest::new();
         write(test.dir.path().join("advisory.json"), ADVISORY).unwrap();
         write(
+            test.dir.path().join("hyper-advisory.json"),
+            include_str!("../../etc/test-data/osv/RUSTSEC-2021-0079.json"),
+        )
+        .unwrap();
+        write(
             test.dir.path().join("first.json"),
-            include_str!("../../etc/test-data/correlation/versionless_okhttp.cdx.json"),
+            include_str!("../../etc/test-data/correlation/osv/hyper-0.14.1.cdx.json"),
         )
         .unwrap();
         write(
@@ -1049,7 +1101,7 @@ mod tests {
         let mut command = test.command(
             false,
             serde_json::json!({
-                "paths": ["advisory.json", "first.json", "second.json"]
+                "paths": ["advisory.json", "first.json", "second.json", "hyper-advisory.json"]
             }),
         );
         command.no_correlation = false;
@@ -1074,6 +1126,9 @@ mod tests {
         assert!(rows("correlation_extraction_queue").is_empty());
         assert!(rows("correlation_extraction_current").is_empty());
         assert!(rows("correlation_refresh_current").is_empty());
+        assert!(rows("correlation_verdict_current").is_empty());
+        assert!(!rows("correlation_verdict").is_empty());
+        assert_eq!(rows("correlation_verdict_count").lines().count(), 2);
         let states = rows("correlation_extraction_state");
         assert_eq!(states.lines().count(), 2, "{states}");
         // The second COPY column is completed_revision; zero means uncomputed.
@@ -1083,11 +1138,12 @@ mod tests {
                 "{state}"
             );
         }
-        assert!(
-            logs.find("Correlation extraction complete").unwrap()
-                < logs.find("Dumped to:").unwrap(),
-            "{logs}"
-        );
+        let extraction = logs.find("Correlation extraction complete").unwrap();
+        let verdicts = logs
+            .find("Correlation verdict computation complete: 2 SBOMs")
+            .unwrap();
+        let dump = logs.find("Dumped to:").unwrap();
+        assert!(extraction < verdicts && verdicts < dump, "{logs}");
     }
 
     #[tokio::test]
@@ -1113,7 +1169,7 @@ mod tests {
             .build().execute().unwrap();
         let mut config: WorkerConfig = command.correlation.into();
         config.workers = NonZeroUsize::new(3).unwrap();
-        let error = drain_correlation(&ReadWrite::new(db), config)
+        let error = drain_extraction(&ReadWrite::new(db), config)
             .await
             .unwrap_err();
         assert!(
