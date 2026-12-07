@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796653513753,
+  "lastUpdate": 1796661069776,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26151,6 +26151,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 5,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "09c8131feaae5db02b7ec1e5fcbc570fd5d72e47",
+          "message": "feat(console): expose correlation processing controls",
+          "timestamp": "2026-12-07T14:52:50Z",
+          "tree_id": "e5ec788d5e4008fd05784174139dc98fad88dbd4",
+          "url": "https://github.com/guacsec/trustify/commit/09c8131feaae5db02b7ec1e5fcbc570fd5d72e47"
+        },
+        "date": 1796661067579,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
