@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796645275225,
+  "lastUpdate": 1796650965001,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26093,6 +26093,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "9e71a479f4cf0311f8040e4dd82da66d6328a274",
+          "message": "feat(db): allow overriding the embedded PostgreSQL version at runtime\n\nTRUSTD_EMBEDDED_PG_VERSION overrides the version compiled in from\nPOSTGRESQL_VERSION, for running another PostgreSQL version without\nrebuilding. A version other than the bundled one is downloaded on\nfirst start.\n\nAssisted-by: Claude Code (Claude Opus 5.5)\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-07T12:22:51Z",
+          "tree_id": "bd4f19a4f3a2deccc7aa77ac44c3d9159634d63c",
+          "url": "https://github.com/guacsec/trustify/commit/9e71a479f4cf0311f8040e4dd82da66d6328a274"
+        },
+        "date": 1796650961421,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
