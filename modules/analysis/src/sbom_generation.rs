@@ -974,8 +974,7 @@ fn render_spdx(
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": document_name,
-        // SPDX requires a namespace unique to this document.
-        "documentNamespace": format!("https://trustify.redhat.com/sbom/{}", Uuid::new_v4()),
+        "documentNamespace": Uuid::new_v4().urn().to_string(),
         "creationInfo": {
             "creators": creators,
             "created": created,
