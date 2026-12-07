@@ -125,6 +125,7 @@ async fn sbom(
     root: Option<&str>,
     os: bool,
     brotli: &str,
+    brotli_distro: &str,
 ) -> anyhow::Result<Uuid> {
     let mut component = json!({"type": "container", "bom-ref": "root", "name": "synthetic-image"});
     if let Some(cpe) = root {
@@ -138,9 +139,14 @@ async fn sbom(
         ("libxml2", "2.12.5-1.el10"),
         ("libarchive", "3.7.7-11.el10_2"),
     ] {
+        let distro = if name == "libbrotli" {
+            brotli_distro
+        } else {
+            "rhel-10.2"
+        };
         let mut package = json!({
             "type": "library", "bom-ref": name, "name": name, "version": version,
-            "purl": purl(name, version, "rhel-10.2")
+            "purl": purl(name, version, distro)
         });
         if name == "libarchive" {
             package["cpe"] = "cpe:/a:libarchive:libarchive".into();
@@ -182,7 +188,7 @@ async fn tc7577_root_invariant_details_counts_and_backlinks(
         // Generalizing the root's version must not prove a different edition.
         (Some("cpe:/o:redhat:enterprise_linux:10.2::baseos"), false),
     ] {
-        let id = sbom(ctx, root, os, "1.1.0-8.el10_2").await?;
+        let id = sbom(ctx, root, os, "1.1.0-8.el10_2", "rhel-10.2").await?;
         ids.push(id);
         let details = service
             .fetch_sbom_details(Id::Uuid(id), vec!["affected".into()], &ctx.db)
@@ -210,13 +216,6 @@ async fn tc7577_root_invariant_details_counts_and_backlinks(
             .unwrap();
         assert_eq!(brotli.fixed_versions, [FIX]);
     }
-    let counts = service
-        .batch_advisory_severity_counts(&ids, &ctx.db)
-        .await?;
-    for id in &ids {
-        assert_eq!(counts[id].values().sum::<u64>(), 9, "{counts:?}");
-    }
-
     let vulnerabilities = VulnerabilityService::new(PaginationCache::for_test());
     for cve in EXPECTED {
         let details = vulnerabilities
@@ -232,8 +231,21 @@ async fn tc7577_root_invariant_details_counts_and_backlinks(
         let expected = ids.iter().copied().collect();
         assert_eq!(linked, expected, "{cve}: {details:#?}");
     }
+
+    // Reusing the range match for this version must not reuse the other SBOMs'
+    // qualifying distro.
+    let conflicting = sbom(ctx, None, false, "1.1.0-8.el10_2", "rhel-9").await?;
+    let batch = [ids.as_slice(), &[conflicting]].concat();
+    let counts = service
+        .batch_advisory_severity_counts(&batch, &ctx.db)
+        .await?;
+    for id in &ids {
+        assert_eq!(counts[id].values().sum::<u64>(), 9, "{counts:?}");
+    }
+    assert_eq!(counts[&conflicting].values().sum::<u64>(), 8, "{counts:?}");
+
     for version in [FIX, "1.1.0-8.el10_2.2"] {
-        let id = sbom(ctx, None, false, version).await?;
+        let id = sbom(ctx, None, false, version, "rhel-10.2").await?;
         let counts = service
             .batch_advisory_severity_counts(&[id], &ctx.db)
             .await?;
