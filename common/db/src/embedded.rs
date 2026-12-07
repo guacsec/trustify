@@ -59,13 +59,18 @@ impl FromStr for PostgresSetting {
     }
 }
 
+/// The embedded PostgreSQL version requirement.
+///
+/// Taken from `POSTGRESQL_VERSION` at build time, which `.cargo/config.toml` sets. The same value
+/// selects the PostgreSQL binaries the `bundled` feature embeds.
+pub fn version() -> Result<VersionReq, semver::Error> {
+    VersionReq::parse(env!("POSTGRESQL_VERSION"))
+}
+
 /// Create common default settings for the embedded database
 pub fn default_settings() -> anyhow::Result<Settings> {
-    // **NOTE:** Changing the default version here, one should also change the env-var in the CI job
-    let version = VersionReq::parse(option_env!("POSTGRESQL_VERSION").unwrap_or("=17.11.1"))
-        .context("valid psql version")?;
     Ok(Settings {
-        version,
+        version: version().context("valid psql version")?,
         username: "postgres".to_string(),
         password: "trustify".to_string(),
         temporary: true,
