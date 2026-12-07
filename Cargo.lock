@@ -10154,6 +10154,7 @@ dependencies = [
  "postgresql_embedded",
  "sea-orm",
  "sea-orm-migration",
+ "semver",
  "tokio",
  "tracing",
  "trustify-common",

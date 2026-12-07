@@ -2,9 +2,10 @@ use migration::{
     Migrator,
     data::{self, Direction, Options, Runner},
 };
-use postgresql_embedded::{PostgreSQL, VersionReq};
+use postgresql_embedded::PostgreSQL;
 use std::{collections::HashMap, env, fs::create_dir_all, process::ExitCode, time::Duration};
 use trustify_common::{config::Database, db};
+use trustify_db::embedded;
 use trustify_infrastructure::otel::{Tracing, init_tracing};
 use trustify_module_storage::{config::StorageConfig, service::dispatch::DispatchBackend};
 
@@ -140,7 +141,7 @@ impl Run {
             ("max_connections".to_string(), "500".to_string()),
         ]);
         let settings = postgresql_embedded::Settings {
-            version: VersionReq::parse("=17.2.0")?,
+            version: embedded::version()?,
             host: self.database.host.clone(),
             username: self.database.username.clone(),
             password: self.database.password.clone().into(),
