@@ -180,7 +180,21 @@ async fn deduplicate_material_findings_across_reports(
     let project = Some("pkg:golang/github.com/sigstore/cosign/v3");
     let shared = || material("shared", "secret-key");
     let first = ingest(project, vec![shared(), material("other", "secret-key")]).await?;
-    let second = ingest(project, vec![shared(), material("other", "public-key")]).await?;
+    // Only the second report has a generator for the shared key. Its two PURLs
+    // identify a single package, not two generating packages.
+    let mut report = material_report(
+        project,
+        vec![
+            shared(),
+            material("other", "public-key"),
+            json!({
+                "type": "library", "bom-ref": "lib", "name": "lib", "purl": "pkg:generic/lib",
+                "evidence": {"identity": [{"field": "purl", "concludedValue": "pkg:npm/lib"}]}
+            }),
+        ],
+    );
+    report["dependencies"] = json!([{"ref": "lib", "provides": ["shared"]}]);
+    let second: Uuid = ctx.ingest_json(report).await?.id.parse()?;
     let mut unrelated = material("unrelated", "secret-key");
     unrelated["name"] = json!("UnrelatedKey"); // excluded by the global name query
     let fork = ingest(
@@ -225,6 +239,12 @@ async fn deduplicate_material_findings_across_reports(
             .unwrap_or_else(|| panic!("missing {node}/{kind} from {sources:?} in {findings:?}"));
         assert_eq!(finding.summary.name, "BundleAnnotationKey");
         assert_eq!(finding.summary.sboms_count, sources.len() as i64);
+        let generated = node == "shared" && sources.contains(&second);
+        assert_eq!(finding.summary.has_package_purl, generated);
+        assert_eq!(
+            finding.summary.packages_count,
+            if generated { 1 } else { 0 }
+        );
         let mut actual_sources = finding.source_sbom_ids.clone();
         actual_sources.sort_unstable();
         sources.sort_unstable();
@@ -248,6 +268,12 @@ async fn deduplicate_material_findings_across_reports(
                     .unwrap();
                 assert_eq!(finding.summary.sbom_id, id);
                 assert_eq!(finding.summary.properties["type"], kind);
+                let generated = node == "shared" && id == second;
+                assert_eq!(finding.summary.has_package_purl, generated);
+                assert_eq!(
+                    finding.summary.packages_count,
+                    if generated { 1 } else { 0 }
+                );
                 assert!(
                     finding.source_sbom_ids.is_empty(),
                     "scoped rows are not groups"
@@ -696,6 +722,43 @@ async fn list_algorithms_includes_preloaded_recommendation(
     Ok(())
 }
 
+/// Identical asset and generator node IDs in different SBOMs must not share PURLs.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn has_package_purl_is_scoped_to_the_occurrence(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let without: Uuid = ctx
+        .ingest_document("cyclonedx/cryptographic/cbom.json")
+        .await?
+        .id
+        .parse()?;
+    let with: Uuid = ctx
+        .ingest_document("cyclonedx/cryptographic/cbom-with-purls.json")
+        .await?
+        .id
+        .parse()?;
+
+    let app = caller(ctx).await?;
+    let global = list_findings(&app, "/api/v3/crypto/algorithm").await;
+    assert_eq!(global.items.len(), 2);
+    for (id, has_purl) in [(without, false), (with, true)] {
+        let scoped = list_findings(&app, &format!("/api/v3/sbom/{id}/crypto")).await;
+        assert_eq!(scoped.items.len(), 1);
+        for page in [&global, &scoped] {
+            let aes = page
+                .items
+                .iter()
+                .map(|f| &f.summary)
+                .find(|s| s.sbom_id == id)
+                .expect("expected the SBOM's AES occurrence");
+            assert_eq!(aes.node_id, "aes128gcm");
+            assert_eq!(aes.name, "AES");
+            assert_eq!(aes.packages_count, 1);
+            assert_eq!(aes.has_package_purl, has_purl, "SBOM {id}");
+        }
+    }
+    Ok(())
+}
+
 /// Verifies that only packages are counted as generating a crypto asset: a machine-learning model
 /// generating the same asset is not a package.
 #[test_context(TrustifyContext)]
@@ -726,13 +789,14 @@ async fn packages_count_ignores_non_packages(ctx: &TrustifyContext) -> Result<()
     let response: PaginatedResults<CryptoAlgorithmSummary> =
         app.call_and_read_body_json(request).await;
 
-    // Then only the package is counted
+    // Then only the package is counted; the model's PURL does not identify it.
     let aes = response
         .items
         .iter()
         .find(|item| item.name == "AES")
         .expect("AES should be listed");
     assert_eq!(aes.packages_count, 1, "{aes:#?}");
+    assert!(!aes.has_package_purl, "{aes:#?}");
 
     Ok(())
 }
