@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796661069776,
+  "lastUpdate": 1796662089899,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26175,6 +26175,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/09c8131feaae5db02b7ec1e5fcbc570fd5d72e47"
         },
         "date": 1796661067579,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "78476b79c4b61025cef0111e0201bfc7d52ac330",
+          "message": "fix(correlation): include upstream freshness in verdict coverage",
+          "timestamp": "2026-12-07T14:57:45Z",
+          "tree_id": "07609871788b5a9b8af227b69b14540b4c09560d",
+          "url": "https://github.com/guacsec/trustify/commit/78476b79c4b61025cef0111e0201bfc7d52ac330"
+        },
+        "date": 1796662087313,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
