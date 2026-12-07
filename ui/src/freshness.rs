@@ -1,6 +1,8 @@
 //! Settings freshness and the automatically scheduled, durable background refreshes.
 use crate::number::Number;
-use crate::{AppRoute, api, correlation::timestamp, stored::use_stored_pagination};
+use crate::{
+    AppRoute, api, confirm::ConfirmDialog, correlation::timestamp, stored::use_stored_pagination,
+};
 use patternfly_yew::prelude::*;
 use std::{cell::Cell, rc::Rc};
 use time::{Duration, OffsetDateTime};
@@ -411,6 +413,168 @@ fn verdict_details(lag: &VerdictLag, checked_at: OffsetDateTime) -> Html {
     }
 }
 
+#[derive(PartialEq, Properties)]
+struct ProcessingControlsProps {
+    generation: u64,
+    on_change: Callback<()>,
+}
+
+#[function_component(ProcessingControls)]
+fn processing_controls(props: &ProcessingControlsProps) -> Html {
+    #[allow(clippy::expect_used)]
+    let backdrop = use_backdrop().expect("ProcessingControls requires BackdropViewer");
+    let enabled = use_state_eq(|| None::<bool>);
+    let load_error = use_state_eq(|| None::<String>);
+    let update_error = use_state_eq(|| None::<String>);
+    let saving = use_state_eq(|| false);
+    let unsupported = use_mut_ref(|| false);
+    let latest_token = use_latest_access_token();
+    let token = latest_token.as_ref().and_then(|t| t.access_token());
+
+    {
+        let (enabled, load_error) = (enabled.clone(), load_error.clone());
+        use_effect_with(
+            (props.generation, token.clone(), *saving),
+            move |(_, token, saving)| {
+                let cancelled = Rc::new(Cell::new(false));
+                if !saving && !*unsupported.borrow() {
+                    let (token, cancelled) = (token.clone(), cancelled.clone());
+                    spawn_local(async move {
+                        let result = api::fetch_correlation_processing(token.as_deref()).await;
+                        if cancelled.get() {
+                            return;
+                        }
+                        match result {
+                            Ok(setting) => {
+                                enabled.set(Some(setting.enabled));
+                                load_error.set(None);
+                            }
+                            Err(api::ApiError::Http { status: 404, .. }) => {
+                                *unsupported.borrow_mut() = true;
+                                enabled.set(None);
+                                load_error.set(None);
+                            }
+                            Err(api::ApiError::Http { status: 403, .. }) => {
+                                enabled.set(None);
+                                load_error.set(None);
+                            }
+                            Err(err) => load_error.set(Some(err.to_string())),
+                        }
+                    });
+                }
+                move || cancelled.set(true)
+            },
+        );
+    }
+
+    let Some(current) = *enabled else {
+        return html! {
+            if let Some(err) = &*load_error {
+                <StackItem>
+                    <Alert title="Could not read the background processing setting" r#type={AlertType::Warning} inline=true>
+                        <p>{err}</p>
+                    </Alert>
+                </StackItem>
+            }
+        };
+    };
+    let (status, action, title, description) = if current {
+        (
+            "Enabled",
+            "Pause processing",
+            "Pause correlation processing?",
+            "Work already in progress will finish. New background work will wait until processing resumes.",
+        )
+    } else {
+        (
+            "Paused",
+            "Resume processing",
+            "Resume correlation processing?",
+            "Resuming schedules a full SBOM refresh to pick up changes made while processing was paused.",
+        )
+    };
+    let on_confirm = {
+        let (enabled, saving, update_error) =
+            (enabled.clone(), saving.clone(), update_error.clone());
+        let on_change = props.on_change.clone();
+        Callback::from(move |()| {
+            let (enabled, saving, update_error) =
+                (enabled.clone(), saving.clone(), update_error.clone());
+            let (token, on_change) = (token.clone(), on_change.clone());
+            saving.set(true);
+            update_error.set(None);
+            spawn_local(async move {
+                match api::set_correlation_processing(!current, token.as_deref()).await {
+                    Ok(setting) => {
+                        enabled.set(Some(setting.enabled));
+                        on_change.emit(());
+                    }
+                    Err(api::ApiError::Http { status: 409, .. }) => update_error.set(Some(
+                        "Workers are still finishing in-flight work. Try resuming again shortly."
+                            .to_string(),
+                    )),
+                    Err(api::ApiError::Http { status: 403, .. }) => update_error.set(Some(
+                        "You do not have permission to change background correlation processing."
+                            .to_string(),
+                    )),
+                    Err(err) => update_error.set(Some(err.to_string())),
+                }
+                saving.set(false);
+            });
+        })
+    };
+    let onclick = Callback::from(move |_: MouseEvent| {
+        backdrop.open(Backdrop::new(html! {
+            <Bullseye plain=true>
+                <ConfirmDialog {title} confirm={action} on_confirm={on_confirm.clone()}>
+                    <p>{ description }</p>
+                </ConfirmDialog>
+            </Bullseye>
+        }));
+    });
+
+    html! {
+        <StackItem><Card size={CardSize::Compact}>
+            <CardTitle>{ "Background processing" }</CardTitle>
+            <CardBody>
+                <Stack gutter=true>
+                    <StackItem>
+                        <Flex modifiers={[FlexModifier::Align(Alignment::Center), FlexModifier::Justify(Justify::SpaceBetween)]}>
+                            <FlexItem>
+                                <span aria-live="polite">
+                                    <Label label={status} color={if current { Color::Green } else { Color::Orange }} />
+                                    if !current {
+                                        { " New correlation work waits until processing resumes." }
+                                    }
+                                </span>
+                            </FlexItem>
+                            <FlexItem>
+                                <Button variant={ButtonVariant::Secondary} disabled={*saving || load_error.is_some()} {onclick}>
+                                    { if *saving { "Saving…" } else { action } }
+                                </Button>
+                            </FlexItem>
+                        </Flex>
+                    </StackItem>
+                    if let Some(err) = &*load_error {
+                        <StackItem>
+                            <Alert title="Could not read the background processing setting" r#type={AlertType::Warning} inline=true>
+                                <p>{err}</p>
+                            </Alert>
+                        </StackItem>
+                    }
+                    if let Some(err) = &*update_error {
+                        <StackItem>
+                            <Alert title="Could not change background processing" r#type={AlertType::Danger} inline=true>
+                                <p>{err}</p>
+                            </Alert>
+                        </StackItem>
+                    }
+                </Stack>
+            </CardBody>
+        </Card></StackItem>
+    }
+}
+
 #[function_component(FreshnessPage)]
 pub fn freshness_page() -> Html {
     let tab = use_state_eq(|| StatusTab::SbomExtraction);
@@ -527,6 +691,10 @@ pub fn freshness_page() -> Html {
         let tab = tab.clone();
         Callback::from(move |selected| tab.set(selected))
     };
+    let on_processing_change = {
+        let generation = generation.clone();
+        Callback::from(move |()| generation.set(js_sys::Date::now() as u64))
+    };
 
     let checked = match &*view {
         Some(data) => html! { <>{ "Checked " }{ timestamp(&data.overview.checked_at) }</> },
@@ -541,8 +709,9 @@ pub fn freshness_page() -> Html {
                     <FlexItem><Title level={Level::H1}>{ "Correlation status" }</Title></FlexItem>
                     <FlexItem>{ checked }</FlexItem>
                 </Flex>
-                <p>{ "Ingested documents are processed automatically, also after matching settings change. Results show the latest completed computation." }</p>
+                <p>{ "Results show the latest completed computation." }</p>
             </StackItem>
+            <ProcessingControls generation={*generation} on_change={on_processing_change} />
             if let Some(err) = &*error {
                 <StackItem>
                     <Alert title="Could not update correlation status" r#type={AlertType::Danger} inline=true><p>{err}</p><p>{"Previously loaded data is retained."}</p></Alert>

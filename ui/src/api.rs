@@ -48,6 +48,31 @@ pub async fn fetch_freshness(token: Option<&str>) -> Result<FreshnessOverview, A
     fetch_json("/api/v3/correlation/freshness", token).await
 }
 
+const CORRELATION_PROCESSING_URL: &str = "/api/v3/correlation/processing";
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct CorrelationProcessing {
+    pub enabled: bool,
+}
+
+pub async fn fetch_correlation_processing(
+    token: Option<&str>,
+) -> Result<CorrelationProcessing, ApiError> {
+    fetch_json(CORRELATION_PROCESSING_URL, token).await
+}
+
+pub async fn set_correlation_processing(
+    enabled: bool,
+    token: Option<&str>,
+) -> Result<CorrelationProcessing, ApiError> {
+    let body = json_body(&CorrelationProcessing { enabled })?;
+    send(Request::put(CORRELATION_PROCESSING_URL), Some(body), token)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Deserialize(e.to_string()))
+}
+
 pub async fn fetch_confidence_catalog(token: Option<&str>) -> Result<ConfidenceCatalog, ApiError> {
     fetch_json("/api/v3/correlation/confidence", token).await
 }
