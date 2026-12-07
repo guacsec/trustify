@@ -1,6 +1,6 @@
 use crate::{
     extractor::Extractors,
-    model::ExtractionLag,
+    model::{ExtractionLag, FreshnessOverview, FreshnessOverviewResponse},
     service::{freshness::run_step, tuning::WorkerConfig},
 };
 use actix_web::{
@@ -243,10 +243,17 @@ async fn freshness_overview_and_refresh_jobs(ctx: &TrustifyContext) -> anyhow::R
     let resp = call_service(&app, req).await;
     assert_eq!(resp.status(), 200);
     let body: serde_json::Value = read_body_json(resp).await;
-    assert_eq!(body["unknown"], 1);
-    assert_eq!(body["needs_refresh"], 1);
-    let lag: ExtractionLag = serde_json::from_value(body["extraction_lag"].clone())?;
-    assert_eq!(lag, ExtractionLag::default());
+    let overview: FreshnessOverview = serde_json::from_value(body.clone())?;
+    assert_eq!(overview.unknown, 1);
+    assert_eq!(overview.needs_refresh, 1);
+    assert_eq!(overview.extraction_lag, Some(ExtractionLag::default()));
+    let response: FreshnessOverviewResponse = serde_json::from_value(body)?;
+    assert_eq!(response.verdicts_current, Some(0));
+    assert_eq!(response.overview, overview);
+    let legacy_response: FreshnessOverviewResponse =
+        serde_json::from_value(serde_json::to_value(&overview)?)?;
+    assert_eq!(legacy_response.verdicts_current, None);
+    assert_eq!(legacy_response.overview, overview);
     let req = TestRequest::get()
         .uri("/v3/correlation/freshness/sbom?status=unknown&limit=1&total=true")
         .to_request();

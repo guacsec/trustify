@@ -55,7 +55,7 @@ fn use_polled(sbom_id: Option<Uuid>) -> Polled {
             *pending.borrow_mut() = true;
             spawn_local(async move {
                 let response = async {
-                    let overview = api::fetch_freshness(token.as_deref()).await?;
+                    let overview = api::fetch_freshness(token.as_deref()).await?.overview;
                     let counts = match sbom {
                         Some(id) => api::count_verdicts(vec![id], token.as_deref())
                             .await?

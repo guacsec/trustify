@@ -72,6 +72,7 @@ fn tab_title(title: &'static str, pending: Option<u64>) -> Html {
 #[derive(Clone, PartialEq)]
 struct View {
     overview: FreshnessOverview,
+    verdicts_current: Option<u64>,
     documents: Vec<FreshnessDocument>,
     total: Option<usize>,
     /// Failures of the latest job, loaded only when it has any.
@@ -217,7 +218,7 @@ fn pending(count: u64) -> Html {
     }
 }
 
-fn summary(overview: &FreshnessOverview) -> Html {
+fn summary(overview: &FreshnessOverview, verdicts_current: Option<u64>) -> Html {
     let sbom_failures = overview
         .latest_job
         .as_ref()
@@ -231,13 +232,25 @@ fn summary(overview: &FreshnessOverview) -> Html {
             StageState::of(lag.pending_advisories, lag.failed)
         });
     let lag = &overview.verdict_lag;
-    let verdict = StageState::of(lag.pending, lag.failed);
+    let verdict_pending = verdicts_current.map_or(lag.pending, |current| {
+        overview.total.saturating_sub(current)
+    });
+    let verdict_progress = match verdicts_current {
+        Some(_) => coverage(
+            "SBOMs with current verdicts",
+            verdict_pending,
+            overview.total,
+            lag.failed,
+        ),
+        None => pending(lag.pending),
+    };
+    let verdict = StageState::of(verdict_pending, lag.failed);
     html! {
         <section aria-label="Correlation summary">
             <Grid gutter=true>
                 { summary_card("SBOM extraction", sbom, coverage("SBOMs extracted with current settings", overview.needs_refresh, overview.total, sbom_failures)) }
                 { summary_card("Advisory extraction", advisory, pending(overview.extraction_lag.as_ref().map_or(0, |lag| lag.pending_advisories))) }
-                { summary_card("Verdicts", verdict, coverage("SBOMs with current verdicts", lag.pending, lag.total, lag.failed)) }
+                { summary_card("Verdicts", verdict, verdict_progress) }
             </Grid>
         </section>
     }
@@ -483,7 +496,10 @@ pub fn freshness_page() -> Html {
                 spawn_local(async move {
                     let previous = last.borrow().clone();
                     let loaded = async {
-                        let overview = api::fetch_freshness(token.as_deref()).await?;
+                        let FreshnessOverviewResponse {
+                            overview,
+                            verdicts_current,
+                        } = api::fetch_freshness(token.as_deref()).await?;
                         let (offset, limit) = (control.page * control.per_page, control.per_page);
                         let loaded = Loaded::new(&overview, offset, limit, failure_page);
                         let (documents, total) = match &previous {
@@ -509,6 +525,7 @@ pub fn freshness_page() -> Html {
                         };
                         Ok::<_, api::ApiError>(View {
                             overview,
+                            verdicts_current,
                             documents,
                             total,
                             failures,
@@ -570,7 +587,7 @@ pub fn freshness_page() -> Html {
                 </StackItem>
             }
             if let Some(data) = &*view {
-                <StackItem>{ summary(&data.overview) }</StackItem>
+                <StackItem>{ summary(&data.overview, data.verdicts_current) }</StackItem>
                 <StackItem>
                     <Tabs<StatusTab> selected={*tab} {onselect}>
                         <Tab<StatusTab> index={StatusTab::SbomExtraction} title={tab_title("SBOM extraction", Some(data.overview.needs_refresh))}>

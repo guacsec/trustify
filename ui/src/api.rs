@@ -10,8 +10,8 @@ use gloo_net::http::{Request, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use std::fmt;
 use trustify_api::correlation::{
-    ConfidenceCatalog, FreshnessDocument, FreshnessOverview, RefreshJobDetails, VerdictFreshness,
-    VerdictStatus,
+    ConfidenceCatalog, FreshnessDocument, FreshnessOverviewResponse, RefreshJobDetails,
+    VerdictFreshness, VerdictStatus,
 };
 use trustify_api::ingest::IngestFromUrlRequest;
 use trustify_client::api::types::{
@@ -44,7 +44,7 @@ async fn fetch_json<T: DeserializeOwned>(url: &str, token: Option<&str>) -> Resu
         .map_err(|e| ApiError::Deserialize(e.to_string()))
 }
 
-pub async fn fetch_freshness(token: Option<&str>) -> Result<FreshnessOverview, ApiError> {
+pub async fn fetch_freshness(token: Option<&str>) -> Result<FreshnessOverviewResponse, ApiError> {
     fetch_json("/api/v3/correlation/freshness", token).await
 }
 

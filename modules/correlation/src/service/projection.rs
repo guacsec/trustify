@@ -15,8 +15,8 @@ use crate::{
 };
 use sea_orm::{
     ActiveEnum, ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, ExprTrait,
-    FromQueryResult, JoinType, QueryFilter, QueryOrder, QuerySelect, TransactionTrait,
-    sea_query::Expr,
+    FromQueryResult, JoinType, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
+    TransactionTrait, sea_query::Expr,
 };
 use std::collections::{HashMap, HashSet};
 use tracing::{Instrument, info_span};
@@ -282,12 +282,21 @@ pub async fn counts(
         .collect())
 }
 
+/// Count SBOMs with current published verdicts, including upstream checks.
+pub async fn count_current(tx: &DatabaseTransaction) -> Result<u64, Error> {
+    Ok(correlation_verdict_freshness::Entity::find()
+        .filter(
+            correlation_verdict_freshness::Column::Status
+                .eq(correlation_verdict_freshness::FreshnessStatus::Current),
+        )
+        .count(tx)
+        .await?)
+}
+
 /// Outstanding work includes global revision mismatches, without expanding a queue first.
-///
-/// The pending filter can't use an index, so counting all states too comes with the same scan.
 pub async fn lag(tx: &DatabaseTransaction) -> Result<VerdictLag, Error> {
     let lag = LagRow::find_by_statement(sql(
-        "SELECT count(*) FILTER (WHERE pending) pending, count(*) total, count(*) FILTER (WHERE pending AND attempts > 0) failed, min(CASE WHEN completed_revision <> r.revision AND completed_input_revision = input_revision THEN r.changed_at WHEN completed_revision <> r.revision THEN least(queued_at,r.changed_at) ELSE queued_at END) FILTER (WHERE pending) oldest_pending_at FROM correlation_verdict_state s CROSS JOIN correlation_verdict_revision r CROSS JOIN LATERAL (SELECT completed_revision <> r.revision OR completed_input_revision <> input_revision AS pending) p",
+        "SELECT count(*) FILTER (WHERE pending) pending, count(*) FILTER (WHERE pending AND attempts > 0) failed, min(CASE WHEN completed_revision <> r.revision AND completed_input_revision = input_revision THEN r.changed_at WHEN completed_revision <> r.revision THEN least(queued_at,r.changed_at) ELSE queued_at END) FILTER (WHERE pending) oldest_pending_at FROM correlation_verdict_state s CROSS JOIN correlation_verdict_revision r CROSS JOIN LATERAL (SELECT completed_revision <> r.revision OR completed_input_revision <> input_revision AS pending) p",
         vec![],
     ))
     .one(tx)
@@ -309,7 +318,6 @@ pub async fn lag(tx: &DatabaseTransaction) -> Result<VerdictLag, Error> {
         .collect::<Result<_, Error>>()?;
     Ok(VerdictLag {
         pending: u64::try_from(lag.pending)?,
-        total: u64::try_from(lag.total)?,
         failed: u64::try_from(lag.failed)?,
         oldest_pending_at: lag.oldest_pending_at,
         current,
@@ -319,7 +327,6 @@ pub async fn lag(tx: &DatabaseTransaction) -> Result<VerdictLag, Error> {
 #[derive(FromQueryResult)]
 struct LagRow {
     pending: i64,
-    total: i64,
     failed: i64,
     oldest_pending_at: Option<time::OffsetDateTime>,
 }
