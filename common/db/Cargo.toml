@@ -18,5 +18,6 @@ postgresql_embedded = { workspace = true, features = ["blocking", "tokio"] }
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 semver = { workspace = true }
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tracing = { workspace = true }

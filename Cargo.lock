@@ -10155,6 +10155,7 @@ dependencies = [
  "sea-orm",
  "sea-orm-migration",
  "semver",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "trustify-common",
