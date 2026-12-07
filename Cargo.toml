@@ -36,8 +36,8 @@ license = "Apache-2.0"
 rust-version = "1.96.0"
 
 [workspace.dependencies]
-monaco-yaml = "=0.3.0"
-monaco-yew = "=0.3.0"
+monaco-yaml = "0.3.0"
+monaco-yew = "0.3.0"
 actix-cors = "0.7"
 actix-http = "3.22"
 actix-tls = "3"
