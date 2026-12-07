@@ -129,17 +129,21 @@ async fn drain_extraction(db: &ReadWrite, config: WorkerConfig) -> anyhow::Resul
     Ok(events)
 }
 
-async fn drain_verdicts(db: &ReadWrite, config: WorkerConfig) -> anyhow::Result<u64> {
+fn verdict_worker_count(pool_size: u32, requested: usize) -> anyhow::Result<usize> {
     // Each computation holds a claim and a read snapshot while publishing progress
     // on a separate connection. Leave room for progress even at full concurrency.
-    let pool_size = db
-        .get_postgres_connection_pool()
-        .options()
-        .get_max_connections() as usize;
-    let concurrency = config
-        .workers
-        .get()
-        .min((pool_size.saturating_sub(1) / 2).max(1));
+    anyhow::ensure!(
+        pool_size >= 3,
+        "Correlation verdict computation requires at least 3 database pool connections (configured {pool_size}). Set TRUSTD_DB_MAX_CONN to at least 3."
+    );
+    Ok(requested.min((pool_size as usize - 1) / 2))
+}
+
+async fn drain_verdicts(
+    db: &ReadWrite,
+    config: WorkerConfig,
+    concurrency: usize,
+) -> anyhow::Result<u64> {
     let mut workers = JoinSet::new();
     for _ in 0..concurrency {
         let db = db.clone();
@@ -263,6 +267,16 @@ impl GenerateDump {
         let migrator = trustify_db::Migrator::new(storage.clone(), ());
 
         let (db, postgres) = self.database_builder(&wd)?.create(&migrator).await?;
+        let config = WorkerConfig::from(self.correlation.clone());
+        let verdict_workers = if self.no_correlation {
+            None
+        } else {
+            let pool_size = db
+                .get_postgres_connection_pool()
+                .options()
+                .get_max_connections();
+            Some(verdict_worker_count(pool_size, config.workers.get())?)
+        };
 
         let importer = ImportRunner {
             db: ReadWrite::new(db.clone()),
@@ -279,13 +293,10 @@ impl GenerateDump {
         self.ingest(importer).await?;
         let ingestion = start.elapsed();
 
-        let correlation = if self.no_correlation {
-            None
-        } else {
+        let correlation = if let Some(verdict_workers) = verdict_workers {
             tracing::info!("Extracting correlation evidence before dumping");
             let start = Instant::now();
             let db_rw = ReadWrite::new(db.clone());
-            let config = WorkerConfig::from(self.correlation.clone());
             let events = drain_extraction(&db_rw, config.clone()).await?;
             let elapsed = start.elapsed();
 
@@ -298,12 +309,14 @@ impl GenerateDump {
             );
             tracing::info!("Computing correlation verdicts before dumping");
             let verdict_start = Instant::now();
-            let computed = drain_verdicts(&db_rw, config).await?;
+            let computed = drain_verdicts(&db_rw, config, verdict_workers).await?;
             tracing::info!(
                 "Correlation verdict computation complete: {computed} SBOMs in {:?}",
                 verdict_start.elapsed()
             );
             Some(start.elapsed())
+        } else {
+            None
         };
 
         // create DB dump
@@ -1077,6 +1090,18 @@ mod tests {
                 "fetchRetries": 0
             }
         })
+    }
+
+    #[test]
+    fn verdict_workers_require_connections_for_progress() {
+        for pool_size in [1, 2] {
+            let error = verdict_worker_count(pool_size, 1).unwrap_err();
+            assert!(error.to_string().contains("at least 3"), "{error}");
+        }
+        assert_eq!(verdict_worker_count(3, 10).unwrap(), 1);
+        assert_eq!(verdict_worker_count(4, 10).unwrap(), 1);
+        assert_eq!(verdict_worker_count(5, 10).unwrap(), 2);
+        assert_eq!(verdict_worker_count(5, 1).unwrap(), 1);
     }
 
     #[tokio::test]
