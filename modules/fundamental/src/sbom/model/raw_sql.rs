@@ -1,5 +1,8 @@
 use crate::legacy_context;
 
+#[cfg(test)]
+mod test;
+
 /// PURL applicability is package-local; the SBOM root is only a fallback for
 /// packages without a recognized RPM product context.
 pub fn context_cpe_filter_sql() -> String {
@@ -23,12 +26,11 @@ pub fn context_cpe_filter_sql() -> String {
 /// details endpoint). Takes `$1 = Uuid[]` and returns
 /// `(sbom_id, severity, count)` rows.
 ///
-/// Uses a shared `sbom_purl_info` CTE (referenced 3x) that PostgreSQL
-/// auto-materializes, acting as a barrier that prevents the planner from
-/// inlining the SBOM's package set and scanning the full `versioned_purl`
-/// table. The advisory filter is deferred to a separate CTE so the
-/// expensive `version_matches()` narrows the set before any advisory
-/// lookups.
+/// Deduplicates package versions before matching, sharing range checks across
+/// nodes, qualifiers and SBOMs in the page. Parameterized LATERAL lookups keep
+/// the status search scoped to those packages instead of scanning the entire
+/// status corpus. Context filtering still uses each SBOM's package qualifiers
+/// and describing CPEs after range matching.
 pub fn batch_severity_counts_sql() -> String {
     r#"
     WITH
@@ -37,19 +39,18 @@ pub fn batch_severity_counts_sql() -> String {
         SELECT unnest($1::uuid[]) AS sbom_id
     ),
 
-    -- Shared CTE: SBOM package info including version, base_purl_id,
-    -- and name/namespace. Referenced 3x so PostgreSQL auto-materializes
-    -- it, preventing the planner from inlining and scanning the full
-    -- versioned_purl table. Including base_purl here nudges the planner
-    -- to hash the small side (20k rows) instead of the large one (1.6M).
-    sbom_purl_info AS (
-        SELECT
+    -- Deduplicate packages within each SBOM. Only Red Hat RPMs need their
+    -- qualified PURL to determine applicability.
+    sbom_purl_info AS MATERIALIZED (
+        SELECT DISTINCT
             spr.sbom_id,
             vp.version,
             vp.base_purl_id,
             bp.name,
             bp.namespace,
-            qp.purl
+            CASE WHEN qp.purl->>'ty' = 'rpm' AND qp.purl->>'namespace' = 'redhat'
+                 THEN qp.purl
+            END AS purl
         FROM input_sboms i
         JOIN sbom_node_purl_ref spr ON spr.sbom_id = i.sbom_id
         JOIN qualified_purl qp ON spr.qualified_purl_id = qp.id
@@ -80,28 +81,44 @@ pub fn batch_severity_counts_sql() -> String {
         SELECT DISTINCT sbom_id FROM sbom_cpes
     ),
 
-    -- PURL-based matching: version_matches called only for SBOM's packages,
-    -- advisory filter deferred to avoid unnecessary lookups.
-    purl_version_matches AS (
-        SELECT DISTINCT
-            sp.sbom_id,
-            pst.advisory_id,
-            pst.vulnerability_id
-        FROM sbom_purl_info sp
-        JOIN purl_status pst ON pst.base_purl_id = sp.base_purl_id
-        JOIN version_range vr ON pst.version_range_id = vr.id
-        JOIN status ON pst.status_id = status.id
-        WHERE status.slug = 'affected'
-          AND version_matches(sp.version, vr.*)
-          AND {purl_context}
+    -- Share range matching across SBOMs with the same package version.
+    sbom_purl_versions AS (
+        SELECT DISTINCT base_purl_id, version FROM sbom_purl_info
+    ),
+    purl_version_matches AS MATERIALIZED (
+        SELECT pv.base_purl_id, pv.version, m.*
+        FROM sbom_purl_versions pv
+        CROSS JOIN LATERAL (
+            SELECT DISTINCT
+                pst.advisory_id,
+                pst.vulnerability_id,
+                pst.context_cpe_id,
+                -- The release's RPM context filter still needs the range bound.
+                COALESCE(vr.high_version, vr.low_version) AS bound
+            FROM purl_status pst
+            JOIN version_range vr ON pst.version_range_id = vr.id
+            JOIN status ON pst.status_id = status.id
+            WHERE pst.base_purl_id = pv.base_purl_id
+              AND status.slug = 'affected'
+              AND version_matches(pv.version, vr.*)
+            -- An optimization fence, not pagination: without it PostgreSQL can
+            -- flatten the lookup into a hash join scanning all purl_status rows.
+            OFFSET 0
+        ) m
     ),
     purl_matches AS (
-        SELECT pm.sbom_id, pm.advisory_id, pm.vulnerability_id
-        FROM purl_version_matches pm
+        SELECT DISTINCT
+            sp.sbom_id,
+            pm.advisory_id,
+            pm.vulnerability_id
+        FROM sbom_purl_info sp
+        JOIN purl_version_matches pm
+            ON pm.base_purl_id = sp.base_purl_id AND pm.version = sp.version
         WHERE NOT EXISTS (
-            SELECT 1 FROM advisory a
-            WHERE a.id = pm.advisory_id AND a.deprecated
-        )
+              SELECT 1 FROM advisory a
+              WHERE a.id = pm.advisory_id AND a.deprecated
+          )
+          AND {purl_context}
     ),
 
     -- CPE product_status matches by name. Like PURL lookups, keep these
@@ -226,10 +243,10 @@ pub fn batch_severity_counts_sql() -> String {
     .replace(
         "{purl_context}",
         &legacy_context::filter(
-            "pst.context_cpe_id",
+            "pm.context_cpe_id",
             "sp.purl",
-            "COALESCE(vr.high_version, vr.low_version)",
-            "pst.context_cpe_id IN (SELECT cpe_id FROM sbom_allowed_cpes WHERE sbom_id = sp.sbom_id)",
+            "pm.bound",
+            "pm.context_cpe_id IN (SELECT cpe_id FROM sbom_allowed_cpes WHERE sbom_id = sp.sbom_id)",
             "sp.sbom_id NOT IN (SELECT sbom_id FROM sbom_has_cpes)",
             &legacy_context::attribute_proof("proof_d.sbom_id = sp.sbom_id"),
         ),
