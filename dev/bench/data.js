@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796650965001,
+  "lastUpdate": 1796653513753,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26122,6 +26122,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "noah@santschi-cooney.ch",
+            "name": "Noah Santschi-Cooney",
+            "username": "Strum355"
+          },
+          "committer": {
+            "email": "noah@santschi-cooney.ch",
+            "name": "Noah S-C",
+            "username": "Strum355"
+          },
+          "distinct": false,
+          "id": "71027cd92d7588ba78cdb0881e31fc84e1467917",
+          "message": "fix(sbom): drop internal source identifiers from generated package comments\n\nPackage and file comments listed the Trustify SBOM UUID and node id of every\nsource node, which the one-pager's scrubbing requirement rules out. Keep only\nthe source-derived package group, license and supplier claims, and omit the\ncomment when there is none.\n\nImplements TC-1883\nAssisted-by: Claude Code (Claude Opus 5.5)",
+          "timestamp": "2026-12-07T13:24:27Z",
+          "tree_id": "7ef1ed66565439b5e417e7dd9fdb8265bcda4315",
+          "url": "https://github.com/guacsec/trustify/commit/71027cd92d7588ba78cdb0881e31fc84e1467917"
+        },
+        "date": 1796653511094,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 5,
             "unit": "s"
           }
         ]
