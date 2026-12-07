@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796598850430,
+  "lastUpdate": 1796645275225,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26064,6 +26064,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "4b6f2ef796615ab42561596d85ac7b673bdbddea",
+          "message": "fix(xtask): reject undersized verdict connection pools",
+          "timestamp": "2026-12-07T10:40:27Z",
+          "tree_id": "2c9cca17048848e019c7dcdf6cfe686165eee1e8",
+          "url": "https://github.com/guacsec/trustify/commit/4b6f2ef796615ab42561596d85ac7b673bdbddea"
+        },
+        "date": 1796645272456,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
