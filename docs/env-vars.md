@@ -54,6 +54,7 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `TRUSTD_DISABLE_FORMATS`                 | Disable these document formats (comma-separated); use `*` to disable all            |                                         |
 | `TRUSTD_DISABLE_IMPORTERS`               | Disable these importer types (comma-separated); use `*` to disable all              |                                         |
 | `TRUSTD_EMBEDDED_PG_SETTINGS`            | Embedded PostgreSQL overrides, currently exposed by `cargo xtask generate-dump`; comma-separated `NAME=VALUE` assignments (e.g. `max_wal_size=4GB,shared_buffers=512MB`); later duplicate names win | |
+| `TRUSTD_EMBEDDED_PG_VERSION`             | Embedded PostgreSQL version requirement (e.g. `=17.12.0`); a version other than the bundled one is downloaded on first start | version set at build time (`POSTGRESQL_VERSION`) |
 | `TRUSTD_ENABLE_FORMATS`                  | Enable only these document formats (comma-separated); conflicts with `TRUSTD_DISABLE_FORMATS` |                                |
 | `TRUSTD_ENABLE_IMPORTERS`                | Enable only these importer types (comma-separated); conflicts with `TRUSTD_DISABLE_IMPORTERS` |                                |
 | `TRUSTD_DB_URL`                          | Complete database URL; conflicts with the other `TRUSTD_DB_*` connection settings   |                                         |

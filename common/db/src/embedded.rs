@@ -2,6 +2,7 @@ use anyhow::Context;
 use migration::Migrator;
 use postgresql_embedded::{PostgreSQL, Settings, VersionReq};
 use std::{
+    env::{self, VarError},
     path::{Path, PathBuf},
     str::FromStr,
     time::Duration,
@@ -59,12 +60,47 @@ impl FromStr for PostgresSetting {
     }
 }
 
-/// The embedded PostgreSQL version requirement.
+/// Environment variable overriding the embedded PostgreSQL version at runtime.
+const VERSION_ENV: &str = "TRUSTD_EMBEDDED_PG_VERSION";
+
+/// The embedded PostgreSQL version requirement compiled into the binary.
 ///
 /// Taken from `POSTGRESQL_VERSION` at build time, which `.cargo/config.toml` sets. The same value
 /// selects the PostgreSQL binaries the `bundled` feature embeds.
-pub fn version() -> Result<VersionReq, semver::Error> {
-    VersionReq::parse(env!("POSTGRESQL_VERSION"))
+const COMPILED_VERSION: &str = env!("POSTGRESQL_VERSION");
+
+/// Failure to determine the embedded PostgreSQL version.
+#[derive(Debug, thiserror::Error)]
+pub enum VersionError {
+    /// The version requirement is not a valid semver requirement.
+    #[error("invalid embedded PostgreSQL version '{value}': {source}")]
+    Invalid {
+        value: String,
+        #[source]
+        source: semver::Error,
+    },
+    /// The override environment variable is not valid Unicode.
+    #[error("{VERSION_ENV} is not valid Unicode")]
+    NotUnicode,
+}
+
+/// The embedded PostgreSQL version requirement.
+///
+/// Uses `TRUSTD_EMBEDDED_PG_VERSION` when set, otherwise the version compiled into the binary.
+/// A version other than the bundled one is downloaded on first start.
+pub fn version() -> Result<VersionReq, VersionError> {
+    match env::var(VERSION_ENV) {
+        Ok(value) => parse_version(&value),
+        Err(VarError::NotPresent) => parse_version(COMPILED_VERSION),
+        Err(VarError::NotUnicode(_)) => Err(VersionError::NotUnicode),
+    }
+}
+
+fn parse_version(value: &str) -> Result<VersionReq, VersionError> {
+    VersionReq::parse(value).map_err(|source| VersionError::Invalid {
+        value: value.to_owned(),
+        source,
+    })
 }
 
 /// Create common default settings for the embedded database
@@ -214,4 +250,22 @@ pub async fn create_for(
         .source(options.source)
         .create(migrator)
         .await
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn compiled_version_is_valid() {
+        assert!(parse_version(COMPILED_VERSION).is_ok());
+    }
+
+    #[test]
+    fn invalid_version_is_rejected() {
+        assert!(matches!(
+            parse_version("not-a-version"),
+            Err(VersionError::Invalid { value, .. }) if value == "not-a-version"
+        ));
+    }
 }
