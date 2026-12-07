@@ -49,6 +49,12 @@ SBOM/advisory browsing and ingestion remain available. A missing `correlation`
 capability (including responses from older servers) is treated as unavailable.
 Restart the backend after changing the setting, then reload the UI to rediscover it.
 
+On servers that support pausing background correlation, the Correlation status
+page under Administration shows the processing setting. Users with permission
+to update correlation options can pause processing before a bulk import and
+resume afterward. In-flight work finishes when paused, and resuming schedules a
+full SBOM refresh.
+
 Trunk rebuilds on changes to `src`, `index.html`, `assets`, `Cargo.toml` and the workspace
 `Cargo.lock`.
 

@@ -1,6 +1,71 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, apiURL } from '../support';
 
+const processingPath = '/api/v3/correlation/processing';
+
+test('pause and resume background correlation processing', async ({ page, allowedApiErrors }, testInfo) => {
+  allowedApiErrors.push(processingPath);
+  let enabled = true;
+  let draining = true;
+  const updates: boolean[] = [];
+  await page.route(`**${processingPath}`, async route => {
+    if (route.request().method() === 'PUT') {
+      const request = route.request().postDataJSON();
+      expect(request).toEqual({ enabled: !enabled });
+      updates.push(request.enabled);
+      if (request.enabled && draining) {
+        await route.fulfill({ status: 409 });
+        return;
+      }
+      enabled = request.enabled;
+    } else {
+      expect(route.request().method()).toBe('GET');
+    }
+    await route.fulfill({ json: { enabled } });
+  });
+
+  await page.goto('/correlationstatus');
+  const pause = page.getByRole('button', { name: 'Pause processing', exact: true });
+  const resume = page.getByRole('button', { name: 'Resume processing', exact: true });
+  const dialog = page.getByRole('dialog');
+  await expect(page.getByText('Enabled', { exact: true })).toBeVisible();
+  await pause.click();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(updates).toEqual([]);
+  await pause.click();
+  await dialog.getByRole('button', { name: 'Pause processing', exact: true }).click();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Correlation summary' })).toBeVisible();
+  await testInfo.attach('Correlation status with processing paused', {
+    body: await page.screenshot(),
+    contentType: 'image/png',
+  });
+
+  await resume.click();
+  await dialog.getByRole('button', { name: 'Resume processing', exact: true }).click();
+  await expect(page.getByText('Workers are still finishing in-flight work. Try resuming again shortly.')).toBeVisible();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+
+  draining = false;
+  await resume.click();
+  await dialog.getByRole('button', { name: 'Resume processing', exact: true }).click();
+  await expect(page.getByText('Enabled', { exact: true })).toBeVisible();
+  await expect(page.getByText('Could not change background processing')).toHaveCount(0);
+  expect(updates).toEqual([false, true, true]);
+});
+
+test('correlation status remains available without the processing endpoint', async ({ page }) => {
+  await page.route(`**${processingPath}`, route => route.fulfill({ status: 404 }));
+  const missing = page.waitForResponse(response => response.url().endsWith(processingPath));
+  await page.goto('/correlationstatus');
+  expect((await missing).status()).toBe(404);
+  await expect(page.getByRole('region', { name: 'Correlation summary' })).toBeVisible();
+  await expect(page.getByText('Background processing', { exact: true })).toHaveCount(0);
+});
+
 test('correlation options validate, create, update, persist, and delete', async ({ page, request, owned, seed }) => {
   const publisher = `https://${randomUUID()}.example.test`;
   await page.goto('/options');

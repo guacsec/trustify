@@ -107,6 +107,9 @@ export const test = base.extend<{ owned: OwnedData; guard: void; allowedApiError
     const networkErrors: string[] = [];
     const allowed = (url: string) => allowedApiErrors.some(path => new URL(url).pathname === path);
     page.on('response', response => {
+      // The console can run against servers without the processing setting.
+      if (response.status() === 404 && response.request().method() === 'GET' &&
+          new URL(response.url()).pathname === '/api/v3/correlation/processing') return;
       if (response.status() >= 400 && /\/(api\/|\.well-known\/)/.test(response.url()) && !allowed(response.url())) {
         networkErrors.push(`${response.status()} ${response.request().method()} ${response.url()}`);
       }
