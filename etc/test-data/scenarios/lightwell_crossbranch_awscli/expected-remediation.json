@@ -167,9 +167,7 @@
         "vulnerabilities": {
           "CVE-2026-18654": {
             "status": "affected",
-            "lw_fixed": [
-              "1.45.26+rhlw.1"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "1.45.28"
             ]
