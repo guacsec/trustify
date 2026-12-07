@@ -784,12 +784,6 @@ fn render_spdx(
     let mut files = Vec::new();
     for node in nodes {
         let spdx_id = &node.spdx_id;
-        let source_provenance = node
-            .source_keys
-            .iter()
-            .map(|key| format!("{}:{}", key.sbom_id, key.node_id))
-            .collect::<Vec<_>>()
-            .join(", ");
         let checksums: Vec<_> = node
             .checksums
             .iter()
@@ -797,17 +791,17 @@ fn render_spdx(
             .collect();
         let external_refs = external_references(&node.purls, &node.cpes);
         let (declared, concluded) = &license_expressions[spdx_id.as_str()];
-        let claims = license_comment(&node.declared_licenses, &node.concluded_licenses);
-        let mut comment = format!("Trustify source nodes: {source_provenance}");
+        let mut comment = Vec::new();
         if let Some(group) = &node.group {
-            let _ = write!(&mut comment, "; source package group: {group}");
+            comment.push(format!("source package group: {group}"));
         }
-        if let Some(claims) = claims {
-            let _ = write!(&mut comment, "; source license assertions: {claims}");
+        if let Some(claims) = license_comment(&node.declared_licenses, &node.concluded_licenses) {
+            comment.push(format!("source license assertions: {claims}"));
         }
         if let Some(claims) = supplier_comment(&node.suppliers) {
-            let _ = write!(&mut comment, "; supplier claims: {claims}");
+            comment.push(format!("supplier claims: {claims}"));
         }
+        let comment = (!comment.is_empty()).then(|| comment.join("; "));
 
         match node.kind {
             NodeKind::Package => {
@@ -831,8 +825,10 @@ fn render_spdx(
                     "supplier": supplier,
                     "checksums": checksums,
                     "externalRefs": external_refs,
-                    "comment": comment,
                 });
+                if let Some(comment) = comment {
+                    package["comment"] = json!(comment);
+                }
                 if let Some(code) = verification_code {
                     package["packageVerificationCode"] =
                         json!({"packageVerificationCodeValue": code});
@@ -845,15 +841,20 @@ fn render_spdx(
                 }
                 packages.push(package);
             }
-            NodeKind::File => files.push(json!({
-                "fileName": node.name,
-                "SPDXID": spdx_id,
-                "checksums": checksums,
-                "licenseConcluded": concluded,
-                "licenseInfoInFiles": [declared],
-                "copyrightText": "NOASSERTION",
-                "comment": comment,
-            })),
+            NodeKind::File => {
+                let mut file = json!({
+                    "fileName": node.name,
+                    "SPDXID": spdx_id,
+                    "checksums": checksums,
+                    "licenseConcluded": concluded,
+                    "licenseInfoInFiles": [declared],
+                    "copyrightText": "NOASSERTION",
+                });
+                if let Some(comment) = comment {
+                    file["comment"] = json!(comment);
+                }
+                files.push(file);
+            }
         }
     }
 
@@ -881,7 +882,7 @@ fn render_spdx(
         "licenseDeclared": "NOASSERTION",
         "copyrightText": "NOASSERTION",
         "externalRefs": product_external_refs,
-        "comment": "Synthetic aggregate root; source provenance is attached to child packages.",
+        "comment": "Synthetic aggregate root.",
     });
     if let Some(code) = product_verification_code {
         product["packageVerificationCode"] = json!({"packageVerificationCodeValue": code});
