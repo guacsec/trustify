@@ -53,6 +53,20 @@ async fn zero_findings_are_distinct_from_uncomputed(ctx: &TrustifyContext) -> an
         state(&[id], &tx).await?[&id].status,
         FreshnessStatus::Current
     );
+    tx.commit().await?;
+
+    let new_id = Uuid::parse_str(
+        &ctx.ingest_document("correlation/osv/hyper-0.14.1.cdx.json")
+            .await?
+            .id,
+    )?;
+    let tx = ctx.db.begin().await?;
+    let states = state(&[id, new_id], &tx).await?;
+    assert_eq!(states[&id].status, FreshnessStatus::Current);
+    assert_eq!(states[&new_id].status, FreshnessStatus::Unknown);
+    let overview = freshness::overview(&tx).await?;
+    assert_eq!((overview.total, overview.verdict_lag.pending), (2, 1));
+    assert_eq!(count_current(&tx).await?, 1);
     Ok(())
 }
 
@@ -245,8 +259,11 @@ async fn upstream_work_and_global_revisions_invalidate_without_eager_queue_expan
     while run_step(&db, &WorkerConfig::default()).await? {}
     let tx = ctx.db.begin().await?;
     let before = state(&[id], &tx).await?[&id].clone();
+    assert_eq!(count_current(&tx).await?, 1);
     tx.execute_raw(sql("INSERT INTO correlation_extraction_queue(id,entity_type,entity_id) VALUES($1,'advisory',$2)", vec![Uuid::now_v7().into(),Uuid::now_v7().into()])).await?;
     assert_eq!(state(&[id], &tx).await?[&id].status, FreshnessStatus::Stale);
+    assert_eq!(lag(&tx).await?.pending, 0);
+    assert_eq!(count_current(&tx).await?, 0);
     tx.commit().await?;
     drain_extraction(ctx).await?;
     let tx = ctx.db.begin().await?;
@@ -255,8 +272,8 @@ async fn upstream_work_and_global_revisions_invalidate_without_eager_queue_expan
         "UPDATE correlation_verdict_revision SET revision=revision+1,changed_at=clock_timestamp()",
     )
     .await?;
-    let backlog = lag(&tx).await?;
-    assert_eq!((backlog.pending, backlog.total), (1, 1));
+    assert_eq!(lag(&tx).await?.pending, 1);
+    assert_eq!(count_current(&tx).await?, 0);
     assert_eq!(state(&[id], &tx).await?[&id].status, FreshnessStatus::Stale);
     tx.commit().await?;
     while run_step(&db, &WorkerConfig::default()).await? {}

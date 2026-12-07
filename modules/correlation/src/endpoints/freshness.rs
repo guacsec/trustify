@@ -1,4 +1,8 @@
-use crate::{error::Error, model::*, service::freshness};
+use crate::{
+    error::Error,
+    model::*,
+    service::{freshness, projection},
+};
 use actix_web::{HttpResponse, Responder, get, web};
 use serde::Deserialize;
 use trustify_auth::{ReadAdvisory, authorizer::Require};
@@ -23,7 +27,7 @@ struct Filter {
 /// matching settings, reports ingestion extraction lag, and shows refresh jobs.
 #[utoipa::path(tag="correlation-operations", operation_id="getCorrelationFreshness", responses(
     (status = 422, description = "Correlation capability disabled"),
-    (status=200, description="Matching-settings freshness and background extraction lag", body=FreshnessOverview),
+    (status=200, description="Matching-settings freshness and background extraction lag", body=FreshnessOverviewResponse),
     (status=401, description="Unauthenticated"), (status=403, description="Forbidden")
 ))]
 #[get("/v3/correlation/freshness")]
@@ -33,7 +37,10 @@ async fn overview(
     _: Require<ReadAdvisory>,
 ) -> Result<impl Responder, Error> {
     let tx = db.begin_read().await?;
-    Ok(HttpResponse::Ok().json(freshness::overview(&tx).await?))
+    Ok(HttpResponse::Ok().json(FreshnessOverviewResponse {
+        overview: freshness::overview(&tx).await?,
+        verdicts_current: Some(projection::count_current(&tx).await?),
+    }))
 }
 
 /// List SBOMs by correlation freshness

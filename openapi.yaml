@@ -1236,7 +1236,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FreshnessOverview'
+                $ref: '#/components/schemas/FreshnessOverviewResponse'
         '401':
           description: Unauthenticated
         '403':
@@ -7932,6 +7932,21 @@ components:
         verdict_lag:
           $ref: '#/components/schemas/VerdictLag'
           description: Verdict work, including global invalidations not yet processed by a worker.
+    FreshnessOverviewResponse:
+      allOf:
+      - $ref: '#/components/schemas/FreshnessOverview'
+      - type: object
+        properties:
+          verdicts_current:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            description: |-
+              SBOMs whose published verdicts are current, including upstream extraction freshness.
+              The total SBOM count is reported by the overview. Absent on older servers.
+            minimum: 0
+      description: Response to the correlation freshness endpoint.
     FreshnessStatus:
       type: string
       enum:
@@ -11460,11 +11475,6 @@ components:
           type: integer
           format: int64
           description: Includes work currently being processed and work implied by global invalidation.
-          minimum: 0
-        total:
-          type: integer
-          format: int64
-          description: All SBOMs with verdicts to compute, pending or not. Zero from servers that don't report it.
           minimum: 0
     VerdictStatus:
       type: string

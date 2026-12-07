@@ -43,6 +43,18 @@ pub struct FreshnessOverview {
     pub latest_job: Option<RefreshJob>,
 }
 
+/// Response to the correlation freshness endpoint.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FreshnessOverviewResponse {
+    #[serde(flatten)]
+    pub overview: FreshnessOverview,
+    /// SBOMs whose published verdicts are current, including upstream extraction freshness.
+    /// The total SBOM count is reported by the overview. Absent on older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdicts_current: Option<u64>,
+}
+
 /// Freshness of a published verdict snapshot, including upstream extraction lag.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -61,9 +73,6 @@ pub struct VerdictFreshness {
 pub struct VerdictLag {
     /// Includes work currently being processed and work implied by global invalidation.
     pub pending: u64,
-    /// All SBOMs with verdicts to compute, pending or not. Zero from servers that don't report it.
-    #[serde(default)]
-    pub total: u64,
     pub failed: u64,
     pub oldest_pending_at: Option<OffsetDateTime>,
     /// The SBOMs whose verdicts are being computed right now, by when they started, with the
