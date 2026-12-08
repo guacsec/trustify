@@ -21,6 +21,7 @@ LABEL \
     org.opencontainers.image.source="https://github.com/guacsec/trustify"
 
 RUN apt-get update && \
+    apt-get -y dist-upgrade && \
     apt-get install -y --no-install-recommends \
         curl \
         ca-certificates \
