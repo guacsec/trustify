@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796735293880,
+  "lastUpdate": 1796739662267,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26325,6 +26325,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "d4fb1e4eedc6d3b6357135b7ffd18b8064713e0a",
+          "message": "fix(ci): restrict Matrix notification workflow permissions",
+          "timestamp": "2026-12-08T13:04:30Z",
+          "tree_id": "0ece60eba6d066de6a69fad9037b1230fdc53400",
+          "url": "https://github.com/guacsec/trustify/commit/d4fb1e4eedc6d3b6357135b7ffd18b8064713e0a"
+        },
+        "date": 1796739660347,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
