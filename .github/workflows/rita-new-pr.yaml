@@ -9,6 +9,8 @@ on:
       - reopened
       - ready_for_review
 
+permissions: {}
+
 env:
   USERNAME: "@trustification-bot:matrix.org"
   PASSWORD: ${{ secrets.MATRIX_BOT_PASSWORD }}

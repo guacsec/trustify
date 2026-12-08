@@ -7,9 +7,11 @@ on:
     types:
       - review_requested
 
+permissions:
+  contents: read
+
 env:
   USERNAME: "@trustification-bot:matrix.org"
-  PASSWORD: ${{ secrets.MATRIX_BOT_PASSWORD }}
   ROOM: "#trustification:matrix.org"
 
 jobs:
@@ -19,6 +21,8 @@ jobs:
     if: github.event.pull_request.draft == false
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - run: npm ci
         working-directory: .github/scripts/map-users
@@ -46,6 +50,8 @@ jobs:
           mkdir -p "${GITHUB_WORKSPACE}/matrix"
 
       - name: Login
+        env:
+          PASSWORD: ${{ secrets.MATRIX_BOT_PASSWORD }}
         run: |
           podman run --rm -v ${GITHUB_WORKSPACE}/matrix:/data:z docker.io/matrixcommander/matrix-commander:latest --login password --homeserver https://matrix.org --device github --user-login "$USERNAME" --password "$PASSWORD" --room-default "$ROOM" --listen once --room-invites list+join
 

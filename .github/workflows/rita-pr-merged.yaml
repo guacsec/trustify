@@ -7,6 +7,8 @@ on:
     types:
       - closed
 
+permissions: {}
+
 env:
   USERNAME: "@trustification-bot:matrix.org"
   PASSWORD: ${{ secrets.MATRIX_BOT_PASSWORD }}
