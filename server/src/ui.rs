@@ -5,7 +5,9 @@ use actix_web::web::ServiceConfig;
 #[cfg(all(feature = "trustify-ui", feature = "ui-console"))]
 use actix_web::{HttpResponse, web};
 #[cfg(feature = "ui-console")]
-use actix_web_static_files::{ResourceFiles, deps::static_files::Resource};
+use actix_web_static_files::ResourceFiles;
+#[cfg(feature = "ui-console")]
+use static_files::Resource;
 #[cfg(feature = "ui-console")]
 use std::collections::HashMap;
 #[cfg(any(feature = "trustify-ui", feature = "ui-console"))]
