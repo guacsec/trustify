@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796745220560,
+  "lastUpdate": 1796749897422,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26412,6 +26412,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "286adc35a89f7cdaefc0db4413ee5863cd0e938e",
+          "message": "fix(deps): defer the direct openid upgrade",
+          "timestamp": "2026-12-08T15:48:06Z",
+          "tree_id": "0e2d7ae963554d4dcc0b6a4614f512bcd3648d4b",
+          "url": "https://github.com/guacsec/trustify/commit/286adc35a89f7cdaefc0db4413ee5863cd0e938e"
+        },
+        "date": 1796749894371,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
