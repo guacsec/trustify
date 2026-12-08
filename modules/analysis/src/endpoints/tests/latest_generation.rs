@@ -1,6 +1,6 @@
 use super::caller;
 use actix_http::StatusCode;
-use actix_web::test::TestRequest;
+use actix_web::{http::header::CONTENT_TYPE, test::TestRequest};
 use serde_json::Value;
 use test_context::test_context;
 use test_log::test;
@@ -47,7 +47,7 @@ async fn latest_cpe_can_return_a_generated_spdx_document(
     assert_eq!(
         response
             .headers()
-            .get(actix_web::http::header::CONTENT_TYPE)
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok()),
         Some("application/spdx+json")
     );

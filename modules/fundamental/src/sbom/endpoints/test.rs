@@ -2719,6 +2719,8 @@ async fn list_sboms_advisory_summary(
 async fn generate_spdx_from_group_query_including_descendants(
     ctx: &TrustifyContext,
 ) -> Result<(), anyhow::Error> {
+    use actix_web::http::header::CONTENT_TYPE;
+
     let app = caller(ctx).await?;
     let groups = create_groups(
         &app,
@@ -2759,7 +2761,7 @@ async fn generate_spdx_from_group_query_including_descendants(
     assert_eq!(
         response
             .headers()
-            .get(actix_web::http::header::CONTENT_TYPE)
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok()),
         Some("application/spdx+json")
     );
