@@ -5862,26 +5862,6 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "openid"
-version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bac643ad786105ff8a3469ec4afcef267f62159b7c0e8a5399dbd97c26f7efcf"
-dependencies = [
- "base64 0.22.1",
- "biscuit",
- "chrono",
- "getrandom 0.4.4",
- "hmac-sha256",
- "mime",
- "reqwest 0.13.5",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "url",
- "validator",
-]
-
-[[package]]
-name = "openid"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4de5fcf3e6e45c731d30ea7a528a17a5f52f7a4bb78e07dda50b847e15fac448"
@@ -9970,7 +9950,7 @@ dependencies = [
  "futures-util",
  "jsonpath-rust",
  "log",
- "openid 0.23.0",
+ "openid",
  "reqwest 0.13.5",
  "rstest",
  "schemars 1.2.3",
@@ -11259,7 +11239,7 @@ dependencies = [
  "jiff 1.1.0",
  "log",
  "lzma-rust2 0.25.0",
- "openid 0.25.0",
+ "openid",
  "pem",
  "reqwest 0.13.5",
  "sequoia-openpgp",

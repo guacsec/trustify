@@ -112,6 +112,10 @@ pub struct Run {
     #[arg(long, env)]
     pub devmode: bool,
 
+    /// Allow trusted OIDC issuers to use plain HTTP. Defaults to enabled in development mode.
+    #[arg(long, env = "OIDC_ALLOW_HTTP", num_args = 0..=1, default_missing_value = "true", require_equals = true)]
+    pub oidc_allow_http: Option<bool>,
+
     /// Enable read-only mode, rejecting all mutating API requests
     #[arg(long, env = "TRUSTD_READ_ONLY")]
     pub read_only: bool,
@@ -329,13 +333,16 @@ impl ExploitIntelligenceArgs {
     /// Convert CLI arguments into an optional `ExploitIntelligenceConfig`.
     ///
     /// Returns `None` when no EI URL is configured (capability disabled).
-    pub async fn into_config(self) -> Result<Option<ExploitIntelligenceConfig>, anyhow::Error> {
+    pub async fn into_config(
+        self,
+        allow_http: bool,
+    ) -> Result<Option<ExploitIntelligenceConfig>, anyhow::Error> {
         let Some(url) = self.exploit_intelligence_url else {
             return Ok(None);
         };
 
         let token_provider = build_provider(
-            self.oidc.into_config(),
+            self.oidc.into_config(allow_http),
             self.exploit_intelligence_auth_token,
         )
         .await?;
@@ -412,7 +419,10 @@ pub struct EiOidcArguments {
 }
 
 impl EiOidcArguments {
-    fn into_config(self) -> Option<trustify_auth::client::OpenIdTokenProviderConfig> {
+    fn into_config(
+        self,
+        allow_http: bool,
+    ) -> Option<trustify_auth::client::OpenIdTokenProviderConfig> {
         // clap's `requires_all` guarantees all three are present or all absent.
         let (Some(client_id), Some(client_secret), Some(issuer_url)) =
             (self.client_id, self.client_secret, self.issuer_url)
@@ -425,6 +435,7 @@ impl EiOidcArguments {
             issuer_url,
             refresh_before: self.refresh_before,
             tls_insecure: self.tls_insecure,
+            allow_http,
             scope: self.scope,
         })
     }
@@ -546,9 +557,12 @@ impl InitData {
             embedded_oidc::spawn(run.embedded_oidc, &run.http.bind_addr).await?
         };
 
+        let allow_oidc_http = run.oidc_allow_http.unwrap_or(auth_devmode);
         let (authn, authz) = run.auth.split(auth_devmode)?.unzip();
         let authenticator: Option<Arc<Authenticator>> =
-            Authenticator::from_config(authn).await?.map(Arc::new);
+            Authenticator::from_config_with_http(authn, allow_oidc_http)
+                .await?
+                .map(Arc::new);
         let authorizer = Authorizer::new(authz);
 
         if authenticator.is_none() {
@@ -556,9 +570,13 @@ impl InitData {
         }
 
         let swagger_oidc = match authenticator.is_some() {
-            true => SwaggerUiOidc::from_devmode_or_config(auth_devmode, run.swagger_ui_oidc)
-                .await?
-                .map(Arc::new),
+            true => SwaggerUiOidc::from_devmode_or_config_with_http(
+                auth_devmode,
+                run.swagger_ui_oidc,
+                allow_oidc_http,
+            )
+            .await?
+            .map(Arc::new),
             false => None,
         };
 
@@ -618,7 +636,10 @@ impl InitData {
             },
         };
 
-        let ei_config = run.exploit_intelligence.into_config().await?;
+        let ei_config = run
+            .exploit_intelligence
+            .into_config(allow_oidc_http)
+            .await?;
 
         // Build the semantic validator set (ADR 00020). With no config file,
         // this is empty and ingestion behaves exactly as before.
@@ -1271,7 +1292,7 @@ mod test {
 
     #[test(tokio::test)]
     async fn ei_into_config_returns_none_when_disabled() {
-        let result = ei_args_disabled().into_config().await.unwrap();
+        let result = ei_args_disabled().into_config(false).await.unwrap();
         assert!(result.is_none());
     }
 
@@ -1282,7 +1303,7 @@ mod test {
         args.exploit_intelligence_ui_url = Some("http://ei-ui.example.com".into());
 
         let config = args
-            .into_config()
+            .into_config(false)
             .await
             .unwrap()
             .expect("config should be Some");
@@ -1299,7 +1320,7 @@ mod test {
         args.exploit_intelligence_auth_token = Some("my-token".into());
 
         let config = args
-            .into_config()
+            .into_config(false)
             .await
             .unwrap()
             .expect("config should be Some");
@@ -1316,7 +1337,7 @@ mod test {
             tls_insecure: false,
             scope: None,
         };
-        assert!(args.into_config().is_none());
+        assert!(args.into_config(false).is_none());
     }
 
     #[test]
@@ -1329,7 +1350,7 @@ mod test {
             tls_insecure: true,
             scope: None,
         };
-        let config = args.into_config().expect("config should be Some");
+        let config = args.into_config(false).expect("config should be Some");
         assert_eq!(config.client_id, "client");
         assert_eq!(config.client_secret, "secret");
         assert_eq!(config.issuer_url, "https://idp.example.com");
@@ -1347,7 +1368,7 @@ mod test {
             tls_insecure: false,
             scope: Some("my-api/read my-api/write".into()),
         };
-        let config = args.into_config().expect("config should be Some");
+        let config = args.into_config(false).expect("config should be Some");
         assert_eq!(config.scope.as_deref(), Some("my-api/read my-api/write"));
     }
 

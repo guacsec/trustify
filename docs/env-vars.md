@@ -41,6 +41,7 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `IMPORTER_CREDENTIAL_PATHS`              | Comma-separated list of allowed base paths for file credential sources; empty = deny all file credentials | |
 | `IMPORTER_ENV_PREFIXES`                  | Comma-separated list of required prefixes for env var credential sources; empty = deny all env var credentials | |
 | `IMPORTER_WORKING_DIR`                   | Where the importer downloads documents prior to ingesting them                      | `tempdir`                               |
+| `OIDC_ALLOW_HTTP` | Set to `true` to allow trusted plain-HTTP issuers in `trustd api`, including for authentication, Swagger UI, and Exploit Intelligence. For an HTTP issuer, signing keys must come from the same origin. Set to `false` to require HTTPS even in development mode. | `false` by default, `true` with `--devmode` or `--embedded-oidc` |
 | `TRUSTD_CORRELATION_WORKERS` | Concurrent background correlation tasks per API or worker process; `0` uses available CPU parallelism | `1` |
 | `TRUSTD_CORRELATION_MATCH_BATCH` | Target number of buffered SBOM matches per correlation task before writing evidence; must be > 0; a single node can exceed it | `100000` |
 | `TRUSTD_CORRELATION_WORK_MEM` | Transaction-local PostgreSQL `work_mem` for correlation tasks (e.g. `256MiB`); unset uses the database setting; not a total worker memory limit |  |

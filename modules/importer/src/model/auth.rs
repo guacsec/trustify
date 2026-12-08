@@ -203,6 +203,7 @@ impl Oidc {
             issuer_url: self.issuer_url.to_string(),
             refresh_before: Duration::from_secs(30).into(),
             tls_insecure: false,
+            allow_http: false,
             scope: None,
         })
     }

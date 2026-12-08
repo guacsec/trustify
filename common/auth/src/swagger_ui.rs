@@ -1,9 +1,10 @@
 use crate::devmode::{self, SWAGGER_UI_CLIENT_ID};
+use crate::discovery::discover;
 use actix_web::dev::HttpServiceFactory;
 use anyhow::Context;
 use openid::{Client, Discovered, Provider, StandardClaims};
 use std::sync::Arc;
-use trustify_common::tls::ClientConfig;
+use trustify_common::{reqwest::ClientFactory, tls::ClientConfig};
 use url::Url;
 use utoipa::openapi::{
     OpenApi, SecurityRequirement,
@@ -65,6 +66,13 @@ pub struct SwaggerUiOidc {
 
 impl SwaggerUiOidc {
     pub async fn new(config: SwaggerUiOidcConfig) -> anyhow::Result<Option<Self>> {
+        Self::new_with_http(config, false).await
+    }
+
+    async fn new_with_http(
+        config: SwaggerUiOidcConfig,
+        allow_http: bool,
+    ) -> anyhow::Result<Option<Self>> {
         let SwaggerUiOidcConfig {
             tls_insecure,
             ca_certificates,
@@ -72,25 +80,24 @@ impl SwaggerUiOidc {
             swagger_ui_oidc_client_id,
         } = config;
 
-        let client = ClientConfig {
+        let client = ClientFactory::from(&ClientConfig {
             tls_insecure,
             ca_certificates,
-        }
-        .build_client()?;
+        });
 
         let issuer_url = match swagger_ui_oidc_issuer_url {
             None => return Ok(None),
             Some(issuer_url) => issuer_url,
         };
 
-        let client: Client<Discovered, StandardClaims> = Client::discover_with_client(
-            client,
+        let client: Client<Discovered, StandardClaims> = discover(
+            client.new_builder()?,
             swagger_ui_oidc_client_id.clone(),
-            None,
             None,
             Url::parse(&issuer_url).with_context(|| {
                 format!("{} Failed to parse URL {}", "SwaggerUiOidc", issuer_url)
             })?,
+            allow_http,
         )
         .await?;
 
@@ -105,12 +112,20 @@ impl SwaggerUiOidc {
         devmode: bool,
         config: SwaggerUiOidcConfig,
     ) -> anyhow::Result<Option<Self>> {
+        Self::from_devmode_or_config_with_http(devmode, config, devmode).await
+    }
+
+    pub async fn from_devmode_or_config_with_http(
+        devmode: bool,
+        config: SwaggerUiOidcConfig,
+        allow_http: bool,
+    ) -> anyhow::Result<Option<Self>> {
         let config = match devmode {
             true => SwaggerUiOidcConfig::devmode(),
             false => config,
         };
 
-        Self::new(config).await
+        Self::new_with_http(config, allow_http).await
     }
 
     pub fn apply_to_schema(&self, openapi: &mut OpenApi) {
