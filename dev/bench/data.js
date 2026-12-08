@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796734149789,
+  "lastUpdate": 1796735293880,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26296,6 +26296,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "d9c1b79347c46af7c08f4149122e7c67bbc03dbb",
+          "message": "ci: check for Dependabot updates daily",
+          "timestamp": "2026-12-08T12:12:42Z",
+          "tree_id": "d646eeaf7368fa6b78fcad0dc4535c8c24c14292",
+          "url": "https://github.com/guacsec/trustify/commit/d9c1b79347c46af7c08f4149122e7c67bbc03dbb"
+        },
+        "date": 1796735290733,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
