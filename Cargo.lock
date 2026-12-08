@@ -10653,6 +10653,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
+ "static-files 0.3.1",
  "strum 0.28.0",
  "test-context",
  "test-log",

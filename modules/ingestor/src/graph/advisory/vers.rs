@@ -1,10 +1,41 @@
 use crate::graph::advisory::version::{Version, VersionInfo, VersionSpec};
+use std::fmt::{Display, Formatter};
+use std::str::FromStr;
 use trustify_entity::version_scheme::{PurlType, VersionScheme};
 use vers_like_specifier::{Comparator as VlsComparator, Vls, VlsError};
 use vers_rs::{Comparator, VersError, VersVersionRange};
 
 /// Prefix of a `vers:` URI.
 const VERS_PREFIX: &str = "vers:";
+
+/// A version comparing like a plain string, for vers types without a known scheme.
+///
+/// Wrapping [`String`] satisfies the `VersionType` bounds of [`VersVersionRange`], whose
+/// `FromStr` implementation requires the version type's error to convert into [`VersError`].
+/// Parsing a [`StringVersion`] never fails.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+struct StringVersion(String);
+
+impl StringVersion {
+    /// Return the version as a string slice.
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Display for StringVersion {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl FromStr for StringVersion {
+    type Err = VersError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self(s.to_string()))
+    }
+}
 
 /// An error parsing a CSAF version range.
 #[derive(Debug, thiserror::Error)]
@@ -30,7 +61,7 @@ fn vers_scheme(ty: &str) -> VersionScheme {
 
 /// Parse a `vers:` URI and convert to one or more [`VersionInfo`] values.
 pub fn parse_vers(input: &str) -> Result<Vec<VersionInfo>, VersError> {
-    let range: VersVersionRange<String> = input.parse()?;
+    let range: VersVersionRange<StringVersion> = input.parse()?;
     let scheme = vers_scheme(&range.versioning_scheme);
     let constraints = range
         .constraints
@@ -56,12 +87,13 @@ pub fn parse_vers(input: &str) -> Result<Vec<VersionInfo>, VersError> {
 /// The result carries [`VersionScheme::Vls`]: picking a scheme is up to the consumer.
 pub fn parse_vls(input: &str) -> Result<Vec<VersionInfo>, RangeError> {
     let vls: Vls = input.parse()?;
+    let vls_constraints = vls.constraints();
     // CSAF 2.1: a single version isn't a valid vls
-    if vls.is_single_version() {
+    if vls_constraints.len() == 1 && matches!(vls_constraints[0].comparator(), VlsComparator::Equal)
+    {
         return Err(RangeError::SingleVersion);
     }
-    let constraints = vls
-        .constraints()
+    let constraints = vls_constraints
         .iter()
         .map(|c| {
             let op = match c.comparator() {
