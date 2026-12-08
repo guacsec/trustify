@@ -7,7 +7,10 @@ use openssl::{
     pkey::PKey,
     rsa::Rsa,
     ssl::{Ssl, SslAcceptor, SslMethod},
-    x509::{X509, X509NameBuilder, extension::SubjectAlternativeName},
+    x509::{
+        X509, X509NameBuilder,
+        extension::{ExtendedKeyUsage, SubjectAlternativeName},
+    },
 };
 use reqwest::{Certificate, ClientBuilder};
 use std::{net::SocketAddr, ops::Deref, pin::Pin, sync::LazyLock};
@@ -49,6 +52,7 @@ fn test_tls() -> anyhow::Result<TestTls> {
     let end = Asn1Time::days_from_now(1)?;
     certificate.set_not_before(&start)?;
     certificate.set_not_after(&end)?;
+    certificate.append_extension(ExtendedKeyUsage::new().server_auth().build()?)?;
     let subject = SubjectAlternativeName::new()
         .ip("127.0.0.1")
         .build(&certificate.x509v3_context(None, None))?;

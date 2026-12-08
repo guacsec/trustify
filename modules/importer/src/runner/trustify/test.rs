@@ -372,6 +372,98 @@ async fn imports_late_advisory_through_legacy_api_with_oidc(
 
 #[test_context(TrustifyContext)]
 #[test(tokio::test)]
+async fn imports_after_a_bad_document_and_preserves_checkpoint(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    #[derive(Debug)]
+    struct NamedRun;
+
+    impl RunContext for NamedRun {
+        fn name(&self) -> &str {
+            "trustify-replica"
+        }
+
+        async fn is_canceled(&self) -> bool {
+            false
+        }
+    }
+
+    let server = MockServer::start().await?;
+    let resource = "/source/api/v3/sbom";
+    let config = parse_configuration(configuration(&server, "sbom"))?;
+    let checkpoint = json!({ "trustify": {
+        "source": config.source,
+        "documentType": "sbom",
+        "runStart": "2025-01-01T10:30:00Z"
+    } });
+    let cutoff = "ingested>=2025-01-01T09:30:00Z";
+    let bad_id = Uuid::from_u128(1);
+    let good_id = Uuid::from_u128(2);
+    let bad = "{invalid JSON";
+    let mut sbom: Value = serde_json::from_str(SBOM)?;
+    sbom["serialNumber"] = json!(Uuid::new_v4().urn().to_string());
+    let good = serde_json::to_string(&sbom)?;
+    let good_digest = sha256_hex(good.as_bytes());
+    list(resource, "sbom_id", cutoff, 100)
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "items": [item("id", bad_id, bad), item("id", good_id, &good)]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    list(
+        resource,
+        "sbom_id",
+        &format!("{cutoff}&sbom_id>{good_id}"),
+        100,
+    )
+    .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": [] })))
+    .expect(1)
+    .mount(&server)
+    .await;
+    document(resource, bad_id)
+        .respond_with(ResponseTemplate::new(200).set_body_string(bad))
+        .expect(1)
+        .mount(&server)
+        .await;
+    document(resource, good_id)
+        .respond_with(ResponseTemplate::new(200).set_body_string(good))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let result = runner(ctx)
+        .run_once_trustify(NamedRun, config.clone(), checkpoint.clone())
+        .await;
+    let Err(ScannerError::Normal { output, .. }) = result else {
+        anyhow::bail!("expected a reported document failure");
+    };
+    assert_eq!(output.continuation, Some(checkpoint));
+    assert_eq!(output.report.number_of_items, 1);
+    assert!(output.report.messages[&Phase::Upload].contains_key(&bad_id.to_string()));
+    let imported = sbom::Entity::find()
+        .join(JoinType::InnerJoin, sbom::Relation::SourceDocument.def())
+        .filter(source_document::Column::Sha256.eq(good_digest))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("missing the valid SBOM"))?;
+    assert_eq!(
+        imported.labels.get("source").map(String::as_str),
+        Some(config.source.as_str())
+    );
+    assert_eq!(
+        imported.labels.get("importer").map(String::as_str),
+        Some(NamedRun.name())
+    );
+    assert_eq!(
+        imported.labels.get("replica").map(String::as_str),
+        Some("test")
+    );
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(tokio::test)]
 async fn preserves_checkpoint_on_failure_or_cancellation(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
