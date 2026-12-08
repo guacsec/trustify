@@ -308,7 +308,7 @@
               },
               {
                 "category": "product_version_range",
-                "name": "vers:semver/>=1.0.0|<4.10.0 (70)",
+                "name": "vers:semver/>=1.0.0|<4.10.0%20(70)",
                 "product": {
                   "name": "custom wago_os_linux <4.10.0 (70)",
                   "product_id": "CSAFPID-21002",

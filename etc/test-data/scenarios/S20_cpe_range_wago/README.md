@@ -10,7 +10,7 @@ CPE with the exact fixed version. The firmware is `installed_on` the hardware vi
 |---|---|---|---|
 | `product_version_range` | `cpe:2.3:o:wago:wago_os_linux:*:…` | `vers:semver/>=1.0.0\|<4.10.0` | `known_affected` (installed on CC100, PFC100, PFC200, …) |
 | `product_name` | `cpe:2.3:o:wago:wago_os_linux:4.10.0:…` | — | `fixed` |
-| `product_version_range` | `cpe:2.3:o:wago:wago_os_linux_hardened:*:…` | `vers:semver/>=1.0.0\|<4.10.0 (70)` | `known_affected` |
+| `product_version_range` | `cpe:2.3:o:wago:wago_os_linux_hardened:*:…` | `vers:semver/>=1.0.0\|<4.10.0%20(70)` | `known_affected` |
 | `product_version` | `cpe:2.3:o:wago:wago_os_linux_hardened:4.10.0:…` | — | `fixed` |
 
 The hardware products carry no CPEs. For relationships, only the component side (the firmware)
