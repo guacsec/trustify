@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796662089899,
+  "lastUpdate": 1796726121814,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26209,6 +26209,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "faa61f377a747af7c26642b2372df35d5ccd0ad9",
+          "message": "chore(deps): refresh Cargo.lock against main",
+          "timestamp": "2026-12-08T09:04:33Z",
+          "tree_id": "45affb08249652b79adcaa98f5b17f374c384979",
+          "url": "https://github.com/guacsec/trustify/commit/faa61f377a747af7c26642b2372df35d5ccd0ad9"
+        },
+        "date": 1796726119166,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
