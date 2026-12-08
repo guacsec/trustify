@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796749897422,
+  "lastUpdate": 1796757939039,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26436,6 +26436,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/286adc35a89f7cdaefc0db4413ee5863cd0e938e"
         },
         "date": 1796749894371,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "distinct": true,
+          "id": "08a5d403c13dbc6fb5e34143ef9128854aa7874b",
+          "message": "chore: attempt to reduce security warnings on xtask upstream",
+          "timestamp": "2026-12-08T18:05:27Z",
+          "tree_id": "a3c04ffb191a25828657dcde99bc855f3924d9ea",
+          "url": "https://github.com/guacsec/trustify/commit/08a5d403c13dbc6fb5e34143ef9128854aa7874b"
+        },
+        "date": 1796757936130,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
