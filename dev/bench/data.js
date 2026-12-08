@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796740804256,
+  "lastUpdate": 1796745220560,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26383,6 +26383,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "8c8eaa234291a177398410e8aa9923522d4f3182",
+          "message": "fix(importer): address Trustify importer review feedback\n\nSigned-off-by: Jens Reimann <ctron@dentrassi.de>",
+          "timestamp": "2026-12-08T14:39:27Z",
+          "tree_id": "76ef9c586fd7dfa2373df8d35be97bd00976776d",
+          "url": "https://github.com/guacsec/trustify/commit/8c8eaa234291a177398410e8aa9923522d4f3182"
+        },
+        "date": 1796745216179,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
