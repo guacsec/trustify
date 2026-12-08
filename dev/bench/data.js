@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796732706680,
+  "lastUpdate": 1796734149789,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26262,6 +26262,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/dc2ca48e6b2498c5b1003ce5b69fb13238d58cd1"
         },
         "date": 1796732703480,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "snyk-bot@snyk.io",
+            "name": "snyk-bot",
+            "username": "snyk-bot"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": false,
+          "id": "aa02e9f4d45a4d95ec242aac6b49132943781298",
+          "message": "fix: upgrade @patternfly/patternfly from 6.6.1 to 6.7.0\n\nSnyk has created this PR to upgrade @patternfly/patternfly from 6.6.1 to 6.7.0.\n\nSee this package in npm:\n@patternfly/patternfly\n\nSee this project in Snyk:\nhttps://app.snyk.io/org/application-services-red-hat-trusted-profile-analyzer/project/22191ce7-2048-45fe-94d5-a00b88547ac9?utm_source=github&utm_medium=referral&page=upgrade-pr",
+          "timestamp": "2026-12-08T11:47:50Z",
+          "tree_id": "2aabcd3f71fc3aac15d179e23a6dacd0e1230756",
+          "url": "https://github.com/guacsec/trustify/commit/aa02e9f4d45a4d95ec242aac6b49132943781298"
+        },
+        "date": 1796734146653,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
