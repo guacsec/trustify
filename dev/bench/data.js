@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796726121814,
+  "lastUpdate": 1796732706680,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26238,6 +26238,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": false,
+          "id": "dc2ca48e6b2498c5b1003ce5b69fb13238d58cd1",
+          "message": "fix(ci): lint fix found by actionlint tool",
+          "timestamp": "2026-12-08T11:08:30Z",
+          "tree_id": "91089464b59cd236fce41b895175542b2c4cd4a4",
+          "url": "https://github.com/guacsec/trustify/commit/dc2ca48e6b2498c5b1003ce5b69fb13238d58cd1"
+        },
+        "date": 1796732703480,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
