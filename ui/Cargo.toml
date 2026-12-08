@@ -36,8 +36,8 @@ build-info = { workspace = true, optional = true }
 csaf-rs = { workspace = true, optional = true }
 cve = { workspace = true, optional = true }
 cvss = { workspace = true, optional = true }
-gloo-file = { version = "0.3", features = ["futures"], optional = true }
-gloo-net = { version = "0.7", features = ["http"], optional = true }
+gloo-file = { version = "0.4", features = ["futures"], optional = true }
+gloo-net = { version = "0.8", features = ["http"], optional = true }
 gloo-timers = { version = "0.4", optional = true }
 gloo-utils = { version = "0.3", optional = true }
 js-sys = { version = "0.3", optional = true }
