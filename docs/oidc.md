@@ -51,6 +51,18 @@ You can start `trustd` with `--disable-auth` option disable authentication altog
 > [!CAUTION]
 > Disabling authentication may be ok for demo purposes, but it is a serious security issue in most other cases.
 
+## OIDC over HTTP
+
+For a trusted issuer that serves plain HTTP, run `trustd api --oidc-allow-http`
+or set `OIDC_ALLOW_HTTP=true` on the Trustify API container. This applies to
+OIDC discovery for authentication, Swagger UI, and the Exploit Intelligence
+token provider. Trustify checks the issuer in the discovery document and
+requires signing keys to come from the same origin as the HTTP issuer.
+
+HTTP is enabled by default with `--devmode` and `--embedded-oidc`. Use
+`--oidc-allow-http=false` or `OIDC_ALLOW_HTTP=false` to require HTTPS in
+those modes. The HTTP setting does not affect TLS certificate verification.
+
 ## External Keycloak
 
 If you want to authenticate with an existing Keycloak instance, configure the following parameters to integrate the server with your OIDC provider.

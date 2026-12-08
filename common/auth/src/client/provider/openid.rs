@@ -4,6 +4,7 @@ use super::{
 };
 use crate::client::Expires;
 use crate::devmode;
+use crate::discovery::discover;
 use anyhow::Context;
 use core::fmt::{self, Debug, Formatter};
 use std::time::Duration;
@@ -51,6 +52,9 @@ pub struct OpenIdTokenProviderConfigArguments {
         default_value = "false"
     )]
     pub tls_insecure: bool,
+    /// Allow a trusted OIDC issuer to use plain HTTP.
+    #[arg(long = "oidc-allow-http", env = "OIDC_ALLOW_HTTP", num_args = 0..=1, default_missing_value = "true", require_equals = true)]
+    pub allow_http: Option<bool>,
     /// OAuth scope(s) to request in the client_credentials token request.
     /// Space-separated when multiple scopes are needed. If unset, no scope parameter is sent.
     #[arg(id = "oidc_scope", long = "oidc-scope", env = "OIDC_PROVIDER_SCOPE")]
@@ -65,6 +69,7 @@ impl OpenIdTokenProviderConfigArguments {
             client_secret: Some(devmode::SSO_CLIENT_SECRET.to_string()),
             refresh_before: Duration::from_secs(30).into(),
             tls_insecure: false,
+            allow_http: Some(true),
             scope: None,
         }
     }
@@ -79,10 +84,7 @@ impl OpenIdTokenProviderConfigArguments {
         self,
         devmode: bool,
     ) -> anyhow::Result<Arc<dyn TokenProvider>> {
-        let config = match devmode {
-            true => Some(OpenIdTokenProviderConfig::devmode()),
-            false => OpenIdTokenProviderConfig::from_args(self),
-        };
+        let config = OpenIdTokenProviderConfig::from_args_or_devmode(self, devmode);
 
         OpenIdTokenProviderConfig::new_provider(config).await
     }
@@ -95,6 +97,7 @@ pub struct OpenIdTokenProviderConfig {
     pub issuer_url: String,
     pub refresh_before: HumanDuration,
     pub tls_insecure: bool,
+    pub allow_http: bool,
     pub scope: Option<String>,
 }
 
@@ -106,6 +109,7 @@ impl OpenIdTokenProviderConfig {
             client_secret: devmode::SSO_CLIENT_SECRET.to_string(),
             refresh_before: Duration::from_secs(30).into(),
             tls_insecure: false,
+            allow_http: true,
             scope: None,
         }
     }
@@ -121,9 +125,13 @@ impl OpenIdTokenProviderConfig {
         arguments: OpenIdTokenProviderConfigArguments,
         devmode: bool,
     ) -> Option<Self> {
-        match devmode {
-            true => Some(Self::devmode()),
-            false => Self::from_args(arguments),
+        if devmode {
+            Some(Self {
+                allow_http: arguments.allow_http.unwrap_or(true),
+                ..Self::devmode()
+            })
+        } else {
+            Self::from_args(arguments)
         }
     }
 
@@ -140,6 +148,7 @@ impl OpenIdTokenProviderConfig {
                     issuer_url,
                     refresh_before: arguments.refresh_before,
                     tls_insecure: arguments.tls_insecure,
+                    allow_http: arguments.allow_http.unwrap_or(false),
                     scope: arguments.scope,
                 })
             }
@@ -208,12 +217,12 @@ impl OpenIdTokenProvider {
                 .danger_accept_invalid_hostnames(true);
         }
 
-        let client = openid::Client::discover_with_client(
-            client.build()?,
+        let client = discover(
+            client,
             config.client_id,
-            config.client_secret,
-            None,
+            Some(config.client_secret),
             issuer,
+            config.allow_http,
         )
         .await
         .context("Discover OIDC client")?;

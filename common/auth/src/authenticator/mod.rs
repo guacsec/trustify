@@ -12,6 +12,7 @@ pub mod config;
 pub mod error;
 pub mod user;
 
+use crate::discovery::discover;
 use crate::{
     authenticator::claims::ValidatedAccessToken, authenticator::config::AuthenticatorConfig,
 };
@@ -42,21 +43,37 @@ impl Authenticator {
     }
 
     pub async fn from_config(config: Option<AuthenticatorConfig>) -> anyhow::Result<Option<Self>> {
+        Self::from_config_with_http(config, false).await
+    }
+
+    pub async fn from_config_with_http(
+        config: Option<AuthenticatorConfig>,
+        allow_http: bool,
+    ) -> anyhow::Result<Option<Self>> {
         let config = match config {
             Some(config) => config,
             None => return Ok(None),
         };
 
-        Ok(Some(Self::from_configs(config.clients).await?))
+        Ok(Some(
+            Self::from_configs_with_http(config.clients, allow_http).await?,
+        ))
     }
 
     pub async fn from_configs<I>(configs: I) -> anyhow::Result<Self>
     where
         I: IntoIterator<Item = AuthenticatorClientConfig>,
     {
+        Self::from_configs_with_http(configs, false).await
+    }
+
+    async fn from_configs_with_http(
+        configs: impl IntoIterator<Item = AuthenticatorClientConfig>,
+        allow_http: bool,
+    ) -> anyhow::Result<Self> {
         let clients = stream::iter(configs)
             .map(Ok)
-            .and_then(|config| async move { create_client(config).await })
+            .and_then(|config| async move { create_client(config, allow_http).await })
             .try_collect()
             .await?;
 
@@ -156,7 +173,10 @@ impl Authenticator {
     }
 }
 
-async fn create_client(config: AuthenticatorClientConfig) -> anyhow::Result<AuthenticatorClient> {
+async fn create_client(
+    config: AuthenticatorClientConfig,
+    allow_http: bool,
+) -> anyhow::Result<AuthenticatorClient> {
     let mut client = ClientFactory::new();
 
     if config.tls_insecure {
@@ -167,12 +187,12 @@ async fn create_client(config: AuthenticatorClientConfig) -> anyhow::Result<Auth
         client = client.add_ca_cert(ca);
     }
 
-    let client = Client::<Discovered>::discover_with_client(
-        client.build()?,
+    let client = discover(
+        client.new_builder()?,
         config.client_id,
         None,
-        None,
         config.issuer_url.parse()?,
+        allow_http,
     )
     .await?;
 

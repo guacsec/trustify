@@ -160,6 +160,28 @@ mod tests {
             }
         }
 
+        #[test]
+        fn oidc_http_opt_in() {
+            for (env, args, expected) in [
+                (None, vec!["trustd", "api"], None),
+                (Some("true"), vec!["trustd", "api"], Some(true)),
+                (None, vec!["trustd", "api", "--oidc-allow-http"], Some(true)),
+                (
+                    Some("true"),
+                    vec!["trustd", "api", "--devmode", "--oidc-allow-http=false"],
+                    Some(false),
+                ),
+            ] {
+                with_vars([("OIDC_ALLOW_HTTP", env)], || {
+                    let Some(Command::Api(run)) = Trustd::try_parse_from(args).unwrap().command
+                    else {
+                        panic!("expected API arguments");
+                    };
+                    assert_eq!(run.oidc_allow_http, expected);
+                });
+            }
+        }
+
         /// test splitting the client ids via comma
         // We can only test this here as here we have the Trustd struct that clap can parse.
         #[test]

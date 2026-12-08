@@ -1,3 +1,4 @@
+mod discovery;
 mod permission;
 pub use permission::*;
 
