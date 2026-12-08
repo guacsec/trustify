@@ -1,8 +1,17 @@
+experimental = ["wrapper-scripts"]
+
+[scripts.wrapper.pg-test-env]
+command = { command-line = "env", env = { TRUSTD_DB_MIN_CONN = "1" } }
+
 [profile.default]
 # Tests spawn embedded PostgreSQL, which needs time to initialize.
 slow-timeout = { period = "180s", terminate-after = 3 }
 # Fail the run as soon as one test fails.
 fail-fast = true
+
+[[profile.ci.scripts]]
+filter = "all() - (package(trustify-common) & test(/^config::test::/))"
+run-wrapper = "pg-test-env"
 
 [profile.ci]
 # CI runners have limited resources; cap parallelism to avoid OOM
