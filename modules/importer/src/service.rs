@@ -2,7 +2,7 @@ use crate::model::{Importer, ImporterConfiguration, ImporterReport};
 use actix_web::{HttpResponse, ResponseError, body::BoxBody};
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder, TransactionTrait,
+    QueryFilter, QueryOrder, TransactionTrait, prelude::Decimal, query::UpdateMany,
 };
 use sea_query::{Alias, Expr, ExprTrait, Func, Nullable, SimpleExpr};
 use std::fmt::{Debug, Display};
@@ -330,11 +330,37 @@ impl ImporterService {
         Ok(row.try_into()?)
     }
 
+    /// Make a stale run due again while preserving its checkpoint.
+    pub(crate) async fn reap_stale_run(&self, run: &Importer) -> Result<bool, Error> {
+        use importer::Column;
+
+        let heartbeat = match run.heartbeat {
+            Some(value) => Column::Heartbeat.eq(Decimal::from_i128_with_scale(value, 0)),
+            None => Column::Heartbeat.is_null(),
+        };
+        let result = importer::Entity::update_many()
+            .filter(Column::Name.eq(run.name.as_str()))
+            .filter(Column::State.eq(importer::State::Running))
+            .filter(Column::LastChange.eq(run.data.last_change))
+            .filter(heartbeat)
+            .col_expr(Column::Revision, Expr::value(Uuid::new_v4()))
+            .col_expr(Column::State, Expr::value(importer::State::Waiting))
+            .col_expr(Column::LastChange, Expr::value(OffsetDateTime::now_utc()))
+            .col_expr(Column::LastRun, Expr::value(None::<OffsetDateTime>))
+            .col_expr(Column::LastError, Expr::value("Import aborted"))
+            .col_expr(Column::ProgressCurrent, Expr::value(i32::null()))
+            .col_expr(Column::ProgressTotal, Expr::value(i32::null()))
+            .col_expr(Column::ProgressMessage, Expr::value(String::null()))
+            .exec(&self.db)
+            .await?;
+        Ok(result.rows_affected > 0)
+    }
+
     #[instrument(skip(self, report, continuation), err)]
     pub async fn update_finish(
         &self,
         name: &str,
-        expected_revision: Option<&str>,
+        started: OffsetDateTime,
         last_error: Option<String>,
         continuation: Option<serde_json::Value>,
         report: Option<serde_json::Value>,
@@ -379,7 +405,22 @@ impl ImporterService {
             ));
         }
 
-        self.update(&tx, name, expected_revision, updates).await?;
+        // A reaped worker can finish after a replacement starts. A force reset clears last_run
+        // while leaving last_change intact, so that worker can still return the job to waiting.
+        let result = Self::update_fields(name, updates)
+            .filter(importer::Column::State.eq(importer::State::Running))
+            .filter(
+                importer::Column::LastRun
+                    .eq(started)
+                    .or(importer::Column::LastRun
+                        .is_null()
+                        .and(importer::Column::LastChange.eq(started))),
+            )
+            .exec(&tx)
+            .await?;
+        if result.rows_affected == 0 {
+            return Ok(());
+        }
 
         // add report
 
@@ -401,6 +442,20 @@ impl ImporterService {
         Ok(())
     }
 
+    fn update_fields(
+        name: &str,
+        updates: Vec<(importer::Column, SimpleExpr)>,
+    ) -> UpdateMany<importer::Entity> {
+        let mut update = importer::Entity::update_many()
+            .col_expr(importer::Column::Revision, Expr::value(Uuid::new_v4()))
+            .filter(importer::Column::Name.eq(name));
+
+        for (col, expr) in updates {
+            update = update.col_expr(col, expr);
+        }
+        update
+    }
+
     async fn update<C>(
         &self,
         db: &C,
@@ -411,13 +466,7 @@ impl ImporterService {
     where
         C: ConnectionTrait,
     {
-        let mut update = importer::Entity::update_many()
-            .col_expr(importer::Column::Revision, Expr::value(Uuid::new_v4()))
-            .filter(importer::Column::Name.eq(name));
-
-        for (col, expr) in updates {
-            update = update.col_expr(col, expr);
-        }
+        let mut update = Self::update_fields(name, updates);
 
         if let Some(revision) = expected_revision {
             update = update.filter(

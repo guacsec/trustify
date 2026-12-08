@@ -92,6 +92,10 @@ enum Error {
         #[source]
         error: Box<IngestError>,
     },
+    #[error(
+        "{0} Trustify document(s) failed. The next run will retry from the previous checkpoint."
+    )]
+    DocumentsFailed(usize),
     #[error("Trustify import canceled")]
     Canceled,
 }
@@ -115,12 +119,15 @@ impl ImportRunner {
                 continuation: Some(checkpoint),
             }),
             Err(error) => {
-                let phase = match error {
-                    Error::Integrity(_) | Error::Digest(_) | Error::Size(_, _) => Phase::Validation,
-                    Error::Ingest { .. } | Error::Database(_) => Phase::Upload,
-                    _ => Phase::Retrieval,
+                let phase = match &error {
+                    Error::Ingest { id, .. } => Some((Phase::Upload, id.to_string())),
+                    Error::DocumentsFailed(_) => None, // Each failure is already in the report.
+                    Error::Database(_) => Some((Phase::Upload, context.name().into())),
+                    _ => Some((Phase::Retrieval, context.name().into())),
                 };
-                report.add_error(phase, context.name(), error.to_string());
+                if let Some((phase, subject)) = phase {
+                    report.add_error(phase, subject, error.to_string());
+                }
                 Err(ScannerError::Normal {
                     err: error.into(),
                     output: Box::new(RunOutput {
@@ -146,7 +153,12 @@ impl ImportRunner {
         let mut source = Source::new(config, &self.credential_config).await?;
         let ingestor =
             IngestorService::new(Graph::new(), self.storage.clone(), self.analysis.clone());
+        let labels = Labels::new()
+            .add("source", config.source.as_str())
+            .add("importer", context.name())
+            .extend(config.common.labels.0.clone());
         let mut cursor = None;
+        let mut failed = 0;
 
         loop {
             context.check_canceled(|| Error::Canceled).await?;
@@ -155,18 +167,15 @@ impl ImportRunner {
                 break;
             };
             cursor = Some(last.id);
-            self.ingest_page(
-                context,
-                &source,
-                &ingestor,
-                &config.common.labels,
-                page,
-                report,
-            )
-            .await?;
+            failed += self
+                .ingest_page(context, &source, &ingestor, &labels, page, report)
+                .await?;
         }
 
         context.check_canceled(|| Error::Canceled).await?;
+        if failed > 0 {
+            return Err(Error::DocumentsFailed(failed));
+        }
         let checkpoint = serde_json::to_value(Checkpoint {
             source: config.source.clone(),
             document_type: config.r#type,
@@ -184,11 +193,22 @@ impl ImportRunner {
         labels: &Labels,
         documents: Vec<Document>,
         report: &mut ReportBuilder,
-    ) -> Result<(), Error> {
-        let digests = documents
-            .iter()
-            .map(Document::digest)
-            .collect::<Result<Vec<_>, _>>()?;
+    ) -> Result<usize, Error> {
+        let mut failed = 0;
+        let mut candidates = Vec::with_capacity(documents.len());
+        for document in documents {
+            match document.digest() {
+                Ok(digest) => candidates.push((document, digest)),
+                Err(error) => {
+                    report.add_error(
+                        Phase::Validation,
+                        document.id.to_string(),
+                        error.to_string(),
+                    );
+                    failed += 1;
+                }
+            }
+        }
         let (relation, format) = match source.document_type {
             DocumentType::Sbom => (sbom::Relation::SourceDocument.def(), Format::SBOM),
             DocumentType::Advisory => (advisory::Relation::SourceDocument.def(), Format::Advisory),
@@ -198,7 +218,7 @@ impl ImportRunner {
             .select_only()
             .column(source_document::Column::Sha256);
         let mut existing = HashSet::new();
-        for batch in chunked_with(1, digests.iter().cloned()) {
+        for batch in chunked_with(1, candidates.iter().map(|(_, digest)| digest.clone())) {
             existing.extend(
                 query
                     .clone()
@@ -209,27 +229,57 @@ impl ImportRunner {
             );
         }
 
-        for (document, digest) in documents.into_iter().zip(digests) {
+        for (document, digest) in candidates {
             context.check_canceled(|| Error::Canceled).await?;
             if existing.contains(&digest) {
                 continue;
             }
 
-            let data = source.download(&document, digest).await?;
-            self.db
+            let data = match source.download(&document, digest).await {
+                Ok(data) => data,
+                Err(error @ (Error::Integrity(_) | Error::Size(_, _))) => {
+                    report.add_error(
+                        Phase::Validation,
+                        document.id.to_string(),
+                        error.to_string(),
+                    );
+                    failed += 1;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            let result = self
+                .db
                 .transaction(async |tx| {
                     ingestor
                         .ingest(&data, format, labels.clone(), None, Cache::Skip, tx)
                         .await
                 })
-                .await
-                .map_err(|error| Error::Ingest {
-                    id: document.id,
-                    error: Box::new(error),
-                })?;
-            report.tick();
+                .await;
+            match result {
+                Ok(_) => report.tick(),
+                Err(
+                    error @ (IngestError::Utf8(_)
+                    | IngestError::Json(_)
+                    | IngestError::JsonPath(_)
+                    | IngestError::Xml(_)
+                    | IngestError::Yaml(_)
+                    | IngestError::InvalidContent(_)
+                    | IngestError::UnsupportedFormat(_)
+                    | IngestError::ValidationRejected(_)),
+                ) => {
+                    report.add_error(Phase::Upload, document.id.to_string(), error.to_string());
+                    failed += 1;
+                }
+                Err(error) => {
+                    return Err(Error::Ingest {
+                        id: document.id,
+                        error: Box::new(error),
+                    });
+                }
+            }
         }
-        Ok(())
+        Ok(failed)
     }
 }
 

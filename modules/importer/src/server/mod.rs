@@ -204,6 +204,7 @@ async fn import(
     cancel: CancellationToken,
 ) -> Result<(), Error> {
     let importer = service.update_start(&name).await?;
+    let started = importer.data.last_change;
     tracing::debug!("  {}: {:?}", importer.name, importer.data.configuration);
 
     tracing::info!("Starting run: {}", importer.name);
@@ -238,7 +239,7 @@ async fn import(
     service
         .update_finish(
             &importer.name,
-            None,
+            started,
             last_error,
             continuation,
             report.and_then(|report| serde_json::to_value(report).ok()),
@@ -253,20 +254,104 @@ async fn reap(importers: &[Importer], service: &ImporterService) -> anyhow::Resu
         .iter()
         .filter(|i| i.data.state == State::Running && !i.is_running())
     {
-        tracing::info!(
-            "Reaping stale importer job: {} (since: {})",
-            importer.name,
-            importer.data.last_change
+        if service.reap_stale_run(importer).await? {
+            tracing::info!(
+                "Reaped stale importer job: {} (since: {})",
+                importer.name,
+                importer.data.last_change
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, prelude::Decimal, sea_query::Expr};
+    use serde_json::json;
+    use test_context::test_context;
+    use time::OffsetDateTime;
+    use trustify_entity::importer;
+    use trustify_test_context::TrustifyContext;
+    use uuid::Uuid;
+
+    #[test_context(TrustifyContext)]
+    #[test_log::test(tokio::test)]
+    async fn reap_preserves_checkpoint_and_makes_importer_due(
+        ctx: &TrustifyContext,
+    ) -> anyhow::Result<()> {
+        let service = ImporterService::new(
+            ReadWrite::new(ctx.db.clone()),
+            PaginationCache::for_test(),
+            VariantFilter::default(),
         );
+        let name = format!("reap-{}", Uuid::new_v4());
+        let config = serde_json::from_value(json!({
+            "trustify": { "source": "https://example.com", "type": "sbom", "period": "1h" }
+        }))?;
+        service.create(name.clone(), config).await?;
+        let first = service.update_start(&name).await?;
+        let checkpoint = json!({ "cursor": 1 });
         service
             .update_finish(
-                &importer.name,
+                &name,
+                first.data.last_change,
                 None,
-                Some("Import aborted".into()),
-                None,
+                Some(checkpoint.clone()),
                 None,
             )
             .await?;
+
+        let running = service.update_start(&name).await?;
+        let reaped_start = running.data.last_change;
+        assert!(!running.is_due());
+        service.update_progress(&name, None, 1, 2).await?;
+        let set_heartbeat = |timestamp: OffsetDateTime| {
+            importer::Entity::update_many()
+                .filter(importer::Column::Name.eq(name.as_str()))
+                .col_expr(
+                    importer::Column::Heartbeat,
+                    Expr::value(Decimal::from_i128_with_scale(
+                        timestamp.unix_timestamp_nanos(),
+                        0,
+                    )),
+                )
+        };
+        set_heartbeat(OffsetDateTime::now_utc())
+            .exec(&ctx.db)
+            .await?;
+        reap(&[running], &service).await?;
+        let fresh = service.read(&name).await?.unwrap().value;
+        assert_eq!(fresh.data.state, State::Running);
+
+        set_heartbeat(OffsetDateTime::now_utc() - 3 * Heart::RATE)
+            .exec(&ctx.db)
+            .await?;
+        let stale = service.read(&name).await?.unwrap().value;
+        reap(&[stale], &service).await?;
+        let reaped = service.read(&name).await?.unwrap().value;
+        assert_eq!(reaped.data.state, State::Waiting);
+        assert!(reaped.is_due());
+        assert_eq!(reaped.data.continuation, checkpoint);
+        assert_eq!(reaped.data.last_success, first.data.last_run);
+        assert_eq!(reaped.data.last_error.as_deref(), Some("Import aborted"));
+        assert_eq!(reaped.data.progress, Default::default());
+
+        let next = service.update_start(&name).await?;
+        assert_eq!(next.data.continuation, checkpoint);
+        service
+            .update_finish(
+                &name,
+                reaped_start,
+                None,
+                Some(json!({ "cursor": 2 })),
+                None,
+            )
+            .await?;
+        let current = service.read(&name).await?.unwrap().value;
+        assert_eq!(current.data.state, State::Running);
+        assert_eq!(current.data.continuation, checkpoint);
+        Ok(())
     }
-    Ok(())
 }

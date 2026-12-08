@@ -108,7 +108,13 @@ async fn force_during_a_run_preserves_the_reset(ctx: TrustifyContext) -> anyhow:
     let first = service.update_start(name).await?;
     let checkpoint = json!({ "cursor": 1 });
     service
-        .update_finish(name, None, None, Some(checkpoint.clone()), None)
+        .update_finish(
+            name,
+            first.data.last_change,
+            None,
+            Some(checkpoint.clone()),
+            None,
+        )
         .await?;
     let active = service.update_start(name).await?;
     assert_eq!(active.data.continuation, checkpoint);
@@ -124,7 +130,13 @@ async fn force_during_a_run_preserves_the_reset(ctx: TrustifyContext) -> anyhow:
     );
     service.update_progress(name, None, 1, 1).await?;
     service
-        .update_finish(name, None, None, Some(json!({ "cursor": 2 })), None)
+        .update_finish(
+            name,
+            active.data.last_change,
+            None,
+            Some(json!({ "cursor": 2 })),
+            None,
+        )
         .await?;
 
     let saved = service
