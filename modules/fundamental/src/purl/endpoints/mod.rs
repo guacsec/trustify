@@ -17,7 +17,7 @@ use std::str::FromStr;
 use trustify_auth::{ReadAdvisory, ReadSbom, authorizer::Require};
 use trustify_common::{
     capability::{Recommendations, RequireCapability},
-    db::{self, pagination_cache::PaginationCache, query::Query},
+    db::{self, DatabaseExt, pagination_cache::PaginationCache, query::Query},
     error::ErrorInformation,
     id::IdError,
     model::{Paginated, PaginatedResults},
@@ -36,10 +36,12 @@ pub fn configure(
     cache: PaginationCache,
     recommend_patterns: Vec<Regex>,
     report_package_limit: u64,
+    report_candidate_limit: u64,
 ) {
     let purl_service = PurlService::new(cache)
         .with_recommend_patterns(recommend_patterns)
-        .with_report_package_limit(report_package_limit);
+        .with_report_package_limit(report_package_limit)
+        .with_report_candidate_limit(report_candidate_limit);
 
     config
         .app_data(web::Data::new(db))
@@ -190,7 +192,7 @@ mod v3 {
         responses(
             (status = 200, description = "Aggregated recommendation report for the requested SBOMs", body = RecommendReportResponse),
             (status = 409, description = "Required source supplier attribution is ambiguous", body = ErrorInformation),
-            (status = 413, description = "Total package count across requested SBOMs exceeds the configured limit", body = ErrorInformation),
+            (status = 413, description = "Input PURL-to-SBOM associations or candidate evaluations across independent input-version/provider/product contexts exceed their respective report limits", body = ErrorInformation),
             (status = 422, description = "Endpoint disabled — TRUSTD_RECOMMEND_PATTERNS not configured"),
             (status = 503, description = "Required report evidence cannot be recovered or a recovery resource or time limit was exceeded", body = ErrorInformation),
         )
@@ -206,9 +208,9 @@ mod v3 {
         _: Require<ReadAdvisory>,
         _: Require<ReadSbom>,
     ) -> Result<impl Responder, Error> {
-        let tx = db
-            .begin_with_config(Some(IsolationLevel::RepeatableRead), None)
-            .await?;
+        // This release's ReadOnly factory is not a TransactionTrait implementor. Cloning
+        // its shared pool handle lets the common helper enforce both snapshot and read-only mode.
+        let tx = db.get_ref().clone().into_inner().begin_read().await?;
         let total = purl_service
             .count_sbom_packages(&request.sbom_ids, &tx)
             .await?;

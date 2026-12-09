@@ -1,5 +1,8 @@
 use super::{ProviderIdentity, ReportContext, ReportError, context, source::RecoveryLimits};
-use crate::purl::service::{PurlService, StatusInfo};
+use crate::purl::{
+    model::VexStatus,
+    service::{PurlService, ReportFixingTarget, StatusInfo, VersionGroup},
+};
 use bytes::Bytes;
 use futures_util::{
     Stream, StreamExt, TryStreamExt,
@@ -16,17 +19,18 @@ use std::{
     time::Duration,
 };
 use test_context::test_context;
-use tokio::io::AsyncRead;
+use tokio::{io::AsyncRead, time::Instant};
 use tracing::{Instrument, Subscriber, instrument::WithSubscriber, span};
 use tracing_subscriber::{
     Layer,
     layer::{Context, SubscriberExt},
     registry::LookupSpan,
 };
-use trustify_common::{cpe::Cpe, purl::Purl};
+use trustify_common::{cpe::Cpe, db::pagination_cache::PaginationCache, purl::Purl};
 use trustify_entity::{
     advisory, cpe, sbom, source_document, version_range, version_scheme::VersionScheme,
 };
+use trustify_module_ingestor::graph::advisory::version::{Version, VersionInfo, VersionSpec};
 use trustify_module_storage::service::{
     Compression, StorageBackend, StorageKey, StorageResult, StoreError,
 };
@@ -395,6 +399,537 @@ async fn input_storage_retrieve_encoded(#[case] accepted: &[Compression]) -> any
     assert_eq!(content.compression, Compression::None);
     let chunks = content.stream.try_collect::<Vec<_>>().await?;
     assert_eq!(chunks.concat(), b"scripted input");
+    Ok(())
+}
+
+/// Native source metadata and exact selected-row identity for exercising bounded OSV recovery.
+struct FixingFixture {
+    advisory_id: Uuid,
+    metadata: source_document::Model,
+    document: Vec<u8>,
+    statuses: HashMap<Uuid, Vec<StatusInfo>>,
+}
+
+impl FixingFixture {
+    /// Rebuild a request from the actual native fixed row, not a fabricated source identifier.
+    fn candidates(&self) -> Vec<super::source::FixingCandidate> {
+        self.statuses
+            .values()
+            .flatten()
+            .filter(|info| info.status() == VexStatus::Fixed)
+            .map(|info| super::source::FixingCandidate {
+                source_id: info.source_id,
+                status_id: info.status_id,
+                vuln_id: info.vuln_id.clone(),
+                base_id: Purl::from_str("pkg:maven/com.example/lib")
+                    .unwrap()
+                    .package_uuid(),
+                version: "1.0.0.rhlw-00002".into(),
+                scheme: info.range.version_scheme_id,
+            })
+            .collect()
+    }
+
+    /// Supply the same target identity and installed version consumed by the real report path.
+    fn target(&self) -> ReportFixingTarget {
+        let purl = Purl::from_str("pkg:maven/com.example/lib@1.0.0.rhlw-00002").unwrap();
+        ReportFixingTarget {
+            upstream_purl: "pkg:maven/com.example/lib@1.0.0".into(),
+            target_purl: purl.clone(),
+            recommended_purl: purl.to_string(),
+            base_purl_id: purl.package_uuid(),
+            winner_vp_id: *self.statuses.keys().next().unwrap(),
+            winner_version: "1.0.0.rhlw-00002".into(),
+            upstream_version: "1.0.0".into(),
+        }
+    }
+}
+
+/// Ingest through the actual release pipeline so source UUID and scheme assertions are discriminating.
+async fn fixing_fixture(ctx: &TrustifyContext) -> anyhow::Result<FixingFixture> {
+    fixing_fixture_for_ecosystem(ctx, "Maven").await
+}
+
+/// Exercise the native known-scheme and explicit-version fallback paths with identical fixtures.
+async fn fixing_fixture_for_ecosystem(
+    ctx: &TrustifyContext,
+    ecosystem: &str,
+) -> anyhow::Result<FixingFixture> {
+    let doc = json!({"schema_version": "1.7.0", "id": "GHSA-fixing-recovery", "modified": "2026-01-01T00:00:00Z", "aliases": ["CVE-2099-80680"], "affected": [{"package": {"ecosystem": ecosystem, "name": "com.example:lib", "purl": "pkg:maven/com.example/lib"}, "versions": ["1.0.0"], "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "1.0.0.rhlw-00002"}]}]}]});
+    let id = Uuid::parse_str(&ctx.ingest_json(doc.clone()).await?.id)?;
+    let advisory = advisory::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .unwrap();
+    let metadata = source_document::Entity::find_by_id(advisory.source_document_id)
+        .one(&ctx.db)
+        .await?
+        .unwrap();
+    let purl = Purl::from_str("pkg:maven/com.example/lib@1.0.0.rhlw-00002")?;
+    let statuses = PurlService::fetch_vulnerability_statuses(
+        [(purl.package_uuid(), "1.0.0.rhlw-00002", purl.version_uuid())],
+        &ctx.db,
+    )
+    .await?;
+    Ok(FixingFixture {
+        advisory_id: id,
+        metadata,
+        document: serde_json::to_vec(&doc)?,
+        statuses,
+    })
+}
+
+/// OSV recovery retains the exact fixing source and interval, without re-ingestion or row writes.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::known("Maven", VersionInfo { scheme: VersionScheme::Maven, spec: VersionSpec::Range(Version::Inclusive("1.0.0".into()), Version::Exclusive("1.0.0.rhlw-00002".into())) })]
+#[case::explicit_fallback("Red Hat Lightwell:Debian:12", VersionInfo { scheme: VersionScheme::Generic, spec: VersionSpec::Exact("1.0.0".into()) })]
+#[test_log::test(actix_web::test)]
+async fn fixing_source_origin_identity(
+    ctx: &TrustifyContext,
+    #[case] ecosystem: &str,
+    #[case] expected: VersionInfo,
+) -> anyhow::Result<()> {
+    // Given an actual native exact fixed row and its retained advisory source.
+    let fixture = fixing_fixture_for_ecosystem(ctx, ecosystem).await?;
+    let limits = RecoveryLimits::default();
+    let mut bytes = 0;
+    let candidates = fixture.candidates();
+    let source_id = candidates[0].source_id;
+    // When recovering only the lost fixed-event interval through bounded read-only parsing.
+    let result = super::source::load_fixes(
+        Uuid::nil(),
+        &fixture.metadata,
+        &ctx.storage,
+        limits,
+        Instant::now() + limits.duration,
+        &mut bytes,
+        fixture.advisory_id,
+        candidates,
+    )
+    .await?;
+    // Then its identity and bounds match the source, not an arbitrary affected status in the advisory.
+    assert_eq!(
+        result
+            .sources
+            .iter()
+            .map(|source| (
+                source.source_id,
+                source.purl.to_string(),
+                source.range.clone()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(source_id, "pkg:maven/com.example/lib".into(), expected)]
+    );
+    assert_eq!(bytes, fixture.metadata.size as usize);
+    Ok(())
+}
+
+/// Each new fixing-source database load is separately traced without capturing source arguments.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn fixing_source_database_io_is_traced(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given actual native target evidence and already-recovered prerequisite inputs.
+    let fixture = fixing_fixture(ctx).await?;
+    let id = Uuid::parse_str(&ctx.ingest_json(cdx(library())).await?.id)?;
+    let rows = PurlService::fetch_sbom_purl_rows(&[id], &ctx.db).await?;
+    let storage = ctx.storage.clone().into();
+    let (mut context, recovery) = ReportContext::load_inputs(&rows, &storage, &ctx.db).await?;
+    let spans = RecoverySpans::default();
+
+    // When candidate-driven recovery loads the advisory and its source-document metadata.
+    let applicability = context
+        .prepare_evidence(
+            &rows,
+            &[fixture.target()],
+            &fixture.statuses,
+            &storage,
+            &ctx.db,
+            &recovery,
+        )
+        .with_subscriber(tracing_subscriber::registry().with(spans.clone()))
+        .await?;
+
+    // Then both I/O timings are independently visible beneath the preparation span.
+    let info = fixture.statuses.values().flatten().next().unwrap();
+    assert!(applicability.allows(info, &rows[0]));
+    let spans = spans.0.lock().unwrap();
+    for name in [
+        "loading fixing source advisories",
+        "loading fixing source documents",
+    ] {
+        let matching = spans
+            .iter()
+            .filter(|span| span.name == name)
+            .collect::<Vec<_>>();
+        assert_eq!(matching.len(), 1, "missing or duplicate I/O span {name}");
+        assert_eq!(matching[0].parent, Some("prepare_evidence"));
+        assert!(matching[0].fields.is_empty());
+    }
+    Ok(())
+}
+
+/// Actual streamed OSV bytes remain bounded even if source metadata underreports their size.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::document(4, 100_000)]
+#[case::request(100_000, 4)]
+#[test_log::test(actix_web::test)]
+async fn fixing_source_stream_limits(
+    ctx: &TrustifyContext,
+    #[case] per_document: usize,
+    #[case] per_request: usize,
+) -> anyhow::Result<()> {
+    // Given a real source identity with deliberately false size metadata and scripted stored bytes.
+    let fixture = fixing_fixture(ctx).await?;
+    let mut metadata = fixture.metadata.clone();
+    metadata.size = 0;
+    let limits = RecoveryLimits {
+        per_document,
+        per_request,
+        ..RecoveryLimits::default()
+    };
+    let storage = InputStorage::Bytes(fixture.document.clone());
+    // When the fixing-source entry point consumes more actual bytes than either budget allows.
+    let result = super::source::load_fixes(
+        Uuid::nil(),
+        &metadata,
+        &storage,
+        limits,
+        Instant::now() + limits.duration,
+        &mut 0,
+        fixture.advisory_id,
+        fixture.candidates(),
+    )
+    .await;
+    // Then no partial source proof can escape the common streamed-byte guard.
+    assert!(matches!(
+        result,
+        Err(ReportError::Limit {
+            reason: "decompressed source byte limit",
+            ..
+        })
+    ));
+    Ok(())
+}
+
+/// A different OSV document served under the retained digest cannot supply applicability.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn fixing_source_digest_verification(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given valid source metadata but a different, syntactically valid JSON object in storage.
+    let fixture = fixing_fixture(ctx).await?;
+    let storage = InputStorage::Bytes(br#"{"id":"different-source"}"#.to_vec());
+    let limits = RecoveryLimits::default();
+    // When the fixing recovery parser reads the object through the shared content verifier.
+    let result = super::source::load_fixes(
+        Uuid::nil(),
+        &fixture.metadata,
+        &storage,
+        limits,
+        Instant::now() + limits.duration,
+        &mut 0,
+        fixture.advisory_id,
+        fixture.candidates(),
+    )
+    .await;
+    // Then a digest mismatch fails closed, rather than returning an empty or guessed source.
+    assert!(matches!(
+        result,
+        Err(ReportError::Unavailable {
+            reason: "source digest mismatch",
+            ..
+        })
+    ));
+    Ok(())
+}
+
+/// SBOM input and OSV target recovery consume one shared byte budget, not independent allowances.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn fixing_source_shares_context_recovery_budget(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given recovered supplier inputs whose bytes have already consumed part of the request budget.
+    let fixture = fixing_fixture(ctx).await?;
+    let id = Uuid::parse_str(&ctx.ingest_json(cdx(library())).await?.id)?;
+    let rows = PurlService::fetch_sbom_purl_rows(&[id], &ctx.db).await?;
+    let storage = ctx.storage.clone().into();
+    let (mut context, mut recovery) = ReportContext::load_inputs(&rows, &storage, &ctx.db).await?;
+    assert!(context.source_bytes > 0);
+    recovery.limits.per_request = context.source_bytes + fixture.metadata.size as usize - 1;
+    // When target-driven recovery would exceed the remaining capacity by exactly one byte.
+    let result = context
+        .prepare_evidence(
+            &rows,
+            &[fixture.target()],
+            &fixture.statuses,
+            &storage,
+            &ctx.db,
+            &recovery,
+        )
+        .await;
+    // Then recovery fails as a server evidence limit, independently of candidate admission.
+    assert!(matches!(
+        result,
+        Err(ReportError::Limit {
+            reason: "source byte limit",
+            ..
+        })
+    ));
+    Ok(())
+}
+
+/// Candidate preparation cannot restart the elapsed-time allowance consumed by prerequisite recovery.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn fixing_source_shares_context_recovery_deadline(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given already recovered inputs and a deterministically expired shared deadline.
+    let fixture = fixing_fixture(ctx).await?;
+    let id = Uuid::parse_str(&ctx.ingest_json(cdx(library())).await?.id)?;
+    let rows = PurlService::fetch_sbom_purl_rows(&[id], &ctx.db).await?;
+    let storage = ctx.storage.clone().into();
+    let (mut context, mut recovery) = ReportContext::load_inputs(&rows, &storage, &ctx.db).await?;
+    recovery.deadline = Instant::now() - Duration::from_secs(1);
+    // When the real target preparation seam attempts its database/source work.
+    let result = context
+        .prepare_evidence(
+            &rows,
+            &[fixture.target()],
+            &fixture.statuses,
+            &storage,
+            &ctx.db,
+            &recovery,
+        )
+        .await;
+    // Then no fresh per-phase timer bypasses the original request deadline.
+    assert!(matches!(
+        result,
+        Err(ReportError::Limit {
+            reason: "source recovery deadline",
+            ..
+        })
+    ));
+    Ok(())
+}
+
+/// Direct service callers use the same independent defaults, and builder order cannot override them.
+#[test_log::test]
+fn report_service_limit_defaults_and_builders() {
+    // Given an unconfigured direct service caller, independent of endpoint environment parsing.
+    let service = PurlService::new(PaginationCache::for_test());
+    assert_eq!(
+        (service.report_package_limit, service.report_candidate_limit),
+        (10_000, 20_000)
+    );
+    // When explicitly setting one capacity and subsequently setting the other.
+    let service = service
+        .with_report_candidate_limit(3)
+        .with_report_package_limit(2);
+    // Then each protective field retains its own explicit value.
+    assert_eq!(
+        (service.report_package_limit, service.report_candidate_limit),
+        (2, 3)
+    );
+}
+
+/// Repeated targets cannot bypass metadata bounds by cloning one large shared input identity.
+#[test_log::test]
+fn report_target_metadata_is_bounded_before_cloning() -> anyhow::Result<()> {
+    // Given a modest shared package identity and capacity just below the expanded metadata ceiling.
+    let group = VersionGroup {
+        purl_type: "maven".into(),
+        namespace: None,
+        name: "x".repeat(1024),
+    };
+    let mut bytes = super::MAX_REQUEST_BYTES - 10_000;
+    // When one target fits but the next would duplicate too much identity/encoded-string storage.
+    PurlService::charge_report_target_metadata(
+        &mut bytes,
+        Uuid::nil(),
+        &group,
+        "1.0.0",
+        "1.0.0.rhlw-00001",
+    )?;
+    let result = PurlService::charge_report_target_metadata(
+        &mut bytes,
+        Uuid::nil(),
+        &group,
+        "1.0.0",
+        "1.0.0.rhlw-00002",
+    );
+    // Then the second target fails as a recovery resource limit, never a partial/truncated report.
+    assert!(matches!(
+        result,
+        Err(crate::Error::Report(ReportError::Limit {
+            reason: "expanded report target metadata byte limit",
+            ..
+        }))
+    ));
+    Ok(())
+}
+
+/// Multiple targets share one native membership allocation instead of cloning it per target.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn report_target_groups_share_context_membership(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given one actual recovered input context and two candidate target indices.
+    let id = Uuid::parse_str(&ctx.ingest_json(cdx(library())).await?.id)?;
+    let rows = PurlService::fetch_sbom_purl_rows(&[id], &ctx.db).await?;
+    let storage = ctx.storage.clone().into();
+    let (context, _) = ReportContext::load_inputs(&rows, &storage, &ctx.db).await?;
+    let base_id = rows[0].base_purl_id;
+    let indices = HashMap::from([((base_id, "1.0.0"), vec![0, 1])]);
+    let service = PurlService::new(PaginationCache::for_test()).with_report_candidate_limit(2);
+    // When expanding target work after equivalence has been established.
+    let groups = service.group_report_targets(&rows, &indices, &context)?;
+    // Then both exact target identities survive while sharing the same original membership.
+    assert_eq!(
+        groups
+            .iter()
+            .map(|group| group.target_index)
+            .collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+    assert_eq!(
+        groups[0]
+            .members
+            .iter()
+            .map(|row| (row.sbom_id, row.node_id.as_ref()))
+            .collect::<Vec<_>>(),
+        vec![(id, "lib")]
+    );
+    assert!(Arc::ptr_eq(&groups[0].members, &groups[1].members));
+    let over_budget = service
+        .with_report_candidate_limit(1)
+        .group_report_targets(&rows, &indices, &context);
+    assert!(matches!(
+        over_budget,
+        Err(crate::Error::ReportCandidateLimit { limit: 1 })
+    ));
+    Ok(())
+}
+
+/// Expanded row work accepts its exact metadata ceiling and fails closed on the next addition.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn report_row_metadata_expansion_is_bounded(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given real target evidence and the measured metadata charge of a small membership group.
+    let fixture = fixing_fixture(ctx).await?;
+    let target = fixture.target();
+    let info = fixture
+        .statuses
+        .values()
+        .flatten()
+        .find(|info| info.status() == VexStatus::Fixed)
+        .unwrap();
+    let mut bytes = 0;
+    PurlService::charge_report_row_metadata(&mut bytes, Uuid::nil(), &target, info, 2)?;
+    let charge = bytes;
+    bytes = super::MAX_REQUEST_BYTES - charge;
+    // When one expansion fits exactly and a subsequent one crosses the request ceiling.
+    PurlService::charge_report_row_metadata(&mut bytes, Uuid::nil(), &target, info, 2)?;
+    assert_eq!(bytes, super::MAX_REQUEST_BYTES);
+    let result = PurlService::charge_report_row_metadata(&mut bytes, Uuid::nil(), &target, info, 2);
+    // Then the excess is a server evidence limit, never a client-capacity error or partial report.
+    assert!(matches!(
+        result,
+        Err(crate::Error::Report(ReportError::Limit {
+            reason: "expanded report row metadata byte limit",
+            ..
+        }))
+    ));
+    Ok(())
+}
+
+/// Byte accounting and response projection use the same record-ID/upstream-CVE policy.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn report_vulnerability_ids_share_projection_and_accounting(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given native target metadata with an empty-ID baseline to isolate the projection's byte cost.
+    let fixture = fixing_fixture(ctx).await?;
+    let target = fixture.target();
+    let mut info = fixture.statuses.into_values().flatten().next().unwrap();
+    info.vuln_id.clear();
+    info.upstream.clear();
+    let mut baseline = 0;
+    PurlService::charge_report_row_metadata(&mut baseline, Uuid::nil(), &target, &info, 1)?;
+
+    // When projecting a record fallback, its upstream CVEs, or a CVE-keyed record with other IDs.
+    for (vuln_id, upstream, expected) in [
+        ("RHLW-projection", vec![], vec!["RHLW-projection"]),
+        (
+            "RHLW-projection",
+            vec!["CVE-2099-80681", "CVE-2099-80682"],
+            vec!["CVE-2099-80681", "CVE-2099-80682"],
+        ),
+        (
+            "CVE-2099-80680",
+            vec!["CVE-2099-80681"],
+            vec!["CVE-2099-80680"],
+        ),
+    ] {
+        info.vuln_id = vuln_id.into();
+        info.upstream = upstream.into_iter().map(str::to_owned).collect();
+        let mut bytes = 0;
+        PurlService::charge_report_row_metadata(&mut bytes, Uuid::nil(), &target, &info, 1)?;
+
+        // Then the displayed IDs and charged ID bytes agree, without substituting a CVE's upstream.
+        assert_eq!(
+            info.report_vulnerability_ids().collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(
+            bytes,
+            baseline + 3 * expected.iter().map(|id| id.len()).sum::<usize>()
+        );
+    }
+    Ok(())
+}
+
+/// Exact empty versions must not become unbounded applicability during SQL projection.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::empty("", &[])]
+#[case::matching("1.0.0", &["pkg:maven/com.example/lib"])]
+#[test_log::test(actix_web::test)]
+async fn fixing_applicability_preserves_empty_exact_bounds(
+    ctx: &TrustifyContext,
+    #[case] version: &str,
+    #[case] expected: &[&str],
+) -> anyhow::Result<()> {
+    // Given one real installed input and a source-proven exact-version fallback interval.
+    let id = Uuid::parse_str(&ctx.ingest_json(cdx(library())).await?.id)?;
+    let rows = PurlService::fetch_sbom_purl_rows(&[id], &ctx.db).await?;
+    let source_id = Uuid::from_u128(80681);
+    let sources = [super::source::FixingSource {
+        source_id,
+        purl: Purl::from_str("pkg:maven/com.example/lib")?,
+        range: VersionInfo {
+            scheme: VersionScheme::Generic,
+            spec: VersionSpec::Exact(version.into()),
+        },
+    }];
+    // When the native database matcher evaluates the projected interval without persistence.
+    let applicability =
+        super::FixingApplicability::load(&rows, &sources, HashSet::from([source_id]), &ctx.db)
+            .await?;
+    // Then an exact empty bound matches no installed 1.0.0; a matching nonempty bound still works.
+    let input_id = Uuid::new_v5(&rows[0].base_purl_id, rows[0].version.as_bytes());
+    assert_eq!(
+        applicability
+            .allowed
+            .get(&(source_id, input_id))
+            .into_iter()
+            .flatten()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        expected
+    );
     Ok(())
 }
 

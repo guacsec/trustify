@@ -1,4 +1,7 @@
-use crate::purl::{model::details::purl::StatusContext, service::PurlService};
+use crate::purl::{
+    model::{VexStatus, details::purl::StatusContext},
+    service::PurlService,
+};
 use regex::Regex;
 use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, IntoActiveModel, QueryFilter, Set};
 use serde_json::{Value, json};
@@ -21,6 +24,21 @@ use trustify_entity::{
 use trustify_module_ingestor::graph::advisory::version::{VersionInfo, VersionSpec};
 use trustify_test_context::{Dataset, TrustifyContext, document_bytes};
 use uuid::Uuid;
+
+/// Database slugs enter business logic as typed statuses, preserving unknown wire values.
+#[test]
+fn recommendation_status_slugs_are_typed() {
+    for (slug, expected) in [
+        ("affected", VexStatus::Affected),
+        ("fixed", VexStatus::Fixed),
+        ("not_affected", VexStatus::NotAffected),
+        ("under_investigation", VexStatus::UnderInvestigation),
+        ("recommended", VexStatus::Recommended),
+        ("unknown", VexStatus::Other("unknown".into())),
+    ] {
+        assert_eq!(VexStatus::from(slug), expected);
+    }
+}
 
 /// Ingests a controlled variant of the original root-CPE reproducer SBOM.
 async fn ingest_context_sbom(ctx: &TrustifyContext, cpe: &str, purl: &str) -> anyhow::Result<Purl> {

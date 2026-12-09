@@ -1,5 +1,9 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::{
+    cmp::Ordering,
+    collections::{BTreeSet, HashMap, HashSet},
+    slice::from_ref,
+    sync::Arc,
+};
 
 use crate::{
     Error,
@@ -63,6 +67,7 @@ struct PurlKey<'a> {
 /// Vulnerability status record linking a vulnerability ID to its VEX status and remediations.
 struct StatusInfo {
     vuln_id: String,
+    /// Database spelling retained for evidence identity; use `status()` for business decisions.
     status_slug: String,
     remediations: Vec<remediation::Model>,
     source_id: Uuid,
@@ -80,6 +85,28 @@ struct StatusInfo {
     upstream: Vec<String>,
 }
 
+impl StatusInfo {
+    /// Interpret the database status at the boundary to typed business rules.
+    fn status(&self) -> VexStatus {
+        VexStatus::from(self.status_slug.as_str())
+    }
+
+    /// Whether this outcome can credit a fixing target, after contextual resolution.
+    fn is_addressing(&self) -> bool {
+        matches!(self.status(), VexStatus::Fixed | VexStatus::NotAffected)
+    }
+
+    /// Borrow the displayed vulnerability IDs, preserving CVE-keyed records and record-ID fallback.
+    fn report_vulnerability_ids(&self) -> impl Iterator<Item = &str> {
+        let ids = if self.upstream.is_empty() || self.vuln_id.starts_with("CVE-") {
+            from_ref(&self.vuln_id)
+        } else {
+            &self.upstream
+        };
+        ids.iter().map(String::as_str)
+    }
+}
+
 /// Red Hat CSAF ingestion used to store an `affected` range below every stated `fixed`
 /// version, because the range was inferred at read time. Main marks those rows `derived`
 /// through `purl_status_effective`; this branch has no such view, so a generated row is
@@ -88,7 +115,7 @@ struct StatusInfo {
 /// the shape plus the publisher namespace is what makes the row inference rather than a
 /// statement. A stated range of the same shape from another publisher is left alone.
 fn is_generated_affected(status: &StatusInfo) -> bool {
-    if status.status_slug != "affected"
+    if status.status() != VexStatus::Affected
         || !status.csaf
         || status.range.low_version.is_some()
         || status.range.high_version.is_none()
@@ -158,8 +185,8 @@ struct VersionGroup {
     name: String,
 }
 
-/// A winning vendor recommendation for an upstream package, assembled during report generation.
-struct ReportWinner {
+/// One report fixing target with independent evidence; an input may retain several targets.
+struct ReportFixingTarget {
     upstream_purl: String,
     target_purl: Purl,
     recommended_purl: String,
@@ -167,6 +194,12 @@ struct ReportWinner {
     winner_vp_id: Uuid,
     winner_version: String,
     upstream_version: String,
+}
+
+/// A target evaluation shares the original membership of its equivalent input context.
+struct ReportTargetGroup<'a> {
+    target_index: usize,
+    members: Arc<Vec<&'a SbomPurlRow>>,
 }
 
 /// Report rows retain the selected verdict, its advisory and equivalent-context membership.
@@ -241,10 +274,16 @@ impl InputPurl {
     }
 }
 
+/// Default maximum input PURL-to-SBOM associations per report.
+pub(crate) const DEFAULT_REPORT_PACKAGE_LIMIT: u64 = 10_000;
+/// Default independent context/target evaluation budget, not a total-memory or latency bound.
+pub(crate) const DEFAULT_REPORT_CANDIDATE_LIMIT: u64 = 20_000;
+
 pub struct PurlService {
     cache: PaginationCache,
     recommend_patterns: Vec<Regex>,
     pub(crate) report_package_limit: u64,
+    report_candidate_limit: u64,
 }
 
 impl PurlService {
@@ -252,7 +291,8 @@ impl PurlService {
         Self {
             cache,
             recommend_patterns: vec![],
-            report_package_limit: 10_000,
+            report_package_limit: DEFAULT_REPORT_PACKAGE_LIMIT,
+            report_candidate_limit: DEFAULT_REPORT_CANDIDATE_LIMIT,
         }
     }
 
@@ -275,10 +315,19 @@ impl PurlService {
         &self.recommend_patterns
     }
 
-    /// Sets the maximum total package count allowed for a recommendation report request.
+    /// Sets the independent maximum input PURL-to-SBOM associations in a report request.
     pub fn with_report_package_limit(self, limit: u64) -> Self {
         Self {
             report_package_limit: limit,
+            ..self
+        }
+    }
+
+    /// Sets the maximum equivalent-context/target pairs before candidate evidence preparation.
+    /// Zero allows only reports without candidate work; overflow rejects the whole request.
+    pub fn with_report_candidate_limit(self, limit: u64) -> Self {
+        Self {
+            report_candidate_limit: limit,
             ..self
         }
     }
@@ -1183,17 +1232,9 @@ impl PurlService {
                         )
                     });
                     remediations.dedup();
-                    let vex_status = match info.status_slug.as_str() {
-                        "affected" => VexStatus::Affected,
-                        "fixed" => VexStatus::Fixed,
-                        "not_affected" => VexStatus::NotAffected,
-                        "under_investigation" => VexStatus::UnderInvestigation,
-                        "recommended" => VexStatus::Recommended,
-                        other => VexStatus::Other(other.to_string()),
-                    };
                     VulnerabilityStatus {
                         id: info.vuln_id.clone(),
-                        status: Some(vex_status),
+                        status: Some(info.status()),
                         justification: None,
                         remediations,
                         advisory_id: info.advisory_id.clone(),
@@ -1357,6 +1398,192 @@ impl PurlService {
             .map(|(vp, _)| vp)
     }
 
+    /// Whether a configured vendor build belongs to the input's upstream major/minor/patch.
+    fn matches_report_vendor_patch(
+        pattern: &Regex,
+        input: &semver::Version,
+        version: &str,
+    ) -> bool {
+        pattern
+            .captures(version)
+            .and_then(|captures| captures.get(1))
+            .and_then(|capture| lenient_semver::parse(capture.as_str()).ok())
+            .is_some_and(|upstream| {
+                (upstream.major, upstream.minor, upstream.patch)
+                    == (input.major, input.minor, input.patch)
+            })
+    }
+
+    /// Compares report builds numerically within a configured family, without integer overflow.
+    /// Padding and a leading `v` are insignificant; other forms use normalized lexical ordering.
+    fn compare_report_vendor_builds(
+        patterns: &[Regex],
+        input: &semver::Version,
+        candidate: &str,
+        installed: &str,
+    ) -> Ordering {
+        for pattern in patterns {
+            let Some((candidate_prefix, candidate_family, candidate_number)) =
+                Self::report_vendor_build_parts(pattern, input, candidate)
+            else {
+                continue;
+            };
+            let Some((installed_prefix, installed_family, installed_number)) =
+                Self::report_vendor_build_parts(pattern, input, installed)
+            else {
+                continue;
+            };
+            if candidate_prefix == installed_prefix && candidate_family == installed_family {
+                return candidate_number
+                    .len()
+                    .cmp(&installed_number.len())
+                    .then_with(|| candidate_number.cmp(installed_number));
+            }
+        }
+        candidate
+            .strip_prefix('v')
+            .unwrap_or(candidate)
+            .cmp(installed.strip_prefix('v').unwrap_or(installed))
+    }
+
+    /// Extracts a configured upstream prefix, vendor family and significant terminal digits.
+    fn report_vendor_build_parts<'a>(
+        pattern: &Regex,
+        input: &semver::Version,
+        version: &'a str,
+    ) -> Option<(&'a str, &'a str, &'a str)> {
+        if !Self::matches_report_vendor_patch(pattern, input, version) {
+            return None;
+        }
+        let captures = pattern.captures(version)?;
+        let upstream = captures.get(1)?;
+        let suffix = &version[upstream.end()..];
+        let family = suffix.trim_end_matches(|character: char| character.is_ascii_digit());
+        if family.len() == suffix.len() {
+            return None;
+        }
+        let prefix = match &version[..upstream.start()] {
+            "v" => "",
+            prefix => prefix,
+        };
+        Some((
+            prefix,
+            family,
+            suffix[family.len()..].trim_start_matches('0'),
+        ))
+    }
+
+    /// Bound expanded target strings before cloning/percent-encoding shared large input metadata.
+    fn charge_report_target_metadata(
+        total: &mut usize,
+        sbom_id: Uuid,
+        group: &VersionGroup,
+        installed: &str,
+        target: &str,
+    ) -> Result<(), Error> {
+        // Structured PURLs plus encoded input/target strings can repeat each identity several
+        // times; reserve for worst-case percent encoding and allocation overhead conservatively.
+        let identity = group
+            .purl_type
+            .len()
+            .saturating_add(group.namespace.as_ref().map_or(0, String::len))
+            .saturating_add(group.name.len());
+        let bytes = identity
+            .saturating_mul(8)
+            .saturating_add(installed.len().saturating_mul(4))
+            .saturating_add(target.len().saturating_mul(5))
+            .saturating_add(size_of::<ReportFixingTarget>())
+            .saturating_add(256);
+        *total = total.saturating_add(bytes);
+        if *total > report::MAX_REQUEST_BYTES {
+            return Err(report::ReportError::Limit {
+                sbom_id,
+                reason: "expanded report target metadata byte limit",
+            }
+            .into());
+        }
+        Ok(())
+    }
+
+    /// Share membership once per equivalent input context, then charge each context/target pair.
+    fn group_report_targets<'a>(
+        &self,
+        rows: &'a [SbomPurlRow],
+        by_input: &HashMap<(Uuid, &str), Vec<usize>>,
+        context: &report::ReportContext,
+    ) -> Result<Vec<ReportTargetGroup<'a>>, Error> {
+        let mut inputs = HashMap::<_, Vec<&SbomPurlRow>>::new();
+        for row in rows {
+            if by_input.contains_key(&(row.base_purl_id, row.version.as_str())) {
+                inputs
+                    .entry((
+                        row.base_purl_id,
+                        row.version.as_str(),
+                        context.key(row.sbom_id, &row.node_id),
+                    ))
+                    .or_default()
+                    .push(row);
+            }
+        }
+        let mut groups = Vec::new();
+        for ((base_id, version, _), members) in inputs {
+            let Some(indices) = by_input.get(&(base_id, version)) else {
+                continue;
+            };
+            if indices.len() as u64
+                > self
+                    .report_candidate_limit
+                    .saturating_sub(groups.len() as u64)
+            {
+                return Err(Error::ReportCandidateLimit {
+                    limit: self.report_candidate_limit,
+                });
+            }
+            let members = Arc::new(members);
+            for index in indices {
+                groups.push(ReportTargetGroup {
+                    target_index: *index,
+                    members: members.clone(),
+                });
+            }
+        }
+        Ok(groups)
+    }
+
+    /// Bound row membership/evidence expansion even when later grouping merges identical rows.
+    fn charge_report_row_metadata(
+        total: &mut usize,
+        sbom_id: Uuid,
+        target: &ReportFixingTarget,
+        info: &StatusInfo,
+        membership: usize,
+    ) -> Result<(), Error> {
+        let ids = info
+            .report_vulnerability_ids()
+            .fold(0usize, |bytes, id| bytes.saturating_add(id.len()));
+        let strings = target
+            .upstream_purl
+            .len()
+            .saturating_add(target.recommended_purl.len())
+            .saturating_add(info.advisory_id.as_ref().map_or(0, String::len))
+            .saturating_add(info.status_slug.len())
+            .saturating_add(ids);
+        // Reserve for group/DTO/count-set copies plus UUID membership projection. This charges
+        // expansion work, not just the final deduplicated response, so dense evidence stays bounded.
+        *total = total
+            .saturating_add(strings.saturating_mul(3))
+            .saturating_add(membership.saturating_mul(96))
+            .saturating_add(256);
+        if *total > report::MAX_REQUEST_BYTES {
+            return Err(report::ReportError::Limit {
+                sbom_id,
+                reason: "expanded report row metadata byte limit",
+            }
+            .into());
+        }
+        Ok(())
+    }
+
     /// Counts the total number of PURL-to-SBOM associations for the given SBOM IDs.
     #[instrument(skip(self, connection), err(level=tracing::Level::INFO))]
     pub async fn count_sbom_packages<C: ConnectionTrait>(
@@ -1376,6 +1603,8 @@ impl PurlService {
     /// For each SBOM package whose upstream version can be matched to a vendor rebuild via
     /// `recommend_patterns`, the report collects: the recommended vendor PURL, associated
     /// vulnerabilities, the advisory that reported the status, and which SBOMs contain the package.
+    /// Retains each applicable fixing build independently; installed vendor inputs receive upgrades
+    /// only. Summary counts remain distinct input PURLs and addressed IDs, not target-row counts.
     #[instrument(skip(self, connection), err(level=tracing::Level::INFO))]
     pub async fn report_for_sboms<C: ConnectionTrait>(
         &self,
@@ -1433,57 +1662,78 @@ impl PurlService {
         let versioned_by_base =
             Self::fetch_versioned_purls_by_base(&base_purls, connection).await?;
 
-        // Pattern-match each (base, version) to find the highest vendor patch.
-        let mut winners: Vec<ReportWinner> = Vec::new();
+        // Enumerate report targets only. Ordinary recommend_purls() keeps its selection policy.
+        let mut winners: Vec<ReportFixingTarget> = Vec::new();
+        let mut target_metadata_bytes = 0usize;
 
         for ((base_id, version), group) in &version_groups {
             let Ok(input_version) = lenient_semver::parse(version) else {
                 continue;
             };
 
-            let highest = self
+            let installed_vendor = self
                 .recommend_patterns
                 .iter()
-                .filter_map(|pattern| {
-                    Self::find_highest_vendor_patch(
-                        pattern,
-                        &input_version,
-                        versioned_by_base.get(base_id),
-                    )
-                })
-                .max_by(|a, b| a.version.cmp(&b.version));
+                .any(|pattern| Self::matches_report_vendor_patch(pattern, &input_version, version));
+            let mut seen = HashSet::new();
+            for winner_vp in versioned_by_base.get(base_id).into_iter().flatten() {
+                if !self.recommend_patterns.iter().any(|pattern| {
+                    Self::matches_report_vendor_patch(pattern, &input_version, &winner_vp.version)
+                }) || !seen.insert(winner_vp.id)
+                    || (installed_vendor
+                        && !Self::compare_report_vendor_builds(
+                            &self.recommend_patterns,
+                            &input_version,
+                            &winner_vp.version,
+                            version,
+                        )
+                        .is_gt())
+                {
+                    continue;
+                }
+                // Each input version needs at least one context. Reject a determinable lower
+                // bound before even the prerequisite supplier/context source recovery.
+                if winners.len() as u64 == self.report_candidate_limit {
+                    return Err(Error::ReportCandidateLimit {
+                        limit: self.report_candidate_limit,
+                    });
+                }
+                Self::charge_report_target_metadata(
+                    &mut target_metadata_bytes,
+                    sbom_ids[0],
+                    group,
+                    version,
+                    &winner_vp.version,
+                )?;
 
-            let Some(winner_vp) = highest else {
-                continue;
-            };
+                let upstream = Purl {
+                    ty: group.purl_type.clone(),
+                    namespace: group.namespace.clone(),
+                    name: group.name.clone(),
+                    version: Some(version.clone()),
+                    qualifiers: Default::default(),
+                };
+                let upstream_purl = upstream.to_string();
 
-            let upstream = Purl {
-                ty: group.purl_type.clone(),
-                namespace: group.namespace.clone(),
-                name: group.name.clone(),
-                version: Some(version.clone()),
-                qualifiers: Default::default(),
-            };
-            let upstream_purl = upstream.to_string();
+                let target_purl = Purl {
+                    ty: group.purl_type.clone(),
+                    namespace: group.namespace.clone(),
+                    name: group.name.clone(),
+                    version: Some(winner_vp.version.clone()),
+                    qualifiers: Default::default(),
+                };
+                let recommended_purl = target_purl.to_string();
 
-            let target_purl = Purl {
-                ty: group.purl_type.clone(),
-                namespace: group.namespace.clone(),
-                name: group.name.clone(),
-                version: Some(winner_vp.version.clone()),
-                qualifiers: Default::default(),
-            };
-            let recommended_purl = target_purl.to_string();
-
-            winners.push(ReportWinner {
-                upstream_purl,
-                target_purl,
-                recommended_purl,
-                base_purl_id: *base_id,
-                winner_vp_id: winner_vp.id,
-                winner_version: winner_vp.version.clone(),
-                upstream_version: version.clone(),
-            });
+                winners.push(ReportFixingTarget {
+                    upstream_purl,
+                    target_purl,
+                    recommended_purl,
+                    base_purl_id: *base_id,
+                    winner_vp_id: winner_vp.id,
+                    winner_version: winner_vp.version.clone(),
+                    upstream_version: version.clone(),
+                });
+            }
         }
 
         if winners.is_empty() {
@@ -1514,79 +1764,113 @@ impl PurlService {
         )
         .await?;
 
-        let winner_by_input = winners
+        let mut winner_by_input = HashMap::<_, Vec<usize>>::new();
+        for (index, winner) in winners.iter().enumerate() {
+            winner_by_input
+                .entry((winner.base_purl_id, winner.upstream_version.as_str()))
+                .or_default()
+                .push(index);
+        }
+        // Admission counts every matching context/target pair, independently of whether its
+        // assessments can eventually address a vulnerability. Only candidate-free inputs are skipped.
+        let matching = rows
+            .into_iter()
+            .filter(|row| winner_by_input.contains_key(&(row.base_purl_id, row.version.as_str())))
+            .collect::<Vec<_>>();
+        // Charge every possible node/target pair conservatively before filtering eligibility.
+        // If this upper bound fits, irrelevant supplier sources cannot affect admission or output.
+        // Otherwise recover every matching context so equivalent inputs can share the exact budget.
+        let work_upper_bound = matching
             .iter()
-            .enumerate()
-            .map(|(index, winner)| {
-                (
-                    (winner.base_purl_id, winner.upstream_version.as_str()),
-                    index,
-                )
-            })
-            .collect::<HashMap<_, _>>();
-        // Recovery cannot affect a known-empty result when no assessment is addressing.
-        let participating = rows
+            .filter_map(|row| winner_by_input.get(&(row.base_purl_id, row.version.as_str())))
+            .map(|indices| indices.len() as u64)
+            .fold(0u64, u64::saturating_add);
+        let exact_context_count_needed = work_upper_bound > self.report_candidate_limit;
+        let participating = matching
             .into_iter()
             .filter(|row| {
-                winner_by_input
-                    .get(&(row.base_purl_id, row.version.as_str()))
-                    .is_some_and(|index| {
-                        statuses_by_vp
-                            .get(&winners[*index].winner_vp_id)
-                            .into_iter()
-                            .flatten()
-                            .any(|info| {
-                                matches!(info.status_slug.as_str(), "fixed" | "not_affected")
-                            })
-                    })
+                exact_context_count_needed
+                    || winner_by_input
+                        .get(&(row.base_purl_id, row.version.as_str()))
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|index| statuses_by_vp.get(&winners[*index].winner_vp_id))
+                        .flatten()
+                        .any(StatusInfo::is_addressing)
             })
             .collect::<Vec<_>>();
-        let context =
-            report::ReportContext::load(&participating, &statuses_by_vp, storage, connection)
-                .await?;
-        let mut contextual_winners = HashMap::<_, (BTreeSet<Uuid>, (Uuid, String))>::new();
-        for row in &participating {
-            if let Some(index) = winner_by_input.get(&(row.base_purl_id, row.version.as_str())) {
-                let group = contextual_winners
-                    .entry((*index, context.key(row.sbom_id, &row.node_id)))
-                    .or_insert_with(|| (BTreeSet::new(), (row.sbom_id, row.node_id.to_string())));
-                group.0.insert(row.sbom_id);
-            }
-        }
+        // Only supplier/product inputs are recovered here; target-driven advisory recovery and
+        // resolution stay behind the exact equivalent-context/target budget below.
+        let (mut context, recovery) =
+            report::ReportContext::load_inputs(&participating, storage, connection).await?;
+        let contextual_winners =
+            self.group_report_targets(&participating, &winner_by_input, &context)?;
+        let applicability = context
+            .prepare_evidence(
+                &participating,
+                &winners,
+                &statuses_by_vp,
+                storage,
+                connection,
+                &recovery,
+            )
+            .await?;
 
         // Per-SBOM accumulators for the sboms list.
         let mut sbom_addressable: HashMap<Uuid, HashSet<String>> = HashMap::new();
         let mut sbom_vulns: HashMap<Uuid, HashSet<String>> = HashMap::new();
 
         let mut package_rows = HashMap::<ReportPackageKey, BTreeSet<String>>::new();
-        for ((index, _), (found_in, (sbom_id, node_id))) in contextual_winners {
+        let mut row_metadata_bytes = 0usize;
+        for ReportTargetGroup {
+            target_index: index,
+            members,
+        } in contextual_winners
+        {
+            let Some(first) = members.first() else {
+                continue;
+            };
             let winner = &winners[index];
             let statuses = statuses_by_vp
                 .get(&winner.winner_vp_id)
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            let selected = context.resolve(sbom_id, &node_id, &winner.target_purl, statuses)?;
-            let mut resolved_groups = HashMap::<(String, Option<String>), BTreeSet<String>>::new();
+            let selected =
+                context.resolve(first.sbom_id, &first.node_id, &winner.target_purl, statuses)?;
+            let mut resolved_groups =
+                HashMap::<(String, Option<String>, Vec<Uuid>), BTreeSet<String>>::new();
             // Negative selected outcomes have already defeated conflicting positive evidence.
-            for info in selected
-                .into_iter()
-                .filter(|info| matches!(info.status_slug.as_str(), "fixed" | "not_affected"))
-            {
+            for info in selected.into_iter().filter(|info| info.is_addressing()) {
+                // Filter the exact selected evidence, never re-resolve after dropping an
+                // inapplicable winner. Qualifiers can distinguish membership within a shared
+                // provider/product context without multiplying resolution work.
+                let found_in = members
+                    .iter()
+                    .filter(|row| applicability.allows(info, row))
+                    .map(|row| row.sbom_id)
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect::<Vec<_>>();
+                if found_in.is_empty() {
+                    continue;
+                }
+                Self::charge_report_row_metadata(
+                    &mut row_metadata_bytes,
+                    first.sbom_id,
+                    winner,
+                    info,
+                    found_in.len(),
+                )?;
                 // A distribution's record lists the CVEs it addresses in `upstream`: show those
                 // instead of its record ID, falling back to the ID when there is no CVE. A status
                 // keyed on a CVE keeps it: `upstream` names *other* vulnerabilities, so
                 // substituting it would replace what a CVE-aliased record is about.
-                let ids = if info.upstream.is_empty() || info.vuln_id.starts_with("CVE-") {
-                    std::iter::once(info.vuln_id.clone()).collect::<Vec<_>>()
-                } else {
-                    info.upstream.clone()
-                };
                 resolved_groups
-                    .entry((info.status_slug.clone(), info.advisory_id.clone()))
+                    .entry((info.status_slug.clone(), info.advisory_id.clone(), found_in))
                     .or_default()
-                    .extend(ids);
+                    .extend(info.report_vulnerability_ids().map(str::to_owned));
             }
-            for ((status, advisory_id), vulnerabilities) in resolved_groups {
+            for ((status, advisory_id, found_in), vulnerabilities) in resolved_groups {
                 for id in &found_in {
                     sbom_addressable
                         .entry(*id)
@@ -1602,7 +1886,7 @@ impl PurlService {
                     recommended_purl: winner.recommended_purl.clone(),
                     status,
                     advisory_id,
-                    found_in: found_in.iter().copied().collect(),
+                    found_in,
                 };
                 package_rows.entry(key).or_default().extend(vulnerabilities);
             }

@@ -3060,7 +3060,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorInformation'
         '413':
-          description: Total package count across requested SBOMs exceeds the configured limit
+          description: Input PURL-to-SBOM associations or candidate evaluations across independent input-version/provider/product contexts exceed their respective report limits
           content:
             application/json:
               schema:
@@ -7762,15 +7762,21 @@ components:
       properties:
         addressable_packages:
           type: integer
-          description: Count of distinct upstream packages that have a vendor recommendation.
+          description: Count of distinct input package PURLs with retained fixing targets, excluding self targets.
           minimum: 0
         sboms_with_recommendations:
           type: integer
-          description: Number of SBOMs containing at least one package with a vendor recommendation.
+          description: Number of SBOMs containing at least one package with a retained fixing target.
           minimum: 0
     RecommendReportPackage:
       type: object
-      description: A deduplicated package entry in a recommendation report.
+      description: |-
+        A deduplicated package entry in a recommendation report.
+
+        Each entry pairs an input package with one applicable fixing target and its own advisory,
+        vulnerability evidence and containing SBOMs. One input PURL can have multiple target rows.
+        Installed vendor builds receive only newer targets; equal or older targets contribute neither
+        rows nor counts. Ordinary recommendation endpoints retain their existing selection policy.
       required:
       - purl
       - recommended_purl
@@ -7793,7 +7799,7 @@ components:
           description: The upstream package PURL (type+namespace+name+version, no qualifiers).
         recommended_purl:
           type: string
-          description: The recommended vendor-rebuilt PURL.
+          description: This row's vendor-rebuilt fixing target; other rows for the same input may name other builds.
         vulnerabilities:
           type: array
           items:
@@ -7843,7 +7849,7 @@ components:
       properties:
         addressable_packages:
           type: integer
-          description: Number of packages in this SBOM that have a vendor recommendation.
+          description: Number of distinct input package PURLs in this SBOM with retained fixing targets.
           minimum: 0
         id:
           type: string
@@ -7854,7 +7860,9 @@ components:
           description: SBOM document name.
         vulnerability_count:
           type: integer
-          description: Number of distinct vulnerabilities across addressable packages in this SBOM.
+          description: |-
+            Number of distinct vulnerability IDs evidenced by retained targets in this SBOM,
+            not a measured net reduction in the installed packages' vulnerabilities.
           minimum: 0
     RecommendRequest:
       type: object

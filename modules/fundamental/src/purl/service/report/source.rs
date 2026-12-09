@@ -35,6 +35,10 @@ use trustify_module_ingestor::{
             util::{self, ResolveProductIdCache},
             value::{self, OnInvalidData},
         },
+        advisory::osv::{
+            extract_vulnerability_ids,
+            loader::{package_purls_for_report, version_scheme},
+        },
     },
 };
 use trustify_module_storage::service::{StorageBackend, StorageKey, StorageResult};
@@ -253,6 +257,231 @@ pub(super) struct OriginCandidate {
 pub(super) struct OriginRequest {
     pub(super) advisory_id: Uuid,
     pub(super) candidates: Vec<OriginCandidate>,
+}
+
+/// One exact legacy OSV fixed row whose originating interval must be reconstructed.
+pub(super) struct FixingCandidate {
+    pub(super) source_id: Uuid,
+    pub(super) status_id: Uuid,
+    pub(super) vuln_id: String,
+    pub(super) base_id: Uuid,
+    pub(super) version: String,
+    pub(super) scheme: VersionScheme,
+}
+
+/// A source-proven fixing row paired with its own package qualifiers and affected interval.
+pub(super) struct FixingSource {
+    pub(super) source_id: Uuid,
+    pub(super) purl: Purl,
+    pub(super) range: VersionInfo,
+}
+
+/// Retained metadata is bounded independently of compressed or decompressed source bytes.
+#[derive(Default)]
+pub(super) struct RecoveredFixes {
+    pub(super) sources: Vec<FixingSource>,
+    pub(super) metadata_bytes: usize,
+    seen: HashSet<(Uuid, String, Uuid)>,
+}
+
+impl RecoveredFixes {
+    /// Collapse equivalent source proofs without discarding independently applicable intervals.
+    fn insert(
+        &mut self,
+        source: FixingSource,
+        sbom_id: Uuid,
+        limit: usize,
+    ) -> Result<(), ReportError> {
+        let purl = source.purl.to_string();
+        let bytes = purl
+            .len()
+            .saturating_add(source.range.spec.to_string().len())
+            .saturating_mul(3)
+            .saturating_add(256);
+        if self
+            .seen
+            .insert((source.source_id, purl, source.range.uuid()))
+        {
+            self.metadata_bytes = self.metadata_bytes.saturating_add(bytes);
+            if self.metadata_bytes > limit {
+                return Err(ReportError::Limit {
+                    sbom_id,
+                    reason: "fixing source metadata byte limit",
+                });
+            }
+            self.sources.push(source);
+        }
+        Ok(())
+    }
+}
+
+/// Recover OSV fixing origins through the same digest/byte/deadline/parser protections as CSAF.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn load_fixes<S: StorageBackend>(
+    sbom_id: Uuid,
+    metadata: &source_document::Model,
+    storage: &S,
+    limits: RecoveryLimits,
+    deadline: Instant,
+    total_bytes: &mut usize,
+    advisory_id: Uuid,
+    candidates: Vec<FixingCandidate>,
+) -> Result<RecoveredFixes, ReportError>
+where
+    S::Error: Into<anyhow::Error>,
+{
+    load_parsed(
+        sbom_id,
+        metadata,
+        storage,
+        limits,
+        deadline,
+        total_bytes,
+        move |bytes, limits| recover_fixes(sbom_id, bytes, limits, advisory_id, candidates),
+    )
+    .await
+}
+
+/// Reconstruct only actual fixed events belonging to exact selected legacy rows, never last_affected.
+fn recover_fixes(
+    sbom_id: Uuid,
+    bytes: &[u8],
+    limits: RecoveryLimits,
+    advisory_id: Uuid,
+    candidates: Vec<FixingCandidate>,
+) -> Result<RecoveredFixes, ReportError> {
+    let fail = |error: anyhow::Error| ReportError::Source {
+        sbom_id,
+        source: error,
+    };
+    let DetectedDocument::Osv(osv) = DocumentDetector::detect_as(bytes, Format::OSV)
+        .map_err(|error| fail(error.into()))?
+        .into_document()
+    else {
+        return Err(ReportError::Unavailable {
+            sbom_id,
+            reason: "fixing interval requires an OSV source",
+        });
+    };
+    let ids = extract_vulnerability_ids(&osv)
+        .into_iter()
+        .collect::<HashSet<_>>();
+    let mut by_target = HashMap::<_, Vec<&FixingCandidate>>::new();
+    for candidate in &candidates {
+        if ids.contains(candidate.vuln_id.as_str()) {
+            by_target
+                .entry((
+                    candidate.base_id,
+                    candidate.version.as_str(),
+                    candidate.scheme,
+                ))
+                .or_default()
+                .push(candidate);
+        }
+    }
+    let mut result = RecoveredFixes::default();
+    for affected in osv.affected.iter().flatten() {
+        let Some(package) = &affected.package else {
+            continue;
+        };
+        // These are the actual release ingestion rules, including Lightwell identity/repository
+        // reconciliation. A raw conflicting or ignored package cannot lend a fixing origin.
+        for purl in package_purls_for_report(package) {
+            for range in affected.ranges.iter().flatten() {
+                let scheme = version_scheme(&range.range_type, &package.ecosystem);
+                let mut introduced = None;
+                for event in &range.events {
+                    // Serialize only this small event, not the advisory tree. This also avoids
+                    // adding a production dependency on the schema crate already used by ingestion.
+                    let event = serde_json::to_value(event).map_err(|error| fail(error.into()))?;
+                    if let Some(start) = text(&event, "introduced") {
+                        introduced = Some(start);
+                        continue;
+                    }
+                    // Native ingestion ignores limit events; they do not close the current origin.
+                    if event.get("limit").is_some() {
+                        continue;
+                    }
+                    let Some(fixed) = text(&event, "fixed") else {
+                        introduced = None;
+                        continue;
+                    };
+                    let Some(start) = introduced.take() else {
+                        continue;
+                    };
+                    // Empty introduced bounds are literal native bounds, not missing/unbounded ones.
+                    if fixed.is_empty() {
+                        continue;
+                    }
+                    let Some(candidates) = by_target.get(&(
+                        purl.package_uuid(),
+                        fixed.as_str(),
+                        scheme.unwrap_or(VersionScheme::Generic),
+                    )) else {
+                        continue;
+                    };
+                    for candidate in candidates {
+                        let fixed_info = VersionInfo {
+                            scheme: candidate.scheme,
+                            spec: VersionSpec::Exact(fixed.clone()),
+                        };
+                        if GraphPurlStatus::new(None, purl.clone(), candidate.status_id, fixed_info)
+                            .uuid(advisory_id, candidate.vuln_id.clone())
+                            != candidate.source_id
+                        {
+                            continue;
+                        }
+                        if let Some(scheme) = scheme {
+                            result.insert(
+                                FixingSource {
+                                    source_id: candidate.source_id,
+                                    purl: purl.clone(),
+                                    range: VersionInfo {
+                                        scheme,
+                                        spec: VersionSpec::Range(
+                                            if start == "0" {
+                                                Version::Unbounded
+                                            } else {
+                                                Version::Inclusive(start.clone())
+                                            },
+                                            Version::Exclusive(fixed.clone()),
+                                        ),
+                                    },
+                                },
+                                sbom_id,
+                                limits.per_document,
+                            )?;
+                        } else {
+                            // Unknown schemes use the release's ordered explicit-version fallback.
+                            // Do not turn a last_affected event into fixing evidence, even though
+                            // legacy ingestion could encode that event as an exact fixed row.
+                            for version in affected
+                                .versions
+                                .iter()
+                                .flatten()
+                                .skip_while(|version| version.as_str() != start)
+                                .take_while(|version| version.as_str() != fixed)
+                            {
+                                result.insert(
+                                    FixingSource {
+                                        source_id: candidate.source_id,
+                                        purl: purl.clone(),
+                                        range: VersionInfo {
+                                            scheme: VersionScheme::Generic,
+                                            spec: VersionSpec::Exact(version.clone()),
+                                        },
+                                    },
+                                    sbom_id,
+                                    limits.per_document,
+                                )?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// Read the retained advisory only when matched affected-before rows need an origin proof.
