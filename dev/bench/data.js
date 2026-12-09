@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796827429838,
+  "lastUpdate": 1796830271898,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26586,6 +26586,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "a0ddd92a01e640c5d2b445eb586bbf369adbc7c3",
+          "message": "perf(correlation): use indexed lookups for advisory PURLs",
+          "timestamp": "2026-12-09T14:18:18Z",
+          "tree_id": "87c0dc5a36529c168f5447d614e46832c1aed3a1",
+          "url": "https://github.com/guacsec/trustify/commit/a0ddd92a01e640c5d2b445eb586bbf369adbc7c3"
+        },
+        "date": 1796830268566,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
