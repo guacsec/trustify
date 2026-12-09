@@ -3,12 +3,12 @@ use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 use trustify_entity::version_scheme::{PurlType, VersionScheme};
 use vers_like_specifier::{Comparator as VlsComparator, Vls, VlsError};
-use vers_rs::{Comparator, VersError, VersVersionRange};
+use vers_rs::{Comparator, NativeVersionConverter, VersError, VersVersionRange};
 
 /// Prefix of a `vers:` URI.
 const VERS_PREFIX: &str = "vers:";
 
-/// A version comparing like a plain string, for vers types without a known scheme.
+/// A version parsed and compared as a plain string, independent of the VERS scheme.
 ///
 /// Wrapping [`String`] satisfies the `VersionType` bounds of [`VersVersionRange`], whose
 /// `FromStr` implementation requires the version type's error to convert into [`VersError`].
@@ -34,6 +34,14 @@ impl FromStr for StringVersion {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self(s.to_string()))
+    }
+}
+
+// Trustify picks the version scheme after parsing the raw constraints. Leave
+// versioning_schemes at its default so the parser accepts any scheme.
+impl NativeVersionConverter for StringVersion {
+    fn scheme_name() -> &'static str {
+        "generic"
     }
 }
 
@@ -275,6 +283,7 @@ mod test {
     #[case::semver("semver", VersionScheme::Semver)]
     #[case::generic("generic", VersionScheme::Generic)]
     #[case::deb("deb", VersionScheme::Generic)]
+    #[case::unknown("custom-scheme", VersionScheme::Generic)]
     fn parse_scheme(#[case] ty: &str, #[case] scheme: VersionScheme) {
         assert_eq!(
             parse_vers(&format!("vers:{ty}/>=1.0|<2.0")).unwrap(),
