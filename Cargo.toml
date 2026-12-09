@@ -33,7 +33,7 @@ license = "Apache-2.0"
 [workspace.dependencies]
 actix = "0.13.3"
 actix-cors = "0.7"
-actix-http = "3.20.2"
+actix-http = "3.20.3"
 actix-tls = "3"
 actix-web = "4.3.1"
 actix-web-extras = "0.1"
