@@ -48,7 +48,7 @@ jobs:
         os:
           - windows-2025
           - ubuntu-24.04
-          - macos-15
+          - macos-26
         include:
           - os: windows-2025
             install: |
