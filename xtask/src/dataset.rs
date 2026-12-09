@@ -2,6 +2,7 @@ use anyhow::{Context as _, anyhow};
 use bytes::Bytes;
 use clap::Parser;
 use postgresql_commands::{CommandBuilder, CommandExecutor, pg_dump::PgDumpBuilder};
+use postgresql_embedded::PostgreSQL;
 use serde_json::Value;
 use std::{
     borrow::Cow,
@@ -15,12 +16,14 @@ use std::{
 use tar::Builder;
 use tempfile::TempDir;
 use tokio::{fs, task::JoinSet};
-use trustify_common::{db::ReadWrite, model::BinaryByteSize};
+use trustify_common::{
+    db::{Database, ReadWrite},
+    model::BinaryByteSize,
+};
 use trustify_db::embedded;
 use trustify_module_correlation::{
     error::Error as CorrelationServiceError,
     extractor::Extractors,
-    model::ExtractionLag,
     service::{extraction, freshness, processing, projection, tuning::WorkerConfig},
 };
 use trustify_module_importer::{
@@ -190,7 +193,15 @@ async fn drain_extraction(
         .transaction(async |tx| freshness::overview(tx).await)
         .await?;
     let lag = overview.extraction_lag.unwrap_or_default();
-    let pending = (lag != ExtractionLag::default() || overview.needs_refresh != 0).then_some(
+    // The dump owns the database and all workers have joined. Progress rows can
+    // survive a failed cleanup, but unfinished advisory work stays in the queue.
+    if !lag.current.is_empty() {
+        tracing::warn!(
+            stale_advisories = lag.current.len(),
+            "Ignoring stale advisory extraction progress after workers finished"
+        );
+    }
+    let pending = (lag.pending_advisories != 0 || overview.needs_refresh != 0).then_some(
         IncompleteCorrelation::Extraction {
             pending_advisories: lag.pending_advisories,
             failed_advisories: lag.failed,
@@ -338,12 +349,21 @@ impl GenerateDump {
             }
         };
 
-        let storage_path = wd.join("storage");
-        let storage = FileSystemBackend::new(&storage_path, Compression::Zstd).await?;
+        let storage = FileSystemBackend::new(wd.join("storage"), Compression::Zstd).await?;
 
         let migrator = trustify_db::Migrator::new(storage.clone(), ());
 
         let (db, postgres) = self.database_builder(&wd)?.create(&migrator).await?;
+        self.run_with_database(&wd, db, &postgres, storage).await
+    }
+
+    async fn run_with_database(
+        self,
+        wd: &Path,
+        db: Database,
+        postgres: &PostgreSQL,
+        storage: FileSystemBackend,
+    ) -> anyhow::Result<()> {
         let config = WorkerConfig::from(self.correlation.clone());
         let verdict_workers = if self.no_correlation {
             None
@@ -434,7 +454,7 @@ impl GenerateDump {
         if let Some(file) = self.storage_output {
             let tar = File::create(&file)?;
             let mut tar = Builder::new(tar);
-            tar.append_dir_all(".", storage_path)?;
+            tar.append_dir_all(".", wd.join("storage"))?;
             drop(tar);
 
             tracing::info!("Dumped storage to: {}", file.display());
@@ -1378,14 +1398,67 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn parallel_correlation_rejects_pending_failures() {
+    async fn stale_advisory_extraction_progress_does_not_block_dump() {
         use postgresql_commands::psql::PsqlBuilder;
+
         let test = DumpTest::new();
-        let mut command = test.command(false, serde_json::json!({}));
+        write(test.dir.path().join("advisory.json"), ADVISORY).unwrap();
+        let mut command = test.command(false, serde_json::json!({"paths": ["advisory.json"]}));
+        command.no_correlation = false;
+        command.correlation_retries = 0;
         let storage = FileSystemBackend::new(test.dir.path().join("storage"), Compression::Zstd)
             .await
             .unwrap();
-        let migrator = trustify_db::Migrator::new(storage, ());
+        let migrator = trustify_db::Migrator::new(storage.clone(), ());
+        let (db, postgres) = command
+            .database_builder(test.dir.path())
+            .unwrap()
+            .create(&migrator)
+            .await
+            .unwrap();
+        // Leave a recent progress row for the advisory even though resuming
+        // correlation covers its queue entry without running an advisory worker.
+        PsqlBuilder::from(postgres.settings())
+            .dbname(db.name())
+            .command(
+                "CREATE FUNCTION record_stale_progress() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                        INSERT INTO correlation_extraction_current(advisory_id, started_at)
+                        VALUES (NEW.id, clock_timestamp());
+                        RETURN NEW;
+                    END; $$;
+                    CREATE TRIGGER record_stale_progress AFTER INSERT ON advisory
+                    FOR EACH ROW EXECUTE FUNCTION record_stale_progress();",
+            )
+            .build()
+            .execute()
+            .unwrap();
+
+        command
+            .run_with_database(test.dir.path(), db, &postgres, storage)
+            .await
+            .unwrap();
+        test.assert_advisory_dumped();
+        let dump = read_to_string(test.dir.path().join("dump.sql")).unwrap();
+        let (_, rows) = dump
+            .split_once("COPY public.correlation_extraction_current (advisory_id, started_at) FROM stdin;\n")
+            .unwrap();
+        assert!(!rows.starts_with("\\.\n"), "expected a stale progress row");
+    }
+
+    #[tokio::test]
+    async fn parallel_correlation_rejects_pending_failures() {
+        use super::IncompleteCorrelation::Extraction;
+        use postgresql_commands::psql::PsqlBuilder;
+        let test = DumpTest::new();
+        let mut command = test.command(false, serde_json::json!({}));
+        command.no_correlation = false;
+        command.correlation_retries = 0;
+        command.correlation.correlation_workers = NonZeroUsize::new(3).unwrap();
+        let storage = FileSystemBackend::new(test.dir.path().join("storage"), Compression::Zstd)
+            .await
+            .unwrap();
+        let migrator = trustify_db::Migrator::new(storage.clone(), ());
         let (db, postgres) = command
             .database_builder(test.dir.path())
             .unwrap()
@@ -1398,31 +1471,33 @@ mod tests {
             .dbname(db.name())
             .command("INSERT INTO correlation_extraction_queue(id, entity_type, entity_id) SELECT gen_random_uuid(), 'sbom', gen_random_uuid() FROM generate_series(1, 2)")
             .build().execute().unwrap();
-        let mut config: WorkerConfig = command.correlation.into();
-        config.workers = NonZeroUsize::new(3).unwrap();
-        let db = ReadWrite::new(db);
-        let error = retry_correlation(0, Duration::ZERO, async || {
-            drain_extraction(&db, &config).await
-        })
-        .await
-        .unwrap_err();
-        assert!(matches!(
-            error,
-            CorrelationError::Incomplete(IncompleteCorrelation::Extraction {
-                pending_advisories: 2,
-                failed_advisories: 2,
-                pending_sboms: 0,
-            })
-        ));
+        let error = command
+            .run_with_database(test.dir.path(), db, &postgres, storage)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error.downcast_ref::<CorrelationError>(),
+                Some(CorrelationError::Incomplete(Extraction {
+                    pending_advisories: 2,
+                    failed_advisories: 2,
+                    pending_sboms: 0,
+                }))
+            ),
+            "{error:#}"
+        );
         test.assert_no_output();
     }
 
     #[tokio::test]
     async fn parallel_correlation_rejects_failed_sbom_refresh() {
+        use super::IncompleteCorrelation::Extraction;
         use postgresql_commands::psql::PsqlBuilder;
 
         let test = DumpTest::new();
         let mut command = test.command(false, serde_json::json!({}));
+        command.no_correlation = false;
+        command.correlation_retries = 0;
         let storage = FileSystemBackend::new(test.dir.path().join("storage"), Compression::Zstd)
             .await
             .unwrap();
@@ -1434,23 +1509,24 @@ mod tests {
             .await
             .unwrap();
         let database = db.name().to_owned();
-        let db = ReadWrite::new(db);
-        processing::set_enabled(&db, false).await.unwrap();
-        let ingestor = IngestorService::new(Graph::new(), storage, None);
-        db.transaction(async |tx| {
-            ingestor
-                .ingest(
-                    include_bytes!("../../etc/test-data/correlation/osv/hyper-0.14.1.cdx.json"),
-                    Format::Unknown,
-                    ("source", "test"),
-                    None,
-                    Cache::Skip,
-                    tx,
-                )
-                .await
-        })
-        .await
-        .unwrap();
+        let db_rw = ReadWrite::new(db.clone());
+        processing::set_enabled(&db_rw, false).await.unwrap();
+        let ingestor = IngestorService::new(Graph::new(), storage.clone(), None);
+        db_rw
+            .transaction(async |tx| {
+                ingestor
+                    .ingest(
+                        include_bytes!("../../etc/test-data/correlation/osv/hyper-0.14.1.cdx.json"),
+                        Format::Unknown,
+                        ("source", "test"),
+                        None,
+                        Cache::Skip,
+                        tx,
+                    )
+                    .await
+            })
+            .await
+            .unwrap();
         PsqlBuilder::from(postgres.settings())
             .dbname(&database)
             .command(
@@ -1462,21 +1538,21 @@ mod tests {
             .build()
             .execute()
             .unwrap();
-        processing::set_enabled(&db, true).await.unwrap();
-        let config = command.correlation.into();
-        let error = retry_correlation(0, Duration::ZERO, async || {
-            drain_extraction(&db, &config).await
-        })
-        .await
-        .unwrap_err();
-        assert!(matches!(
-            error,
-            CorrelationError::Incomplete(IncompleteCorrelation::Extraction {
-                pending_advisories: 0,
-                failed_advisories: 0,
-                pending_sboms: 1,
-            })
-        ));
+        let error = command
+            .run_with_database(test.dir.path(), db, &postgres, storage)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error.downcast_ref::<CorrelationError>(),
+                Some(CorrelationError::Incomplete(Extraction {
+                    pending_advisories: 0,
+                    failed_advisories: 0,
+                    pending_sboms: 1,
+                }))
+            ),
+            "{error:#}"
+        );
         test.assert_no_output();
     }
 
