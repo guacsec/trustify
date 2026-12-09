@@ -69,6 +69,9 @@ pub enum Error {
     RevisionNotFound,
     #[error("unavailable")]
     Unavailable,
+    /// A report exceeded its independent expanded candidate-work budget.
+    #[error("Remediation report candidate targets exceed maximum ({limit})")]
+    ReportCandidateLimit { limit: u64 },
 }
 
 impl Error {
@@ -174,6 +177,8 @@ impl ResponseError for Error {
                 HttpResponse::BadRequest().json(ErrorInformation::new("Label", err))
             }
             Self::Limit(err) => err.error_response(),
+            Self::ReportCandidateLimit { .. } => HttpResponse::PayloadTooLarge()
+                .json(ErrorInformation::new("candidate_limit_exceeded", self)),
             Self::Unavailable => {
                 HttpResponse::ServiceUnavailable().json(ErrorInformation::new("Unavailable", self))
             }
@@ -196,6 +201,25 @@ mod test {
     use rstest::rstest;
     use serde_json::Value;
     use uuid::Uuid;
+
+    /// Candidate overflow is a distinct client-capacity error, not a server recovery failure.
+    #[test_log::test(actix_web::test)]
+    async fn report_candidate_limit_is_payload_too_large() -> anyhow::Result<()> {
+        // Given a typed candidate-work failure.
+        let error = Error::ReportCandidateLimit { limit: 20_000 };
+        // When mapping the error through the same response implementation as the endpoint.
+        let response = error.error_response();
+        // Then the code/message are explicit and no partial report is emitted.
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        let body: Value = serde_json::from_slice(&to_bytes(response.into_body()).await.unwrap())?;
+        assert_eq!(body["error"], "candidate_limit_exceeded");
+        assert_eq!(
+            body["message"],
+            "Remediation report candidate targets exceed maximum (20000)"
+        );
+        assert!(body.get("packages").is_none());
+        Ok(())
+    }
 
     /// Recovery budgets are server failures, not the client's package-count limit.
     #[rstest]

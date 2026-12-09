@@ -178,9 +178,9 @@ pub struct RecommendReportRequest {
 /// High-level impact summary for a recommendation report.
 #[derive(Serialize, Deserialize, Debug, Default, ToSchema)]
 pub struct RecommendReportImpactSummary {
-    /// Number of SBOMs containing at least one package with a vendor recommendation.
+    /// Number of SBOMs containing at least one package with a retained fixing target.
     pub sboms_with_recommendations: usize,
-    /// Count of distinct upstream packages that have a vendor recommendation.
+    /// Count of distinct input package PURLs with retained fixing targets, excluding self targets.
     pub addressable_packages: usize,
 }
 
@@ -191,18 +191,24 @@ pub struct RecommendReportSbom {
     pub id: Uuid,
     /// SBOM document name.
     pub name: String,
-    /// Number of packages in this SBOM that have a vendor recommendation.
+    /// Number of distinct input package PURLs in this SBOM with retained fixing targets.
     pub addressable_packages: usize,
-    /// Number of distinct vulnerabilities across addressable packages in this SBOM.
+    /// Number of distinct vulnerability IDs evidenced by retained targets in this SBOM,
+    /// not a measured net reduction in the installed packages' vulnerabilities.
     pub vulnerability_count: usize,
 }
 
 /// A deduplicated package entry in a recommendation report.
+///
+/// Each entry pairs an input package with one applicable fixing target and its own advisory,
+/// vulnerability evidence and containing SBOMs. One input PURL can have multiple target rows.
+/// Installed vendor builds receive only newer targets; equal or older targets contribute neither
+/// rows nor counts. Ordinary recommendation endpoints retain their existing selection policy.
 #[derive(Serialize, Deserialize, Debug, ToSchema)]
 pub struct RecommendReportPackage {
     /// The upstream package PURL (type+namespace+name+version, no qualifiers).
     pub purl: String,
-    /// The recommended vendor-rebuilt PURL.
+    /// This row's vendor-rebuilt fixing target; other rows for the same input may name other builds.
     pub recommended_purl: String,
     /// Advisory ID that provides provenance for the recommendation.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -226,13 +232,19 @@ pub struct RecommendReportResponse {
 
 impl From<&VersionedPurlStatus> for VexStatus {
     fn from(value: &VersionedPurlStatus) -> Self {
-        match value.status.as_str() {
+        Self::from(value.status.as_str())
+    }
+}
+
+impl From<&str> for VexStatus {
+    fn from(value: &str) -> Self {
+        match value {
             "fixed" => Self::Fixed,
             "not_affected" => Self::NotAffected,
             "affected" => Self::Affected,
             "under_investigation" => Self::UnderInvestigation,
             "recommended" => Self::Recommended,
-            _ => Self::Other(value.status.clone()),
+            _ => Self::Other(value.to_owned()),
         }
     }
 }

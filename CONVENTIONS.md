@@ -248,11 +248,39 @@ Any files modified by steps 1–2 (e.g., `openapi.yaml`, JSON schema files) must
 - Endpoints are registered in a `configure()` function that takes `ServiceConfig`, the `ReadOnly` and/or `ReadWrite` connection types, and config params
 - Services are injected via `web::Data<T>` (Actix application data)
 - Authorization uses `Require<Permission>` extractor or `authorizer.require(&user, Permission::...)` call
-- Read operations use the `ReadOnly` connection: `let tx = db.begin().await?;`
+- Read operations use the `ReadOnly` connection; choose isolation according to
+  [Read Snapshot Consistency](#read-snapshot-consistency).
 - Write operations use the `ReadWrite` connection and its `transaction()` method
 - List endpoints accept `Query` (search/filter), `Paginated` (pagination), and return `PaginatedResults<T>`
 - Every endpoint has a `#[utoipa::path(...)]` attribute for OpenAPI documentation with `tag`, `operation_id`, `params`, and `responses`
 - Route attributes use Actix macros: `#[get("/v3/...")]`, `#[post("/v3/...")]`, `#[delete("/v3/...")]`
+
+### Read Snapshot Consistency
+
+When several queries jointly determine a response, and concurrent changes could invalidate
+their combined result, use `DatabaseExt::begin_read()` to obtain one **REPEATABLE READ, READ ONLY**
+transaction. Open it before the first read and pass it through every participating helper.
+For example, a recommendation report's input count, candidate catalog, current advisory
+eligibility, source applicability and summary counts must use the same transaction.
+
+```rust
+use trustify_common::db::DatabaseExt;
+
+let tx = db.begin_read().await?;
+// Pass &tx to every read contributing to this response.
+```
+
+This release's `ReadOnly` factory does not implement `TransactionTrait`. Its
+`begin_with_config()` already forces read-only access; the common helper can instead be
+used on the shared database handle from `db.clone().into_inner()`.
+`ReadOnly::begin()` does not request repeatable-read isolation and remains appropriate
+when statement-level consistency is sufficient. Do not indiscriminately replace it or
+change write-transaction behavior.
+
+The database snapshot is established by the first data statement. It does not include later
+commits or snapshot object storage. Keep digest verification and fail-closed source recovery.
+Concurrency regressions must coordinate an actual commit between reads, without sleep-based
+races, and verify that a subsequent request sees the committed change.
 
 ### DELETE Idempotency
 

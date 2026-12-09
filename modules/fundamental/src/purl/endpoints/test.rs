@@ -26,16 +26,27 @@ fn vendor_config() -> Config {
     }
 }
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, str::FromStr};
+use std::{
+    collections::BTreeSet,
+    str::FromStr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use test_context::test_context;
 use test_log::test;
+use tokio::{task::yield_now, time::timeout, try_join};
+use tracing::instrument::WithSubscriber;
+use tracing_subscriber::{Layer, layer::Context, prelude::*};
 use trustify_common::{
     db::{Database, pagination_cache::PaginationCache},
     model::PaginatedResults,
     purl::Purl,
 };
 use trustify_entity::source_document;
-use trustify_module_ingestor::graph::Graph;
+use trustify_module_ingestor::{
+    graph::Graph,
+    service::{Cache, Format},
+};
 use trustify_test_context::{TrustifyContext, call::CallService, subset::ContainsSubset};
 use urlencoding::encode;
 use uuid::Uuid;
@@ -3310,6 +3321,1118 @@ async fn lightwell_preserves_redhat_recommendations(
     // Known gap, same as on main (#2833): the Lightwell range is stored on the base PURL, so
     // an additional `RHLW-…` finding is still listed for the non-Lightwell winner. Fixing this
     // needs vendor/repository-aware matching, tracked upstream in TC-7423.
+    Ok(())
+}
+
+/// Builds independent Lightwell fixing evidence using the release's native OSV ingestion.
+fn report_lightwell_fix(id: &str, cves: &[&str], introduced: &str, fixed: &str) -> Value {
+    json!({
+        "schema_version": "1.7.0", "id": id,
+        "modified": "2026-01-01T00:00:00Z", "upstream": cves,
+        "affected": [{
+            "package": {"ecosystem": "Red Hat Lightwell:Maven",
+                "name": "com.fasterxml.jackson.core:jackson-core",
+                "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [
+                {"introduced": introduced}, {"fixed": fixed}
+            ]}]
+        }]
+    })
+}
+
+/// Fixing-source recovery preserves the interval semantics used by native OSV ingestion.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::known("2.17.3", false, false)]
+#[case::known_limit("2.17.3", true, false)]
+#[case::literal_empty_bound("", false, false)]
+#[case::explicit_versions("2.17.3", false, true)]
+#[case::explicit_versions_limit("2.17.3", true, true)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_preserves_native_fixing_intervals(
+    ctx: &TrustifyContext,
+    #[case] introduced: &str,
+    #[case] limit: bool,
+    #[case] explicit_versions: bool,
+) -> anyhow::Result<()> {
+    // Given an applicable native interval, including ignored limit events and literal empty bounds.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    let fixed = "2.17.3.rhlw-00006";
+    let mut doc = report_lightwell_fix(
+        "RHLW-native-interval",
+        &["CVE-2099-80677"],
+        introduced,
+        fixed,
+    );
+    if limit {
+        doc["affected"][0]["ranges"][0]["events"] = json!([
+            {"introduced": introduced}, {"limit": "2.17.3.rhlw-00005"}, {"fixed": fixed}
+        ]);
+    }
+    if explicit_versions {
+        doc["affected"][0]["package"]["ecosystem"] = json!("Red Hat Lightwell:Debian:12");
+        doc["affected"][0]["versions"] = json!(["2.17.3"]);
+    }
+    ctx.ingest_json(doc).await?;
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When the report proves the selected exact fixed row's originating affected interval.
+    let report = recommend_report_req(&app, &[id]).await;
+
+    // Then native-applicable evidence retains its target, provenance, membership and distinct counts.
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": input, "recommended_purl": format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{fixed}"), "advisory_id": "RHLW-native-interval", "vulnerabilities": ["CVE-2099-80677"], "found_in": [id]}])
+    );
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": 1, "addressable_packages": 1})
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    Ok(())
+}
+
+/// Each applicable build retains its own CVEs and membership without inflating distinct totals.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::advisory_only(false, false, false)]
+#[case::advisory_only_reversed(false, true, false)]
+#[case::persisted(true, false, false)]
+#[case::persisted_reversed(true, true, false)]
+#[case::shared_cve(false, false, true)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_retains_separate_fixing_builds(
+    ctx: &TrustifyContext,
+    #[case] persisted: bool,
+    #[case] reverse: bool,
+    #[case] repeated_cve: bool,
+) -> anyhow::Result<()> {
+    // Given independent advisories, two upstream SBOMs, and overlapping vendor patterns.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    let cves = [
+        "CVE-2099-80651",
+        if repeated_cve {
+            "CVE-2099-80651"
+        } else {
+            "CVE-2099-80652"
+        },
+    ];
+    let mut builds = vec![
+        ("RHLW-8065-00005", "2.17.3.rhlw-00005", cves[0]),
+        ("RHLW-8065-00006", "2.17.3.rhlw-00006", cves[1]),
+    ];
+    if reverse {
+        builds.reverse();
+    }
+    for (id, version, cve) in &builds {
+        ctx.ingest_json(report_lightwell_fix(id, &[*cve], "2.17.3", version))
+            .await?;
+        if persisted {
+            let purl = format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{version}");
+            ctx.ingest_json(minimal_cdx(
+                id,
+                &Uuid::new_v4().to_string(),
+                &[("jackson-core", version, &purl)],
+            ))
+            .await?;
+        }
+    }
+    let mut ids = Vec::new();
+    for name in ["first", "second"] {
+        ids.push(Uuid::parse_str(
+            &ctx.ingest_json(minimal_cdx(
+                name,
+                &Uuid::new_v4().to_string(),
+                &[("jackson-core", "2.17.3", input)],
+            ))
+            .await?
+            .id,
+        )?);
+    }
+    ids.sort();
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![
+                Regex::new(r"^(.+)[.-]rhlw-[0-9]+$")?,
+                Regex::new(r"^(.+)\.rhlw-\d+$")?,
+            ],
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When reporting all applicable fixing targets.
+    let report = recommend_report_req(&app, &ids).await;
+
+    // Then exact target/advisory/CVE relationships and equivalent-context membership survive.
+    assert_eq!(
+        report["packages"],
+        json!([
+            {"purl": input, "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+             "advisory_id": "RHLW-8065-00005", "vulnerabilities": [cves[0]], "found_in": ids},
+            {"purl": input, "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+             "advisory_id": "RHLW-8065-00006", "vulnerabilities": [cves[1]], "found_in": ids}
+        ])
+    );
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": 2, "addressable_packages": 1})
+    );
+    for sbom in report["sboms"].as_array().unwrap() {
+        assert_eq!(sbom["addressable_packages"], 1);
+        assert_eq!(
+            sbom["vulnerability_count"],
+            if repeated_cve { 1 } else { 2 }
+        );
+    }
+    Ok(())
+}
+
+/// Creates an original component with controlled supplier and weighted product inputs.
+async fn report_jackson_sbom(
+    ctx: &TrustifyContext,
+    input: &str,
+    supplier: Option<&str>,
+    local: Option<&str>,
+    root: Option<&str>,
+) -> anyhow::Result<Uuid> {
+    let purl = Purl::from_str(input)?;
+    let mut doc = minimal_cdx(
+        "report-jackson",
+        &Uuid::new_v4().to_string(),
+        &[(
+            "jackson-core",
+            purl.version.as_deref().unwrap_or_default(),
+            input,
+        )],
+    );
+    doc["components"][0]["bom-ref"] = json!("jackson-core");
+    doc["metadata"]["component"]["bom-ref"] = json!("root");
+    if let Some(supplier) = supplier {
+        doc["components"][0]["supplier"] = json!({"name": supplier});
+    }
+    if let Some(cpe) = local {
+        doc["components"][0]["cpe"] = json!(cpe);
+    }
+    if let Some(cpe) = root {
+        doc["metadata"]["component"]["cpe"] = json!(cpe);
+    }
+    Ok(Uuid::parse_str(&ctx.ingest_json(doc).await?.id)?)
+}
+
+/// The native Lightwell pattern with explicit independent limits for deterministic tests.
+fn report_lightwell_config(input_limit: u64, candidate_limit: u64) -> anyhow::Result<Config> {
+    Ok(Config {
+        recommend_patterns: vec![Regex::new(r"^(.+)\.rhlw-[0-9]+$")?],
+        recommend_report_package_limit: input_limit,
+        recommend_report_candidate_limit: candidate_limit,
+        ..Default::default()
+    })
+}
+
+/// Captures the actual preparation entry point, independently of prerequisite supplier recovery.
+#[derive(Clone, Default)]
+struct ReportPreparationSpans(Arc<Mutex<Vec<&'static str>>>);
+
+impl<S: tracing::Subscriber> Layer<S> for ReportPreparationSpans {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _: &tracing::span::Id,
+        _: Context<'_, S>,
+    ) {
+        if attrs
+            .metadata()
+            .target()
+            .starts_with("trustify_module_fundamental::purl::service::report")
+        {
+            self.0.lock().unwrap().push(attrs.metadata().name());
+        }
+    }
+}
+
+/// Reports must not borrow installed-source relevance from another CVE, target or advisory.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::same_target("2.17.3.rhlw-00099", "CVE-2099-80662")]
+#[case::same_cve("2.17.3.rhlw-00010", "CVE-2099-80661")]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_does_not_borrow_fixing_source_relevance(
+    ctx: &TrustifyContext,
+    #[case] relevant_fixed: &str,
+    #[case] unrelated_cve: &str,
+) -> anyhow::Result<()> {
+    // Given one applicable source and a separate source whose affected interval excludes the input.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00001";
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    ctx.ingest_json(report_lightwell_fix(
+        "RHLW-relevant",
+        &["CVE-2099-80661"],
+        "2.17.3",
+        relevant_fixed,
+    ))
+    .await?;
+    ctx.ingest_json(report_lightwell_fix(
+        "RHLW-unrelated",
+        &[unrelated_cve],
+        "2.17.3.rhlw-00050",
+        "2.17.3.rhlw-00099",
+    ))
+    .await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 2)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When resolving the exact target's evidence.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then only the independently applicable source earns a row or count.
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": input, "recommended_purl": format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{relevant_fixed}"), "advisory_id": "RHLW-relevant", "vulnerabilities": ["CVE-2099-80661"], "found_in": [id]}])
+    );
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": 1, "addressable_packages": 1})
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    Ok(())
+}
+
+/// Equivalent fixed rows retain any applicable originating interval, but never a superseded one.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::relevant_first(false)]
+#[case::unrelated_first(true)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_retains_equivalent_fixing_sources(
+    ctx: &TrustifyContext,
+    #[case] reverse: bool,
+) -> anyhow::Result<()> {
+    // Given two ranges collapsed by legacy ingestion into the same exact fixed status row.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00001";
+    let fixed = "2.17.3.rhlw-00099";
+    let mut doc = report_lightwell_fix("RHLW-equivalent", &["CVE-2099-80663"], "2.17.3", fixed);
+    let unrelated = json!({"type": "ECOSYSTEM", "events": [{"introduced": "2.17.3.rhlw-00050"}, {"fixed": fixed}]});
+    let mut ranges = vec![doc["affected"][0]["ranges"][0].clone(), unrelated.clone()];
+    if reverse {
+        ranges.reverse();
+    }
+    doc["affected"][0]["ranges"] = json!(ranges);
+    ctx.ingest_json(doc.clone()).await?;
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When either equivalent source can establish installed applicability.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then one exact row survives, independent of source-range order.
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": input, "recommended_purl": format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{fixed}"), "advisory_id": "RHLW-equivalent", "vulnerabilities": ["CVE-2099-80663"], "found_in": [id]}])
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    // When a new revision removes the only applicable range.
+    doc["modified"] = json!("2026-02-01T00:00:00Z");
+    doc["affected"][0]["ranges"] = json!([unrelated]);
+    ctx.ingest_json(doc).await?;
+    // Then neither the old revision nor its identical fixing target can lend relevance.
+    let corrected = recommend_report_req(&app, &[id]).await;
+    assert_eq!(corrected["packages"], json!([]));
+    assert_eq!(
+        corrected["impact_summary"],
+        json!({"sboms_with_recommendations": 0, "addressable_packages": 0})
+    );
+    assert_eq!(corrected["sboms"][0]["vulnerability_count"], 0);
+    Ok(())
+}
+
+/// Removing an inapplicable authoritative winner cannot promote a relevant losing provider.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_preserves_winning_statement_provider(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given two native OSV statements keyed on the same CVE, with different advisory providers.
+    for (id, introduced, issuer) in [
+        ("GHSA-relevant-loser", "2.17.3", "SUSE"),
+        ("GHSA-irrelevant-winner", "2.17.3.rhlw-00050", "Red Hat"),
+    ] {
+        let mut doc = report_lightwell_fix(id, &[], introduced, "2.17.3.rhlw-00099");
+        doc["aliases"] = json!(["CVE-2099-80664"]);
+        ctx.ingestor
+            .ingest(
+                &serde_json::to_vec(&doc)?,
+                Format::OSV,
+                ("source", "provider-regression"),
+                Some(issuer.into()),
+                Cache::Skip,
+                &ctx.db,
+            )
+            .await?;
+    }
+    let id = report_jackson_sbom(
+        ctx,
+        "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00001",
+        Some("Red Hat"),
+        None,
+        None,
+    )
+    .await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When native provider precedence selects the irrelevant Red Hat statement first.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then the relevant SUSE loser must not impersonate that exact winning evidence.
+    assert_eq!(report["packages"], json!([]));
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 0);
+    Ok(())
+}
+
+/// A separately authoritative direct assessment remains eligible without borrowing OSV applicability.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::direct_fix("fixed", true)]
+#[case::authoritative_affected("known_affected", false)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_independent_authoritative_target(
+    ctx: &TrustifyContext,
+    #[case] status: &str,
+    #[case] addressed: bool,
+) -> anyhow::Result<()> {
+    // Given an inapplicable OSV fix and an independent authoritative CSAF target statement.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00001";
+    let target = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00099";
+    let mut osv = report_lightwell_fix(
+        "GHSA-not-applicable",
+        &[],
+        "2.17.3.rhlw-00050",
+        "2.17.3.rhlw-00099",
+    );
+    osv["aliases"] = json!(["CVE-2099-80665"]);
+    ctx.ingest_json(osv).await?;
+    let mut csaf = minimal_csaf_vex(
+        "DIRECT-TARGET",
+        "Direct target product",
+        &[("jackson-core", target)],
+        &[("CVE-2099-80665", status, &[0])],
+    );
+    csaf["document"]["publisher"]["namespace"] = json!("https://www.redhat.com");
+    csaf["document"]["publisher"]["name"] = json!("Red Hat");
+    ctx.ingest_json(csaf).await?;
+    let id = report_jackson_sbom(ctx, input, Some("Red Hat"), None, None).await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When resolving before applicability and addressing filters.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then only a positive direct winner receives credit.
+    let expected = if addressed {
+        json!([{"purl": input, "recommended_purl": target, "advisory_id": "https://www.redhat.com/#DIRECT-TARGET", "vulnerabilities": ["CVE-2099-80665"], "found_in": [id]}])
+    } else {
+        json!([])
+    };
+    assert_eq!(report["packages"], expected);
+    assert_eq!(
+        report["sboms"][0]["vulnerability_count"],
+        usize::from(addressed)
+    );
+    Ok(())
+}
+
+/// Report upgrades ignore padding and optional leading v and compare unbounded-width numbers safely.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::newer("2.17.3.rhlw-00005", "2.17.3.rhlw-00006", false, true)]
+#[case::equal("2.17.3.rhlw-00006", "2.17.3.rhlw-00006", false, false)]
+#[case::older("2.17.3.rhlw-00006", "2.17.3.rhlw-00005", false, false)]
+#[case::numeric("2.17.3.rhlw-0009", "2.17.3.rhlw-00010", false, true)]
+#[case::padding("2.17.3.rhlw-9", "2.17.3.rhlw-00009", false, false)]
+#[case::leading_v_inside("v2.17.3.rhlw-9", "2.17.3.rhlw-10", false, true)]
+#[case::leading_v_outside("v2.17.3.rhlw-9", "2.17.3.rhlw-10", true, true)]
+#[case::candidate_v("2.17.3.rhlw-9", "v2.17.3.rhlw-9", true, false)]
+#[case::huge(
+    "2.17.3.rhlw-99999999999999999999999999999999999999999999999999",
+    "2.17.3.rhlw-100000000000000000000000000000000000000000000000000",
+    false,
+    true
+)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_orders_vendor_build_suffixes_numerically(
+    ctx: &TrustifyContext,
+    #[case] installed: &str,
+    #[case] candidate: &str,
+    #[case] outside_capture: bool,
+    #[case] upgrade: bool,
+) -> anyhow::Result<()> {
+    // Given one directly assessed target and a controlled installed vendor build.
+    let input = format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{installed}");
+    let target = format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{candidate}");
+    ctx.ingest_json(minimal_csaf_vex(
+        "NUMERIC-TARGET",
+        "Numeric target product",
+        &[("jackson-core", &target)],
+        &[("CVE-2099-80666", "fixed", &[0])],
+    ))
+    .await?;
+    let id = report_jackson_sbom(ctx, &input, None, None, None).await?;
+    let mut config = report_lightwell_config(1, u64::from(upgrade))?;
+    if outside_capture {
+        config.recommend_patterns = vec![Regex::new(r"^v?(.+)\.rhlw-[0-9]+$")?];
+    }
+    let app = caller_with(ctx, config, PaginationCache::for_test()).await?;
+    // When a zero budget admits only cases excluded before budgeting, recovery and resolution.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then equality and older targets earn no rows or counts, regardless of textual formatting.
+    let expected = if upgrade {
+        json!([{"purl": input, "recommended_purl": target, "advisory_id": "https://test.example.com/#NUMERIC-TARGET", "vulnerabilities": ["CVE-2099-80666"], "found_in": [id]}])
+    } else {
+        json!([])
+    };
+    assert_eq!(report["packages"], expected);
+    assert_eq!(
+        report["impact_summary"]["addressable_packages"],
+        usize::from(upgrade)
+    );
+    Ok(())
+}
+
+/// Ordinary endpoints still choose the highest matching build, not the first pattern or persisted preference.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::ascending(false)]
+#[case::descending(true)]
+#[test_log::test(actix_web::test)]
+async fn get_recommendations_selects_best_of_separate_fixing_builds(
+    ctx: &TrustifyContext,
+    #[case] reverse: bool,
+) -> anyhow::Result<()> {
+    // Given competing builds, an older persisted preference and a newer unrelated upstream base.
+    let mut builds = vec![
+        ("RHLW-select-5", "2.17.3.rhlw-00005"),
+        ("RHLW-select-6", "2.17.3.rhlw-00006"),
+        ("RHLW-other-base", "2.17.4.rhlw-00099"),
+    ];
+    if reverse {
+        builds.reverse();
+    }
+    for (id, fixed) in builds {
+        ctx.ingest_json(report_lightwell_fix(
+            id,
+            &["CVE-2099-80667"],
+            "2.17.3",
+            fixed,
+        ))
+        .await?;
+    }
+    report_jackson_sbom(
+        ctx,
+        "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+        None,
+        None,
+        None,
+    )
+    .await?;
+    let mut config = report_lightwell_config(1, 0)?;
+    config
+        .recommend_patterns
+        .insert(0, Regex::new(r"^(.+)\.rhlw-00005$")?);
+    let app = caller_with(ctx, config, PaginationCache::for_test()).await?;
+    // When requesting ordinary recommendations, whose policy is intentionally not changed here.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    let response = recommend(&app, &[input]).await;
+    // Then exactly one best build remains, despite the report's independent zero candidate budget.
+    let entries = response["recommendations"][input].as_array().unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry["package"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006"]
+    );
+    let fixed = entries[0]["vulnerabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|vuln| vuln["id"] == "RHLW-select-6")
+        .unwrap();
+    assert_eq!(
+        fixed,
+        &json!({"id": "RHLW-select-6", "status": "Fixed", "remediations": [], "advisory_id": "RHLW-select-6"})
+    );
+    Ok(())
+}
+
+/// Exact candidate budgets pass; overflow rejects before the observed native evidence-preparation seam.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::zero(0)]
+#[case::one(1)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_rejects_candidate_expansion(
+    ctx: &TrustifyContext,
+    #[case] limit: u64,
+) -> anyhow::Result<()> {
+    use actix_web::{http::StatusCode, test::read_body_json};
+    // Given one input association and two fixing candidates, with independent input/work limits.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    for (id, cve, fixed) in [
+        ("RHLW-budget-5", "CVE-2099-80668", "2.17.3.rhlw-00005"),
+        ("RHLW-budget-6", "CVE-2099-80669", "2.17.3.rhlw-00006"),
+    ] {
+        ctx.ingest_json(report_lightwell_fix(id, &[cve], "2.17.3", fixed))
+            .await?;
+    }
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let spans = ReportPreparationSpans::default();
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, limit)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When even the determinable lower bound exceeds the work limit.
+    let response = app
+        .call_service(
+            TestRequest::post()
+                .uri("/api/v3/purl/recommend/report")
+                .set_json(json!({"sbom_ids": [id]}))
+                .to_request(),
+        )
+        .with_subscriber(tracing_subscriber::registry().with(spans.clone()))
+        .await;
+    // Then reject the whole request before prerequisite or target-driven recovery.
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body: Value = read_body_json(response).await;
+    assert_eq!(body["error"], "candidate_limit_exceeded");
+    assert!(body.get("packages").is_none());
+    assert!(!spans.0.lock().unwrap().contains(&"prepare_evidence"));
+    assert!(!spans.0.lock().unwrap().contains(&"load_sources"));
+    // When the same request has exactly enough budget, the instrumentation must observe real work.
+    spans.0.lock().unwrap().clear();
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 2)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    let report = recommend_report_req(&app, &[id])
+        .with_subscriber(tracing_subscriber::registry().with(spans.clone()))
+        .await;
+    assert!(spans.0.lock().unwrap().contains(&"prepare_evidence"));
+    assert!(spans.0.lock().unwrap().contains(&"load_sources"));
+    assert_eq!(
+        report["packages"],
+        json!([
+            {"purl": input, "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005", "advisory_id": "RHLW-budget-5", "vulnerabilities": ["CVE-2099-80668"], "found_in": [id]},
+            {"purl": input, "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006", "advisory_id": "RHLW-budget-6", "vulnerabilities": ["CVE-2099-80669"], "found_in": [id]}
+        ])
+    );
+    // And an input overflow remains a separate error even with ample candidate capacity.
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(0, 100)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    let response = app
+        .call_service(
+            TestRequest::post()
+                .uri("/api/v3/purl/recommend/report")
+                .set_json(json!({"sbom_ids": [id]}))
+                .to_request(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body: Value = read_body_json(response).await;
+    assert_eq!(body["error"], "package_limit_exceeded");
+    Ok(())
+}
+
+/// Equivalent contexts share work; different providers or CPE weights consume independent units.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::equivalent(false, false, 1)]
+#[case::providers(true, false, 2)]
+#[case::weighted_contexts(false, true, 2)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_candidate_budget_preserves_contexts(
+    ctx: &TrustifyContext,
+    #[case] provider: bool,
+    #[case] weights: bool,
+    #[case] work: u64,
+) -> anyhow::Result<()> {
+    use actix_web::{http::StatusCode, test::read_body_json};
+    // Given one target, overlapping patterns and two equivalent or deliberately distinct contexts.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    ctx.ingest_json(report_lightwell_fix(
+        "RHLW-context-budget",
+        &["CVE-2099-80670"],
+        "2.17.3",
+        "2.17.3.rhlw-00006",
+    ))
+    .await?;
+    let local = "cpe:/a:example:budget-product:1.0";
+    let root = "cpe:/a:example:budget-product:2.0";
+    let ids = [
+        report_jackson_sbom(ctx, input, Some("Red Hat"), Some(local), Some(root)).await?,
+        report_jackson_sbom(
+            ctx,
+            input,
+            Some(if provider { "SUSE" } else { "Red Hat" }),
+            Some(if weights { root } else { local }),
+            Some(if weights { local } else { root }),
+        )
+        .await?,
+    ];
+    let mut config = report_lightwell_config(2, work - 1)?;
+    config
+        .recommend_patterns
+        .push(Regex::new(r"^(.+)[.-]rhlw-\d+$")?);
+    let spans = ReportPreparationSpans::default();
+    let app = caller_with(ctx, config.clone(), PaginationCache::for_test()).await?;
+    // When the exact context expansion exceeds capacity by one.
+    let response = app
+        .call_service(
+            TestRequest::post()
+                .uri("/api/v3/purl/recommend/report")
+                .set_json(json!({"sbom_ids": ids}))
+                .to_request(),
+        )
+        .with_subscriber(tracing_subscriber::registry().with(spans.clone()))
+        .await;
+    // Then prerequisite recovery may run, but no candidate-driven evidence preparation may start.
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body: Value = read_body_json(response).await;
+    assert_eq!(body["error"], "candidate_limit_exceeded");
+    assert!(!spans.0.lock().unwrap().contains(&"prepare_evidence"));
+    assert_eq!(spans.0.lock().unwrap().contains(&"load_sources"), work > 1);
+    // When exactly enough context/target work is permitted.
+    spans.0.lock().unwrap().clear();
+    config.recommend_report_candidate_limit = work;
+    let app = caller_with(ctx, config, PaginationCache::for_test()).await?;
+    let report = recommend_report_req(&app, &ids)
+        .with_subscriber(tracing_subscriber::registry().with(spans.clone()))
+        .await;
+    assert!(spans.0.lock().unwrap().contains(&"prepare_evidence"));
+    let mut memberships = report["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            assert_eq!(
+                row["recommended_purl"],
+                "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006"
+            );
+            assert_eq!(row["advisory_id"], "RHLW-context-budget");
+            assert_eq!(row["vulnerabilities"], json!(["CVE-2099-80670"]));
+            row["found_in"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    memberships.sort();
+    let mut expected = if work == 1 {
+        vec![ids.iter().map(Uuid::to_string).collect::<Vec<_>>()]
+    } else {
+        ids.iter()
+            .map(|id| vec![id.to_string()])
+            .collect::<Vec<_>>()
+    };
+    for group in &mut expected {
+        group.sort();
+    }
+    expected.sort();
+    assert_eq!(memberships, expected);
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": 2, "addressable_packages": 1})
+    );
+    Ok(())
+}
+
+/// Matching targets consume context work even when their assessments cannot produce report rows.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::nonaddressing_equivalent(false, false, 1)]
+#[case::nonaddressing_providers(true, false, 2)]
+#[case::mixed_equivalent(false, true, 2)]
+#[case::mixed_providers(true, true, 3)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_candidate_budget_counts_nonaddressing_inputs(
+    ctx: &TrustifyContext,
+    #[case] different_provider: bool,
+    #[case] mixed: bool,
+    #[case] work: u64,
+) -> anyhow::Result<()> {
+    use actix_web::{http::StatusCode, test::read_body_json};
+    // Given a persisted matching target without addressing evidence and two supplier contexts.
+    ctx.graph
+        .ingest_qualified_package(
+            &Purl::from_str("pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006")?,
+            &ctx.db,
+        )
+        .await?;
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    let mut ids = vec![
+        report_jackson_sbom(ctx, input, Some("Red Hat"), None, None).await?,
+        report_jackson_sbom(
+            ctx,
+            input,
+            Some(if different_provider {
+                "SUSE"
+            } else {
+                "Red Hat"
+            }),
+            None,
+            None,
+        )
+        .await?,
+    ];
+    if mixed {
+        ctx.ingest_json(report_lightwell_fix(
+            "RHLW-mixed-budget",
+            &["CVE-2099-80678"],
+            "2.18.0",
+            "2.18.0.rhlw-00006",
+        ))
+        .await?;
+        ids.push(
+            report_jackson_sbom(
+                ctx,
+                "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0",
+                Some("Red Hat"),
+                None,
+                None,
+            )
+            .await?,
+        );
+    }
+    let spans = ReportPreparationSpans::default();
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(ids.len() as u64, work - 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When admission is one context/target pair short, eligibility must not reduce the charge.
+    let response = app
+        .call_service(
+            TestRequest::post()
+                .uri("/api/v3/purl/recommend/report")
+                .set_json(json!({"sbom_ids": ids}))
+                .to_request(),
+        )
+        .with_subscriber(tracing_subscriber::registry().with(spans.clone()))
+        .await;
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body: Value = read_body_json(response).await;
+    assert_eq!(body["error"], "candidate_limit_exceeded");
+    assert!(body.get("packages").is_none());
+    assert!(!spans.0.lock().unwrap().contains(&"prepare_evidence"));
+
+    // When the exact budget is available, equivalent contexts deduplicate without inventing rows.
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(ids.len() as u64, work)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    spans.0.lock().unwrap().clear();
+    let report = recommend_report_req(&app, &ids)
+        .with_subscriber(tracing_subscriber::registry().with(spans.clone()))
+        .await;
+    let expected = if mixed {
+        json!([{"purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0", "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0.rhlw-00006", "advisory_id": "RHLW-mixed-budget", "vulnerabilities": ["CVE-2099-80678"], "found_in": [ids[2]]}])
+    } else {
+        json!([])
+    };
+    assert_eq!(report["packages"], expected);
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": usize::from(mixed), "addressable_packages": usize::from(mixed)})
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 0);
+    assert_eq!(report["sboms"][1]["vulnerability_count"], 0);
+    if !mixed {
+        // A fitting upper bound avoids unnecessary source reads; a tighter equivalent-context
+        // budget still requires real recovery to prove that both inputs share one work unit.
+        assert_eq!(
+            spans.0.lock().unwrap().contains(&"load_parsed"),
+            !different_provider
+        );
+    }
+    Ok(())
+}
+
+/// A real advisory commit between report reads must not mix database revisions in one response.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_uses_one_snapshot_during_advisory_revision(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    use sea_orm::{DbBackend, Statement, TransactionTrait};
+    // Given an applicable source and a writer holding the report before advisory eligibility reads.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00001";
+    let mut doc = report_lightwell_fix(
+        "RHLW-snapshot",
+        &["CVE-2099-80671"],
+        "2.17.3",
+        "2.17.3.rhlw-00099",
+    );
+    ctx.ingest_json(doc.clone()).await?;
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    let writer = ctx.db.begin().await?;
+    doc["modified"] = json!("2026-02-01T00:00:00Z");
+    doc["affected"][0]["ranges"][0]["events"][0]["introduced"] = json!("2.17.3.rhlw-00050");
+    ctx.ingestor
+        .ingest(
+            &serde_json::to_vec(&doc)?,
+            Format::OSV,
+            ("source", "snapshot"),
+            None,
+            Cache::Skip,
+            &writer,
+        )
+        .await?;
+    writer
+        .execute_unprepared("LOCK TABLE purl_status IN ACCESS EXCLUSIVE MODE")
+        .await?;
+    let pid: i32 = writer
+        .query_one_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT pg_backend_pid() AS pid",
+            [],
+        ))
+        .await?
+        .unwrap()
+        .try_get("", "pid")?;
+    // When the input count has established the snapshot, commit before the catalog/status reads.
+    // On this release, remediation loading is too late: advisory eligibility is already loaded.
+    let (report, ()) = timeout(Duration::from_secs(30), async { try_join!(
+        async { Ok::<_, anyhow::Error>(recommend_report_req(&app, &[id]).await) },
+        async {
+            loop {
+                let waiting: bool = ctx.db.query_one_raw(Statement::from_sql_and_values(DbBackend::Postgres, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid))) AS waiting", [pid.into()])).await?.unwrap().try_get("", "waiting")?;
+                if waiting { break; }
+                yield_now().await;
+            }
+            writer.commit().await?;
+            Ok::<_, anyhow::Error>(())
+        }
+    ) }).await??;
+    // Then the in-flight response uses the original source, and a new request sees the correction.
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": input, "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00099", "advisory_id": "RHLW-snapshot", "vulnerabilities": ["CVE-2099-80671"], "found_in": [id]}])
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    let corrected = recommend_report_req(&app, &[id]).await;
+    assert_eq!(corrected["packages"], json!([]));
+    assert_eq!(
+        corrected["impact_summary"],
+        json!({"sboms_with_recommendations": 0, "addressable_packages": 0})
+    );
+    assert_eq!(corrected["sboms"][0]["vulnerability_count"], 0);
+    Ok(())
+}
+
+/// Source qualifiers distinguish membership even when provider/product resolution work is equivalent.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_fixing_source_qualifiers_and_no_writes(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    use sea_orm::{EntityTrait, PaginatorTrait};
+    use trustify_entity::{purl_status, versioned_purl};
+    // Given one vendor-repository fixing statement and two otherwise equivalent input contexts.
+    let base = "pkg:maven/com.fasterxml.jackson.core/jackson-core";
+    let mut stated = Purl::from_str(base)?;
+    stated.qualifiers.insert(
+        "repository_url".into(),
+        "https://vendor.example/maven".into(),
+    );
+    let mut doc = report_lightwell_fix(
+        "RHLW-qualified",
+        &["CVE-2099-80672"],
+        "2.17.3",
+        "2.17.3.rhlw-00006",
+    );
+    doc["affected"][0]["package"]["purl"] = json!(stated.to_string());
+    ctx.ingest_json(doc).await?;
+    stated.version = Some("2.17.3".into());
+    let matching = report_jackson_sbom(ctx, &stated.to_string(), None, None, None).await?;
+    stated.qualifiers.insert(
+        "repository_url".into(),
+        "https://unrelated.example/maven".into(),
+    );
+    let unrelated = report_jackson_sbom(ctx, &stated.to_string(), None, None, None).await?;
+    let before = (
+        versioned_purl::Entity::find().count(&ctx.db).await?,
+        purl_status::Entity::find().count(&ctx.db).await?,
+    );
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(2, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When one shared target verdict is filtered against each original component's source identity.
+    let report = recommend_report_req(&app, &[matching, unrelated]).await;
+    // Then applicability is not borrowed across SBOMs and synthetic candidates are never persisted.
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": format!("{base}@2.17.3"), "recommended_purl": format!("{base}@2.17.3.rhlw-00006"), "advisory_id": "RHLW-qualified", "vulnerabilities": ["CVE-2099-80672"], "found_in": [matching]}])
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    assert_eq!(report["sboms"][1]["vulnerability_count"], 0);
+    assert_eq!(
+        (
+            versioned_purl::Entity::find().count(&ctx.db).await?,
+            purl_status::Entity::find().count(&ctx.db).await?
+        ),
+        before
+    );
+    Ok(())
+}
+
+/// A source's affected row elsewhere in the advisory cannot justify the wrong fixed event.
+#[test_context(TrustifyContext)]
+#[rstest]
+#[case::unrelated_range(false)]
+#[case::last_affected_fallback(true)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_rejects_unproven_fixing_origins(
+    ctx: &TrustifyContext,
+    #[case] last_affected: bool,
+) -> anyhow::Result<()> {
+    // Given a source whose candidate target has no applicable true fixed-event origin.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00001";
+    let mut doc = report_lightwell_fix(
+        "RHLW-unproven-origin",
+        &["CVE-2099-80673"],
+        "2.17.3.rhlw-00050",
+        "2.17.3.rhlw-00099",
+    );
+    if last_affected {
+        // The release's unknown-scheme fallback emitted fixed rows for last_affected as well.
+        // Use an explicitly stated PURL with an unsupported comparison scheme to exercise it.
+        doc["affected"][0]["package"]["ecosystem"] = json!("Red Hat Lightwell:Debian:12");
+        doc["affected"][0]["ranges"][0]["events"][1] =
+            json!({"last_affected": "2.17.3.rhlw-00099"});
+    } else {
+        doc["affected"][0]["versions"] = json!(["2.17.3.rhlw-00001"]);
+        doc["affected"][0]["ranges"].as_array_mut().unwrap().push(json!({"type": "ECOSYSTEM", "events": [{"introduced": "2.17.3"}, {"last_affected": "2.17.3.rhlw-00002"}]}));
+    }
+    ctx.ingest_json(doc).await?;
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When catalog discovery finds a target, but its own interval or event kind is inapplicable.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then neither an unrelated affected interval nor last_affected manufactures fixing credit.
+    assert_eq!(report["packages"], json!([]));
+    assert_eq!(
+        report["impact_summary"],
+        json!({"sboms_with_recommendations": 0, "addressable_packages": 0})
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 0);
+    Ok(())
+}
+
+/// Equal installed targets are excluded before budgeting; the one strictly newer target still fits.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_self_targets_do_not_consume_candidate_budget(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given an already installed fixing build and a separately evidenced newer one.
+    for (id, cve, fixed) in [
+        ("RHLW-installed", "CVE-2099-80674", "2.17.3.rhlw-00005"),
+        ("RHLW-upgrade", "CVE-2099-80675", "2.17.3.rhlw-00006"),
+    ] {
+        ctx.ingest_json(report_lightwell_fix(id, &[cve], "2.17.3", fixed))
+            .await?;
+    }
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005";
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+    // When capacity admits only the newer build, not the self target plus the newer build.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then only the newer target's own evidence contributes to rows and counts.
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": input, "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006", "advisory_id": "RHLW-upgrade", "vulnerabilities": ["CVE-2099-80675"], "found_in": [id]}])
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    Ok(())
+}
+
+/// Non-numeric configured forms retain normalized lexical report ordering.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn recommend_report_custom_vendor_forms_use_lexical_fallback(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given a configured vendor form without a terminal decimal build suffix.
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@v2.17.3.vendor-alpha";
+    let target = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.vendor-beta";
+    ctx.ingest_json(minimal_csaf_vex(
+        "LEXICAL-TARGET",
+        "Lexical product",
+        &[("jackson-core", target)],
+        &[("CVE-2099-80676", "fixed", &[0])],
+    ))
+    .await?;
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let mut config = report_lightwell_config(1, 1)?;
+    config.recommend_patterns = vec![Regex::new(r"^(.+)\.vendor-[a-z]+$")?];
+    let app = caller_with(ctx, config, PaginationCache::for_test()).await?;
+    // When the versions cannot be compared using the numeric vendor-family rule.
+    let report = recommend_report_req(&app, &[id]).await;
+    // Then optional leading v is normalized before the lexical fallback.
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": input, "recommended_purl": target, "advisory_id": "https://test.example.com/#LEXICAL-TARGET", "vulnerabilities": ["CVE-2099-80676"], "found_in": [id]}])
+    );
     Ok(())
 }
 

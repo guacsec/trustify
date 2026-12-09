@@ -1,6 +1,6 @@
 use actix_web::web;
 use regex::Regex;
-use std::sync::Arc;
+use std::{env, sync::Arc};
 use trustify_common::{
     capability::VariantFilter,
     db::{self, pagination_cache::PaginationCache},
@@ -13,8 +13,12 @@ use trustify_module_storage::service::dispatch::DispatchBackend;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
-    advisory, crypto, exploit, license, organization, product, purl, sbom, sbom_group,
-    vulnerability, weakness,
+    advisory, crypto, exploit, license, organization, product,
+    purl::{
+        self,
+        service::{DEFAULT_REPORT_CANDIDATE_LIMIT, DEFAULT_REPORT_PACKAGE_LIMIT},
+    },
+    sbom, sbom_group, vulnerability, weakness,
 };
 
 #[derive(Clone, Debug)]
@@ -25,24 +29,32 @@ pub struct Config {
     /// Regex patterns used to identify vendor-rebuilt PURL versions for recommendations.
     /// Each pattern must have exactly one capture group that extracts the upstream base version.
     pub recommend_patterns: Vec<Regex>,
-    /// Maximum total package count (across all requested SBOMs) allowed for a single
+    /// Maximum input PURL-to-SBOM association count (across all requested SBOMs) for a single
     /// `POST /api/v3/purl/recommend/report` request. Overrides `TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT`
     /// when set explicitly. Default: 10 000.
     pub recommend_report_package_limit: u64,
+    /// Maximum candidate evaluations across independent input-version/provider/product contexts.
+    /// Overrides `TRUSTD_RECOMMEND_REPORT_CANDIDATE_LIMIT` when explicitly set. Default: 20 000.
+    pub recommend_report_candidate_limit: u64,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        let env_limit = std::env::var("TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT")
+        let package_limit = env::var("TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT")
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(10_000);
+            .unwrap_or(DEFAULT_REPORT_PACKAGE_LIMIT);
+        let candidate_limit = env::var("TRUSTD_RECOMMEND_REPORT_CANDIDATE_LIMIT")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(DEFAULT_REPORT_CANDIDATE_LIMIT);
         Self {
             sbom_upload_limit: 0,
             advisory_upload_limit: 0,
             max_group_name_length: 0,
             recommend_patterns: vec![],
-            recommend_report_package_limit: env_limit,
+            recommend_report_package_limit: package_limit,
+            recommend_report_candidate_limit: candidate_limit,
         }
     }
 }
@@ -82,6 +94,7 @@ pub fn configure(
         cache.clone(),
         config.recommend_patterns,
         config.recommend_report_package_limit,
+        config.recommend_report_candidate_limit,
     );
     product::endpoints::configure(svc, db_rw.clone(), db_ro.clone(), cache.clone());
     sbom::endpoints::configure(
@@ -101,4 +114,93 @@ pub struct Deprecation {
     #[serde(default)]
     #[param(inline)]
     pub deprecated: common::Deprecation,
+}
+
+#[cfg(test)]
+mod test {
+    use super::Config;
+    use std::{env, process::Command};
+
+    /// Isolate environment configuration in child processes, without mutating parallel tests' env.
+    #[rstest::rstest]
+    #[case::defaults(None, None, 10_000, 20_000)]
+    #[case::independent(Some("7"), Some("13"), 7, 13)]
+    #[case::zero(Some("0"), Some("0"), 0, 0)]
+    #[case::invalid(Some("invalid"), Some("-1"), 10_000, 20_000)]
+    fn report_limits_environment(
+        #[case] package: Option<&str>,
+        #[case] candidate: Option<&str>,
+        #[case] expected_package: u64,
+        #[case] expected_candidate: u64,
+    ) -> anyhow::Result<()> {
+        // Given an isolated copy of this test binary with controlled configuration variables.
+        let mut command = Command::new(env::current_exe()?);
+        command
+            .args([
+                "--exact",
+                "endpoints::test::report_limits_environment_child",
+                "--nocapture",
+            ])
+            .env("TRUSTIFY_REPORT_CONFIG_CHILD", "1")
+            .env(
+                "TRUSTIFY_REPORT_EXPECTED_PACKAGES",
+                expected_package.to_string(),
+            )
+            .env(
+                "TRUSTIFY_REPORT_EXPECTED_CANDIDATES",
+                expected_candidate.to_string(),
+            )
+            .env_remove("TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT")
+            .env_remove("TRUSTD_RECOMMEND_REPORT_CANDIDATE_LIMIT");
+        if let Some(value) = package {
+            command.env("TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT", value);
+        }
+        if let Some(value) = candidate {
+            command.env("TRUSTD_RECOMMEND_REPORT_CANDIDATE_LIMIT", value);
+        }
+        // When Config::default reads those values in its own process.
+        let output = command.output()?;
+        // Then both defaults/environment policies and explicit overrides are asserted by the child.
+        assert!(
+            output.status.success(),
+            "child failed: {}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        Ok(())
+    }
+
+    /// Check real configuration parsing and explicit overrides in the controlled child environment.
+    #[test]
+    fn report_limits_environment_child() -> anyhow::Result<()> {
+        if env::var("TRUSTIFY_REPORT_CONFIG_CHILD").as_deref() != Ok("1") {
+            return Ok(());
+        }
+        // Given independently configured package and candidate budgets.
+        let config = Config::default();
+        // When constructing both default and explicitly overridden configuration.
+        let explicit = Config {
+            recommend_report_package_limit: 3,
+            recommend_report_candidate_limit: 5,
+            ..Config::default()
+        };
+        // Then the environment controls defaults but cannot replace explicit field values.
+        assert_eq!(
+            config.recommend_report_package_limit,
+            env::var("TRUSTIFY_REPORT_EXPECTED_PACKAGES")?.parse::<u64>()?
+        );
+        assert_eq!(
+            config.recommend_report_candidate_limit,
+            env::var("TRUSTIFY_REPORT_EXPECTED_CANDIDATES")?.parse::<u64>()?
+        );
+        assert_eq!(
+            (
+                explicit.recommend_report_package_limit,
+                explicit.recommend_report_candidate_limit
+            ),
+            (3, 5)
+        );
+        Ok(())
+    }
 }

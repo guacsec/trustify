@@ -321,10 +321,15 @@ fn package_purls(package: &Package, warnings: &Warnings) -> Vec<Purl> {
     }
 }
 
+/// Reuse ingestion's package identity rules for read-only reports without exposing warning state.
+pub fn package_purls_for_report(package: &Package) -> Vec<Purl> {
+    package_purls(package, &Warnings::new())
+}
+
 /// The version scheme to evaluate a range with, `None` if unknown.
 ///
 /// A range of an unknown scheme is evaluated on the enumerated `versions` instead.
-fn version_scheme(range_type: &RangeType, ecosystem: &Ecosystem) -> Option<VersionScheme> {
+pub fn version_scheme(range_type: &RangeType, ecosystem: &Ecosystem) -> Option<VersionScheme> {
     match range_type {
         RangeType::Semver => Some(VersionScheme::Semver),
         RangeType::Git => Some(VersionScheme::Git),

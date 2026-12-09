@@ -1,16 +1,19 @@
 //! Release-native inputs for component-local recommendation report resolution.
 
-use super::{SbomPurlRow, StatusInfo};
+use super::{ReportFixingTarget, SbomPurlRow, StatusInfo};
+use crate::purl::model::VexStatus;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
+    ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, FromQueryResult, LoaderTrait,
+    QueryFilter, QuerySelect, Statement, TryIntoModel,
 };
 use serde::Serialize;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    iter::once,
 };
 use tokio::time::{Instant, timeout_at};
-use tracing::instrument;
+use tracing::{Instrument, info_span, instrument};
 use trustify_common::{db::chunk::chunked_with, purl::Purl};
 use trustify_entity::{
     advisory, cpe, package_relates_to_package, relationship::Relationship, sbom, sbom_node_cpe_ref,
@@ -23,6 +26,8 @@ use uuid::Uuid;
 pub(super) const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
 /// Bound both decompressed source input and retained report-input metadata across a request.
 pub(super) const MAX_REQUEST_BYTES: usize = 256 * 1024 * 1024;
+/// Bound raw interval/input join output before materializing it, even for equivalent source proofs.
+const MAX_FIXING_MATCHES: usize = MAX_REQUEST_BYTES / 256;
 
 mod context;
 mod source;
@@ -197,12 +202,12 @@ fn relationship(component: &ResolvedProvider, assertion: &ProviderIdentity) -> u
     }
 }
 
-fn priority(status: &str) -> Option<u8> {
+fn priority(status: &VexStatus) -> Option<u8> {
     match status {
-        "affected" => Some(0),
-        "fixed" => Some(1),
-        "not_affected" => Some(2),
-        "under_investigation" => Some(3),
+        VexStatus::Affected => Some(0),
+        VexStatus::Fixed => Some(1),
+        VexStatus::NotAffected => Some(2),
+        VexStatus::UnderInvestigation => Some(3),
         _ => None,
     }
 }
@@ -225,10 +230,324 @@ struct AdvisorySource {
     source_document_id: Uuid,
 }
 
+/// The prerequisite context recovery and candidate-driven recovery share one elapsed-time budget.
+pub(super) struct ReportRecovery {
+    limits: source::RecoveryLimits,
+    deadline: Instant,
+    sbom_id: Uuid,
+}
+
+impl ReportRecovery {
+    /// Identifies an exhausted shared recovery deadline without relabeling it as client overflow.
+    fn elapsed(&self) -> ReportError {
+        ReportError::Limit {
+            sbom_id: self.sbom_id,
+            reason: "source recovery deadline",
+        }
+    }
+}
+
+/// Exact source/installed-version applicability, retaining source qualifiers for node membership.
+#[derive(Default)]
+pub(super) struct FixingApplicability {
+    constrained: HashSet<Uuid>,
+    allowed: HashMap<(Uuid, Uuid), Vec<Purl>>,
+}
+
+/// A batched read-only applicability match; source indices are local to one bounded query.
+#[derive(FromQueryResult)]
+struct FixingMatch {
+    source_index: i64,
+    input_id: Uuid,
+}
+
+impl FixingApplicability {
+    /// Filter only the resolver's exact selected row; never promote another advisory or statement.
+    pub(super) fn allows(&self, info: &StatusInfo, row: &SbomPurlRow) -> bool {
+        if !self.constrained.contains(&info.source_id) {
+            return true;
+        }
+        let input_id = Uuid::new_v5(&row.base_purl_id, row.version.as_bytes());
+        self.allowed
+            .get(&(info.source_id, input_id))
+            .into_iter()
+            .flatten()
+            .any(|source| {
+                row.node_purls.iter().any(|purl| {
+                    purl.package_uuid() == row.base_purl_id
+                        && purl.version.as_deref() == Some(row.version.as_str())
+                        && source
+                            .qualifiers
+                            .iter()
+                            .all(|(key, value)| purl.qualifiers.get(key) == Some(value))
+                })
+            })
+    }
+
+    /// Apply native version matching to recovered intervals without writing synthetic database rows.
+    #[instrument(skip_all, err(level = tracing::Level::INFO))]
+    async fn load<C: ConnectionTrait>(
+        rows: &[SbomPurlRow],
+        sources: &[source::FixingSource],
+        constrained: HashSet<Uuid>,
+        connection: &C,
+    ) -> Result<Self, ReportError> {
+        let inputs = rows
+            .iter()
+            .flat_map(|row| {
+                let id = Uuid::new_v5(&row.base_purl_id, row.version.as_bytes());
+                once(row.version.as_str())
+                    .chain(row.version.strip_prefix('v'))
+                    .map(move |version| (row.base_purl_id, version.to_owned(), id))
+            })
+            .collect::<BTreeSet<_>>();
+        let mut result = Self {
+            constrained,
+            ..Self::default()
+        };
+        let mut metadata = 0usize;
+        let sbom_id = rows.first().map(|row| row.sbom_id).unwrap_or_default();
+        for sources in sources.chunks(5000) {
+            let mut indices = Vec::with_capacity(sources.len());
+            let mut bases = Vec::with_capacity(sources.len());
+            let mut schemes = Vec::with_capacity(sources.len());
+            let mut lows = Vec::with_capacity(sources.len());
+            let mut low_inclusive = Vec::with_capacity(sources.len());
+            let mut highs = Vec::with_capacity(sources.len());
+            let mut high_inclusive = Vec::with_capacity(sources.len());
+            let mut low_present = Vec::with_capacity(sources.len());
+            let mut high_present = Vec::with_capacity(sources.len());
+            for (index, source) in sources.iter().enumerate() {
+                let range = source.range.clone().into_active_model().try_into_model()?;
+                indices.push(index as i64);
+                bases.push(source.purl.package_uuid());
+                schemes.push(range.version_scheme_id.to_string());
+                low_present.push(range.low_version.is_some());
+                high_present.push(range.high_version.is_some());
+                lows.push(range.low_version.unwrap_or_default());
+                low_inclusive.push(range.low_inclusive.unwrap_or(false));
+                highs.push(range.high_version.unwrap_or_default());
+                high_inclusive.push(range.high_inclusive.unwrap_or(false));
+            }
+            let input_bases = inputs.iter().map(|(base, _, _)| *base).collect::<Vec<_>>();
+            let input_versions = inputs
+                .iter()
+                .map(|(_, version, _)| version.clone())
+                .collect::<Vec<_>>();
+            let input_ids = inputs.iter().map(|(_, _, id)| *id).collect::<Vec<_>>();
+            // The release's version_range composite is (id, scheme, low, low_inclusive,
+            // high, high_inclusive). Preserve bound presence separately: an exact empty string
+            // is not an unbounded interval. Every dynamic value is bound; nothing is persisted.
+            let sql = r#"
+SELECT DISTINCT s.source_index, i.input_id
+FROM unnest($1::bigint[], $2::uuid[], $3::text[], $4::text[], $5::boolean[], $6::text[], $7::boolean[], $8::boolean[], $9::boolean[])
+    AS s(source_index, base_id, scheme, low_version, low_inclusive, high_version, high_inclusive, low_present, high_present)
+JOIN unnest($10::uuid[], $11::text[], $12::uuid[]) AS i(base_id, version, input_id) USING (base_id)
+WHERE version_matches(i.version, ROW(NULL::uuid, s.scheme,
+    CASE WHEN s.low_present THEN s.low_version END, s.low_inclusive,
+    CASE WHEN s.high_present THEN s.high_version END, s.high_inclusive)::version_range)
+LIMIT $13
+"#;
+            let matches = FixingMatch::find_by_statement(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                sql,
+                [
+                    indices.into(),
+                    bases.into(),
+                    schemes.into(),
+                    lows.into(),
+                    low_inclusive.into(),
+                    highs.into(),
+                    high_inclusive.into(),
+                    low_present.into(),
+                    high_present.into(),
+                    input_bases.into(),
+                    input_versions.into(),
+                    input_ids.into(),
+                    ((MAX_FIXING_MATCHES + 1) as i64).into(),
+                ],
+            ))
+            .all(connection)
+            .await?;
+            if matches.len() > MAX_FIXING_MATCHES {
+                return Err(ReportError::Limit {
+                    sbom_id,
+                    reason: "expanded fixing interval match limit",
+                });
+            }
+            for matched in matches {
+                let source = usize::try_from(matched.source_index)
+                    .ok()
+                    .and_then(|index| sources.get(index))
+                    .ok_or(ReportError::Unavailable {
+                        sbom_id,
+                        reason: "invalid fixing source match",
+                    })?;
+                let values = result
+                    .allowed
+                    .entry((source.source_id, matched.input_id))
+                    .or_default();
+                if !values.contains(&source.purl) {
+                    metadata = metadata
+                        .saturating_add(source.purl.to_string().len().saturating_mul(3))
+                        .saturating_add(256);
+                    if metadata > MAX_REQUEST_BYTES {
+                        return Err(ReportError::Limit {
+                            sbom_id,
+                            reason: "expanded fixing applicability metadata byte limit",
+                        });
+                    }
+                    values.push(source.purl.clone());
+                }
+            }
+        }
+        Ok(result)
+    }
+}
+
 /// Canonical precedence: provider, directness, confidence, status, then stable evidence reference.
 type EvidenceRank = (u8, bool, Reverse<i32>, u8, Uuid);
 
 impl ReportContext {
+    /// Recover only prerequisite component inputs before charging equivalent-context work.
+    pub(super) async fn load_inputs<C: ConnectionTrait>(
+        rows: &[SbomPurlRow],
+        storage: &DispatchBackend,
+        connection: &C,
+    ) -> Result<(Self, ReportRecovery), ReportError> {
+        let limits = source::RecoveryLimits::default();
+        let recovery = ReportRecovery {
+            limits,
+            deadline: Instant::now() + limits.duration,
+            sbom_id: rows.first().map(|row| row.sbom_id).unwrap_or_default(),
+        };
+        let context = timeout_at(
+            recovery.deadline,
+            Self::load(rows, &HashMap::new(), storage, connection),
+        )
+        .await
+        .map_err(|_| recovery.elapsed())??;
+        Ok((context, recovery))
+    }
+
+    /// Candidate-driven preparation starts only after the complete work budget has been accepted.
+    /// Both source-origin kinds share the context recovery's bytes and elapsed-time deadline.
+    #[instrument(skip_all, err(level = tracing::Level::INFO))]
+    pub(super) async fn prepare_evidence<C: ConnectionTrait>(
+        &mut self,
+        rows: &[SbomPurlRow],
+        targets: &[ReportFixingTarget],
+        statuses: &HashMap<Uuid, Vec<StatusInfo>>,
+        storage: &DispatchBackend,
+        connection: &C,
+        recovery: &ReportRecovery,
+    ) -> Result<FixingApplicability, ReportError> {
+        timeout_at(recovery.deadline, async {
+            self.prepare_statuses(
+                rows,
+                statuses,
+                storage,
+                connection,
+                recovery.limits,
+                recovery.deadline,
+            )
+            .await?;
+            if rows.is_empty() {
+                return Ok(FixingApplicability::default());
+            }
+            let mut needed = HashMap::<Uuid, Vec<source::FixingCandidate>>::new();
+            let mut seen = HashSet::new();
+            for target in targets {
+                for info in statuses
+                    .get(&target.winner_vp_id)
+                    .into_iter()
+                    .flatten()
+                    .filter(|info| !info.csaf && info.status() == VexStatus::Fixed)
+                {
+                    if seen.insert(info.source_id) {
+                        needed
+                            .entry(info.advisory_pk)
+                            .or_default()
+                            .push(source::FixingCandidate {
+                                source_id: info.source_id,
+                                status_id: info.status_id,
+                                vuln_id: info.vuln_id.clone(),
+                                base_id: target.base_purl_id,
+                                version: info.range.high_version.clone().unwrap_or_default(),
+                                scheme: info.range.version_scheme_id,
+                            });
+                    }
+                }
+            }
+            let mut sources = Vec::new();
+            let mut constrained = HashSet::new();
+            let mut metadata_bytes = 0usize;
+            for ids in chunked_with(1, needed.keys().copied().collect::<Vec<_>>()) {
+                let advisories = advisory::Entity::find()
+                    .filter(advisory::Column::Id.is_in(ids))
+                    .all(connection)
+                    .instrument(info_span!("loading fixing source advisories"))
+                    .await?;
+                let advisories = advisories
+                    .into_iter()
+                    .filter(|advisory| {
+                        if advisory
+                            .labels
+                            .get("type")
+                            .is_some_and(|kind| kind == "osv")
+                        {
+                            true
+                        } else {
+                            needed.remove(&advisory.id);
+                            false
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let documents = advisories
+                    .load_one(source_document::Entity, connection)
+                    .instrument(info_span!("loading fixing source documents"))
+                    .await?;
+                for (advisory, metadata) in advisories.into_iter().zip(documents) {
+                    let metadata = metadata.ok_or(ReportError::Unavailable {
+                        sbom_id: recovery.sbom_id,
+                        reason: "fixing source metadata is missing",
+                    })?;
+                    if let Some(candidates) = needed.remove(&advisory.id) {
+                        constrained.extend(candidates.iter().map(|candidate| candidate.source_id));
+                        let recovered = source::load_fixes(
+                            recovery.sbom_id,
+                            &metadata,
+                            storage,
+                            recovery.limits,
+                            recovery.deadline,
+                            &mut self.source_bytes,
+                            advisory.id,
+                            candidates,
+                        )
+                        .await?;
+                        metadata_bytes = metadata_bytes.saturating_add(recovered.metadata_bytes);
+                        if metadata_bytes > MAX_REQUEST_BYTES {
+                            return Err(ReportError::Limit {
+                                sbom_id: recovery.sbom_id,
+                                reason: "request fixing source metadata byte limit",
+                            });
+                        }
+                        sources.extend(recovered.sources);
+                    }
+                }
+            }
+            if !needed.is_empty() {
+                return Err(ReportError::Unavailable {
+                    sbom_id: recovery.sbom_id,
+                    reason: "fixing source evidence is missing",
+                });
+            }
+            FixingApplicability::load(rows, &sources, constrained, connection).await
+        })
+        .await
+        .map_err(|_| recovery.elapsed())?
+    }
+
     /// Recover only SBOMs participating in a report winner, within a single recovery budget.
     #[instrument(skip_all, err(level = tracing::Level::INFO))]
     pub(super) async fn load<C: ConnectionTrait>(
@@ -269,94 +588,9 @@ impl ReportContext {
                     .entry((row.sbom_id, row.node_id.to_string()))
                     .or_insert_with(|| row.node_purls.as_ref().clone());
             }
-            let ids = statuses
-                .values()
-                .flatten()
-                .filter_map(|info| info.context_cpe_id)
-                .collect::<BTreeSet<_>>();
-            for ids in chunked_with(1, ids) {
-                result.assertion_cpes.extend(
-                    cpe::Entity::find()
-                        .filter(cpe::Column::Id.is_in(ids))
-                        .all(connection)
-                        .await?
-                        .into_iter()
-                        .map(|cpe| (cpe.id, cpe)),
-                );
-            }
-            if !rows.is_empty() {
-                let mut needed = HashMap::<Uuid, Vec<source::OriginCandidate>>::new();
-                let mut seen = HashSet::new();
-                for infos in statuses.values() {
-                    let addressable = infos
-                        .iter()
-                        .filter(|info| {
-                            matches!(info.status_slug.as_str(), "fixed" | "not_affected")
-                        })
-                        .map(|info| info.vuln_id.as_str())
-                        .collect::<HashSet<_>>();
-                    for info in infos.iter().filter(|info| {
-                        addressable.contains(info.vuln_id.as_str())
-                            && info.csaf
-                            && info.status_slug == "affected"
-                            && info.range.low_version.is_none()
-                            && info.range.high_version.is_some()
-                            && info.range.high_inclusive == Some(false)
-                    }) {
-                        if seen.insert(info.source_id) {
-                            needed.entry(info.advisory_pk).or_default().push(
-                                source::OriginCandidate {
-                                    source_id: info.source_id,
-                                    status_id: info.status_id,
-                                    vuln_id: info.vuln_id.clone(),
-                                },
-                            );
-                        }
-                    }
-                }
-                let ids = needed.keys().copied().collect::<Vec<_>>();
-                for ids in chunked_with(1, ids) {
-                    for advisory in advisory::Entity::find()
-                        .select_only()
-                        .columns([advisory::Column::Id, advisory::Column::SourceDocumentId])
-                        .filter(advisory::Column::Id.is_in(ids))
-                        .into_model::<AdvisorySource>()
-                        .all(connection)
-                        .await?
-                    {
-                        let metadata =
-                            source_document::Entity::find_by_id(advisory.source_document_id)
-                                .one(connection)
-                                .await?
-                                .ok_or(ReportError::Unavailable {
-                                    sbom_id: id,
-                                    reason: "advisory source metadata is missing",
-                                })?;
-                        if let Some(candidates) = needed.remove(&advisory.id) {
-                            let derived = source::load_origins(
-                                id,
-                                &metadata,
-                                storage,
-                                limits,
-                                deadline,
-                                &mut result.source_bytes,
-                                source::OriginRequest {
-                                    advisory_id: advisory.id,
-                                    candidates,
-                                },
-                            )
-                            .await?;
-                            result.derived_sources.extend(derived);
-                        }
-                    }
-                }
-                if !needed.is_empty() {
-                    return Err(ReportError::Unavailable {
-                        sbom_id: id,
-                        reason: "advisory origin evidence is missing",
-                    });
-                }
-            }
+            result
+                .prepare_statuses(rows, statuses, storage, connection, limits, deadline)
+                .await?;
             Ok(result)
         })
         .await
@@ -364,6 +598,110 @@ impl ReportContext {
             sbom_id: id,
             reason: "source recovery deadline",
         })?
+    }
+
+    /// Prepare selected-target CPEs and CSAF origin proofs independently of prerequisite SBOM recovery.
+    #[allow(clippy::too_many_arguments)]
+    async fn prepare_statuses<C: ConnectionTrait, S: StorageBackend>(
+        &mut self,
+        rows: &[SbomPurlRow],
+        statuses: &HashMap<Uuid, Vec<StatusInfo>>,
+        storage: &S,
+        connection: &C,
+        limits: source::RecoveryLimits,
+        deadline: Instant,
+    ) -> Result<(), ReportError>
+    where
+        S::Error: Into<anyhow::Error>,
+    {
+        let id = rows.first().map(|row| row.sbom_id).unwrap_or_default();
+        let ids = statuses
+            .values()
+            .flatten()
+            .filter_map(|info| info.context_cpe_id)
+            .collect::<BTreeSet<_>>();
+        for ids in chunked_with(1, ids) {
+            self.assertion_cpes.extend(
+                cpe::Entity::find()
+                    .filter(cpe::Column::Id.is_in(ids))
+                    .all(connection)
+                    .await?
+                    .into_iter()
+                    .map(|cpe| (cpe.id, cpe)),
+            );
+        }
+        if !rows.is_empty() {
+            let mut needed = HashMap::<Uuid, Vec<source::OriginCandidate>>::new();
+            let mut seen = HashSet::new();
+            for infos in statuses.values() {
+                let addressable = infos
+                    .iter()
+                    .filter(|info| info.is_addressing())
+                    .map(|info| info.vuln_id.as_str())
+                    .collect::<HashSet<_>>();
+                for info in infos.iter().filter(|info| {
+                    addressable.contains(info.vuln_id.as_str())
+                        && info.csaf
+                        && info.status() == VexStatus::Affected
+                        && info.range.low_version.is_none()
+                        && info.range.high_version.is_some()
+                        && info.range.high_inclusive == Some(false)
+                }) {
+                    if seen.insert(info.source_id) {
+                        needed
+                            .entry(info.advisory_pk)
+                            .or_default()
+                            .push(source::OriginCandidate {
+                                source_id: info.source_id,
+                                status_id: info.status_id,
+                                vuln_id: info.vuln_id.clone(),
+                            });
+                    }
+                }
+            }
+            let ids = needed.keys().copied().collect::<Vec<_>>();
+            for ids in chunked_with(1, ids) {
+                for advisory in advisory::Entity::find()
+                    .select_only()
+                    .columns([advisory::Column::Id, advisory::Column::SourceDocumentId])
+                    .filter(advisory::Column::Id.is_in(ids))
+                    .into_model::<AdvisorySource>()
+                    .all(connection)
+                    .await?
+                {
+                    let metadata = source_document::Entity::find_by_id(advisory.source_document_id)
+                        .one(connection)
+                        .await?
+                        .ok_or(ReportError::Unavailable {
+                            sbom_id: id,
+                            reason: "advisory source metadata is missing",
+                        })?;
+                    if let Some(candidates) = needed.remove(&advisory.id) {
+                        let derived = source::load_origins(
+                            id,
+                            &metadata,
+                            storage,
+                            limits,
+                            deadline,
+                            &mut self.source_bytes,
+                            source::OriginRequest {
+                                advisory_id: advisory.id,
+                                candidates,
+                            },
+                        )
+                        .await?;
+                        self.derived_sources.extend(derived);
+                    }
+                }
+            }
+            if !needed.is_empty() {
+                return Err(ReportError::Unavailable {
+                    sbom_id: id,
+                    reason: "advisory origin evidence is missing",
+                });
+            }
+        }
+        Ok(())
     }
 
     #[instrument(skip_all, err(level = tracing::Level::INFO))]
@@ -555,7 +893,7 @@ impl ReportContext {
         provider.names.clear();
         let addressable = statuses
             .iter()
-            .filter(|info| matches!(info.status_slug.as_str(), "fixed" | "not_affected"))
+            .filter(|info| info.is_addressing())
             .map(|info| info.vuln_id.as_str())
             .collect::<HashSet<_>>();
         let relevant = statuses
@@ -595,7 +933,7 @@ impl ReportContext {
         let mut groups = BTreeMap::<_, Vec<(&StatusInfo, context::StreamScope)>>::new();
         for info in relevant
             .iter()
-            .filter(|info| priority(&info.status_slug).is_some())
+            .filter(|info| priority(&info.status()).is_some())
         {
             let Some(stream) = context::stream_match(base, &info.range) else {
                 continue;
@@ -692,7 +1030,7 @@ impl ReportContext {
                 relationship(&provider, &info.provider),
                 derived,
                 Reverse(confidence),
-                priority(status).unwrap_or(u8::MAX),
+                priority(&info.status()).unwrap_or(u8::MAX),
                 reference,
             );
             let entry = selected.entry(vuln.as_str()).or_insert((rank, info));

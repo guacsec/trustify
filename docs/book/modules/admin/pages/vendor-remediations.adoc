@@ -37,13 +37,13 @@ The value is a comma-separated list of regex patterns. Each pattern must contain
 | `^(.+)[.-]atlassian-[0-9]+$` | `3.2.1.atlassian-2` | `3.2.1`
 |===
 
-When `TRUSTD_RECOMMEND_PATTERNS` is absent or empty, the recommendation endpoints return HTTP 503 with error code `FEATURE_UNCONFIGURED`. At least one pattern must be configured to enable recommendations.
+When `TRUSTD_RECOMMEND_PATTERNS` is absent or empty, the recommendation endpoints return HTTP 422 with error code `CapabilityDisabled`. At least one pattern must be configured to enable recommendations.
 
 === Helm chart
 
 Set `modules.server.recommendPatterns` in your Helm values as an array.
 The chart joins the list with commas when setting `TRUSTD_RECOMMEND_PATTERNS`.
-When the array is empty (the default), the env var is not set and the endpoint returns HTTP 503.
+When the array is empty (the default), the env var is not set and the endpoint returns HTTP 422.
 
 [source,yaml]
 ----
@@ -78,11 +78,38 @@ The Remediation Report lets you select one or more SBOMs and view a summary of w
 . Select one or more SBOMs using the checkboxes.
 . Click *Generate Remediation Report* in the toolbar.
 +
-The button is disabled if the total package count across selected SBOMs exceeds the server-side limit. Select fewer SBOMs and try again.
+If the input package limit disables the button, select fewer SBOMs. Even when the button is enabled, the server checks both the input package count and expanded candidate work; a request can exceed a limit with few selected SBOMs. See <<report-limits,Report limits>>.
 . The Remediation Report page loads with:
 ** An impact summary: number of addressable SBOMs, addressable packages, and a coverage progress bar.
 ** A *SBOMs with remediations* table listing each selected SBOM and its remediation count.
 ** A *Packages with remediations* table listing each package, its current version, recommended version, impacted SBOMs, and CVEs addressed.
+
+=== Multiple fixing builds
+
+One upstream package can have several applicable fixing builds, such as `jackson-core@2.17.3` with targets `2.17.3.rhlw-00005` and `2.17.3.rhlw-00006`. Each retained target keeps its own advisory evidence, addressed CVEs and containing SBOMs. The report does not assign every CVE cumulatively to the highest build.
+
+A pattern or catalog match alone is not fixing evidence. Each target must have a current selected `fixed` or `not_affected` outcome in the component's provider and weighted product context. An OSV fixed event must also originate from an affected interval containing the installed version; another advisory, range, CVE or out-of-scope package statement cannot lend it applicability. An inapplicable winning statement is discarded, not replaced by a losing positive statement.
+
+Installed vendor builds receive strictly newer targets only. Equal and older builds produce no *Applied* rows and contribute no report counts. Plain upstream versions retain all applicable fixing builds. Ordinary recommendation endpoints keep their existing selected-best-build policy and installed-fix indications.
+
+Within a shared configured vendor family and upstream base, terminal decimal build suffixes are compared numerically, ignoring padding and an optional leading `v` inside or outside the upstream capture. Thus `00010` is newer than `0009`, while `00009` and `0009` are equal. Other configured forms use normalized lexical ordering; this is not a general ecosystem ordering rule.
+
+Counts remain distinct input PURLs and distinct addressed vulnerability IDs across retained rows, not row counts. A repeated package counts once even when it has multiple targets. Addressed IDs describe the retained targets' evidence, not measured net vulnerability reduction in the installed package.
+
+[[report-limits]]
+=== Report limits
+
+Two independent settings control admission:
+
+* `TRUSTD_RECOMMEND_REPORT_PACKAGE_LIMIT` (default `10000`) limits input PURL-to-SBOM associations. The same PURL in two SBOMs contributes two associations. Overflow returns HTTP 413 `package_limit_exceeded`.
+* `TRUSTD_RECOMMEND_REPORT_CANDIDATE_LIMIT` (default `20000`) limits candidate evaluations across independent package/version, component-provider and weighted product contexts. Overlapping patterns and equivalent contexts do not multiply a target's work. Different provider or weighted product contexts consume separate units, even if the target later proves ineligible. Overflow returns HTTP 413 `candidate_limit_exceeded`.
+
+Exact limits are accepted; overflow rejects the entire request, never a truncated report. The counts are not added together. A candidate limit of zero permits only requests without candidate work. The default candidate limit accommodates two targets per association at the default input ceiling; it is not a latency or total-memory guarantee.
+If a request exceeds either admission limit, select fewer SBOMs or ask the operator to review the corresponding setting.
+
+This release can need bounded SBOM supplier/context recovery to identify equivalent contexts. A determinable lower-bound overflow is rejected before that recovery; the exact work check occurs before candidate-driven advisory-origin/fixing-source recovery and status resolution. Initial input, catalog and status loading is not covered by a total-memory promise. Source recovery has separate server-side bounds described below.
+
+All report database reads, starting with input counting, use one read-only repeatable-read transaction. A concurrent advisory revision cannot mix old and new database evidence in one response; a later request sees the new revision. Database isolation does not snapshot object storage: digest verification and fail-closed source recovery still apply.
 
 === Filtering the report
 
@@ -110,7 +137,7 @@ When you navigate away from a loaded report before exporting, a confirmation dia
 
 == API reference
 
-=== POST /v3/recommend/report
+=== POST /api/v3/purl/recommend/report
 
 Generates a remediation report for one or more SBOMs.
 
@@ -119,8 +146,7 @@ Generates a remediation report for one or more SBOMs.
 ----
 {
   "sbom_ids": [
-    "urn:uuid:01a066df-3895-7de1-9ac8-d5f651a5e773",
-    "urn:uuid:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    "01a066df-3895-7de1-9ac8-d5f651a5e773"
   ]
 }
 ----
@@ -129,30 +155,45 @@ Generates a remediation report for one or more SBOMs.
 [source,json]
 ----
 {
+  "impact_summary": {
+    "sboms_with_recommendations": 1,
+    "addressable_packages": 1
+  },
   "sboms": [
     {
-      "id": "urn:uuid:01a066df-3895-7de1-9ac8-d5f651a5e773",
+      "id": "01a066df-3895-7de1-9ac8-d5f651a5e773",
       "name": "Help-Im-Vulnerable",
-      "remediation_count": 10
+      "addressable_packages": 1,
+      "vulnerability_count": 1
     }
   ],
   "packages": [
     {
       "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2",
-      "recommended_version": "6.0.3.rhlw-00001",
-      "sbom_ids": ["urn:uuid:01a066df-3895-7de1-9ac8-d5f651a5e773"],
+      "recommended_purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2.rhlw-00001",
+      "advisory_id": "https://example.com/advisories/vendor-fix",
+      "found_in": ["01a066df-3895-7de1-9ac8-d5f651a5e773"],
       "vulnerabilities": ["CVE-2022-40152"]
     }
   ]
 }
 ----
 
-.Error: package count exceeded (400)
+.Error: package count exceeded (413)
 [source,json]
 ----
 {
   "error": "package_limit_exceeded",
-  "message": "The selected SBOMs contain more packages than the allowed limit."
+  "message": "Total packages (10001) exceeds maximum (10000)."
+}
+----
+
+.Error: expanded candidate work exceeded (413)
+[source,json]
+----
+{
+  "error": "candidate_limit_exceeded",
+  "message": "Remediation report candidate targets exceed maximum (20000)"
 }
 ----
 
@@ -166,6 +207,7 @@ A record whose `upstream` lists no `CVE-` ID keeps the record ID in the row, and
 
 On the 0.7.z release, component suppliers are recovered read-only from stored CycloneDX or SPDX source documents when needed.
 When an affected range might have been generated by legacy CSAF ingestion, the stored advisory is also read to distinguish stated evidence from generated evidence.
+OSV fixing-source recovery proves each exact legacy fixed row's original affected interval and package qualifiers using the release's native package and version-scheme rules. A `last_affected` event never creates report fixing credit.
 A statement keeps its stated origin even if legacy ingestion collapsed an identical generated range into the same row.
 Existing documents do not require manual re-ingestion or a database migration.
 Unique source references, SPDX IDs, or equivalent retained component identities establish attribution; source order and PURL equality alone do not.
@@ -176,8 +218,9 @@ Source recovery reads each needed SBOM or advisory source once per request, veri
 Recovery is limited to 64 MiB of decompressed bytes per source, 256 MiB per request, a 30-second recovery budget, and a component traversal depth of 64.
 Input source sizes are checked before projecting database attributes. Large attributes are shared per node rather than copied per PURL, and range metadata is shared across matched CVEs.
 Retained input, extracted source metadata, and expanded evidence metadata are bounded as well. CVEs with no possible addressing assessment do not require origin recovery.
+Equivalent-context membership is shared across targets. Expanded target and row-membership/evidence work is also bounded by the report metadata ceiling, even when later grouping merges rows.
 RPM distribution qualifiers and supported release streams contribute product context even when no explicit component CPE is present.
-The existing package-count limit also applies; only exceeding this limit returns HTTP 413 with error code `package_limit_exceeded`.
+The independent input and candidate-work limits also apply; they return HTTP 413 with `package_limit_exceeded` or `candidate_limit_exceeded`, respectively.
 Large or slow source recovery is rejected rather than returning incomplete totals.
 
 If required evidence cannot be used safely, the whole request returns an explicit error, not a partial report:
