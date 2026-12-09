@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796809749599,
+  "lastUpdate": 1796826426669,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26528,6 +26528,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "3185bcad2d653996186fb3b6c793844b362539fa",
+          "message": "fix(xtask): ignore stale extraction progress in dumps\n\nDocument the dump retry setting and cover export behavior after incomplete correlation. Fix two test imports flagged by Clippy.\n\nAssisted-by: OpenCode (GPT-6.2 Sol)",
+          "timestamp": "2026-12-09T13:06:10Z",
+          "tree_id": "193d40dd8d712c8130dea5fa280cbf4cf1ee8d7f",
+          "url": "https://github.com/guacsec/trustify/commit/3185bcad2d653996186fb3b6c793844b362539fa"
+        },
+        "date": 1796826423463,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
