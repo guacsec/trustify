@@ -1437,8 +1437,8 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
     if matches!(scope, Scope::Advisory(_)) {
         // Check for SBOM references once per version, before matching the ranges.
         versions_cte.materialized(true);
-        // Keep range checks on the version/range pairs. Inlining this CTE lets PostgreSQL
-        // move the checks past the join that expands each version to its SBOM nodes.
+        // Materialize the matched version/range pairs before expanding them to SBOM nodes
+        // so each range check runs once per pair.
         matched_cte.materialized(true);
     }
     let mut with = WithClause::new();
@@ -1524,10 +1524,14 @@ fn advisory_versions(candidate: &Alias) -> SelectStatement {
         .from(candidate.clone())
         .to_owned();
     let package_versions = Query::select()
-        .columns([Version::Id, Version::Version])
+        .columns([Version::Id, Version::Version].map(|column| (versioned_purl::Entity, column)))
         .from(versioned_purl::Entity)
-        .and_where(Expr::col(Version::BasePurlId).equals((packages.clone(), Version::BasePurlId)))
-        .and_where(Expr::col(Version::Version).ne(""))
+        .and_where(
+            Expr::col((versioned_purl::Entity, Version::BasePurlId))
+                .equals((packages.clone(), Version::BasePurlId)),
+        )
+        .and_where(Expr::col((versioned_purl::Entity, Version::Version)).ne(""))
+        // Prevent subquery pull-up so the lookup stays parameterized by package.
         .offset(0)
         .to_owned();
     let reference = Query::select()

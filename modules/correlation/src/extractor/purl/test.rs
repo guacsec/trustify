@@ -2282,3 +2282,52 @@ async fn advisory_versions_only_include_referenced_versions_once(
     assert_eq!(versions, [below.version_uuid()]);
     Ok(())
 }
+
+/// Several matching ranges for one version share a single expansion to SBOM nodes.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_targets_expand_each_matched_version_once(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let cdx = ctx.ingest_document(S5_SBOM).await?;
+    let spdx = ctx
+        .ingest_document(
+            "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json",
+        )
+        .await?;
+    let purl: Purl = "pkg:rpm/redhat/openssl@1.1.1k-7.el8?epoch=1".parse()?;
+    let version = || {
+        Query::select()
+            .expr_as(
+                Expr::val(purl.version_uuid()),
+                qualified_purl::Column::VersionedPurlId,
+            )
+            .to_owned()
+    };
+    let matched = Alias::new("matched");
+    let (query, values) = advisory_targets(&matched)
+        .with_cte(
+            CommonTableExpression::new()
+                .table_name(matched)
+                .query(version().union(UnionType::All, version()).to_owned())
+                .to_owned(),
+        )
+        .build(PostgresQueryBuilder);
+
+    let mut sboms = ctx
+        .db
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            query,
+            values,
+        ))
+        .await?
+        .into_iter()
+        .map(|row| row.try_get("", "sbom_id"))
+        .collect::<Result<Vec<Uuid>, _>>()?;
+    let mut expected = [Uuid::parse_str(&cdx.id)?, Uuid::parse_str(&spdx.id)?];
+    sboms.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(sboms, expected);
+    Ok(())
+}
