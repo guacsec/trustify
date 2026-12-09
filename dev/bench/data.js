@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796826426669,
+  "lastUpdate": 1796827429838,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26557,6 +26557,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "jkucera@redhat.com",
+            "name": "Jiří Kučera",
+            "username": "i386x"
+          },
+          "committer": {
+            "email": "jkucera@redhat.com",
+            "name": "Jiří Kučera",
+            "username": "i386x"
+          },
+          "distinct": false,
+          "id": "ef2031cda4684f5325ebd6eb9a24ab448d033159",
+          "message": "fix(security): Cherry-pick roxmltree DoS fix\n\nBuild roxmltree from a tree containing the DoS fix until new\nversion of roxmltree with the fix included is released.\n\nResolves: TC-6347, TC-6348\n\nSigned-off-by: Jiří Kučera <jkucera@redhat.com>",
+          "timestamp": "2026-12-09T13:33:12Z",
+          "tree_id": "58e47adacfa963c80c82b27fd4c625bb1187b4af",
+          "url": "https://github.com/guacsec/trustify/commit/ef2031cda4684f5325ebd6eb9a24ab448d033159"
+        },
+        "date": 1796827426351,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
