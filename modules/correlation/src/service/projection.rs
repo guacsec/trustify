@@ -610,7 +610,7 @@ async fn prune_obsolete_verdicts(
          WHERE v.sbom_id=$1 AND NOT EXISTS (\
              SELECT 1 FROM correlation_evidence e JOIN advisory a ON a.id=e.advisory_id \
              WHERE e.sbom_id=v.sbom_id AND e.node_id=v.node_id COLLATE \"default\" \
-               AND e.vulnerability_id=v.vulnerability_id COLLATE \"default\" AND NOT a.deprecated\
+               AND e.vulnerability_id=v.vulnerability_id COLLATE \"default\" AND a.deprecated IS NOT TRUE\
          )",
             [id.into()],
         ))
