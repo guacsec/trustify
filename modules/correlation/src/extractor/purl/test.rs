@@ -2220,3 +2220,65 @@ async fn advisory_rows_group_per_node(ctx: &TrustifyContext) -> anyhow::Result<(
     );
     Ok(())
 }
+
+/// A package can have multiple candidate ranges and a version can occur in multiple SBOMs.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_versions_only_include_referenced_versions_once(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    ctx.ingest_document(S5_SBOM).await?;
+    ctx.ingest_document(
+        "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json",
+    )
+    .await?;
+    let at_fix = ctx
+        .ingest_document(
+            "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_at-fix.cdx.json",
+        )
+        .await?;
+    let below: Purl = "pkg:rpm/redhat/openssl@1.1.1k-7.el8?epoch=1".parse()?;
+    let fixed: Purl = "pkg:rpm/redhat/openssl@1.1.1k-9.el8_7?epoch=1".parse()?;
+    let tx = ctx.db.begin().await?;
+
+    // Keep the fixed PURL in the database with no SBOM reference.
+    sbom_node_purl_ref::Entity::delete_many()
+        .filter(sbom_node_purl_ref::Column::SbomId.eq(Uuid::parse_str(&at_fix.id)?))
+        .exec(&tx)
+        .await?;
+    assert!(
+        versioned_purl::Entity::find_by_id(fixed.version_uuid())
+            .one(&tx)
+            .await?
+            .is_some()
+    );
+    let package = || {
+        Query::select()
+            .expr_as(
+                Expr::val(below.package_uuid()),
+                purl_status::Column::BasePurlId,
+            )
+            .to_owned()
+    };
+    let candidate = Alias::new("candidate");
+    let (query, values) = advisory_versions(&candidate)
+        .with_cte(
+            CommonTableExpression::new()
+                .table_name(candidate)
+                .query(package().union(UnionType::All, package()).to_owned())
+                .to_owned(),
+        )
+        .build(PostgresQueryBuilder);
+    let versions = tx
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            query,
+            values,
+        ))
+        .await?
+        .into_iter()
+        .map(|row| row.try_get_by_index(1))
+        .collect::<Result<Vec<Uuid>, _>>()?;
+    assert_eq!(versions, [below.version_uuid()]);
+    Ok(())
+}

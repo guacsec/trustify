@@ -1212,9 +1212,11 @@ enum Scope {
 ///
 /// 1. `candidate`: evaluate each rule on the stated inputs. During SBOM extraction many rows
 ///    share the same inputs, so group them first. Other queries group the resulting candidates.
-/// 2. `matched`: `version_matches()` once per group and version, skipping ranges of another
+/// 2. `versioned_purl`: the requested versions, or the SBOM-observed versions of the advisory's
+///    candidate packages.
+/// 3. `matched`: `version_matches()` once per group and version, skipping ranges of another
 ///    RPM stream first.
-/// 3. The rows of the matching groups, by primary key. For an advisory, joined with the SBOM
+/// 4. The rows of the matching groups, by primary key. For an advisory, joined with the SBOM
 ///    nodes of each matched version.
 fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> Option<WithQuery> {
     let candidate = Alias::new("candidate");
@@ -1347,7 +1349,6 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
             Expr::col((base_purl::Entity, base_purl::Column::Id))
                 .equals((candidate.clone(), purl_status::Column::BasePurlId)),
         )
-        .and_where(scope.versions())
         // Ranges of another stream, which [`group`] would drop anyway, before the costly match.
         .and_where(
             Ecosystem::is_rpm(
@@ -1389,11 +1390,10 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
             .map(|name| (matched.clone(), Alias::new(name))),
     )
     .from(matched.clone());
-    let mut with = WithClause::new();
-    if let Scope::Versions(inputs, _) = scope {
-        // Shadow the persisted table for this statement. Parallel arrays keep the parameter
-        // count bounded and let ad-hoc queries match versions absent from the database.
-        let versions = Query::select()
+    let versions = match scope {
+        // Parallel arrays keep the parameter count bounded and let ad-hoc queries match
+        // versions absent from the database.
+        Scope::Versions(inputs, _) => Query::select()
             .expr_as(
                 Expr::cust_with_exprs(
                     "unnest($1::uuid[])",
@@ -1424,27 +1424,31 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
                 ),
                 versioned_purl::Column::Version,
             )
-            .to_owned();
-        with.cte(
-            CommonTableExpression::new()
-                .query(versions)
-                .table_name(versioned_purl::Entity)
-                .to_owned(),
-        );
-    }
+            .to_owned(),
+        Scope::Advisory(_) => advisory_versions(&candidate),
+    };
+    // Shadow the persisted versioned_purl table for the matching statement.
+    let mut versions_cte = CommonTableExpression::new();
+    versions_cte
+        .query(versions)
+        .table_name(versioned_purl::Entity);
     let mut matched_cte = CommonTableExpression::new();
     matched_cte.query(matches).table_name(matched.clone());
     if matches!(scope, Scope::Advisory(_)) {
+        // Check for SBOM references once per version, before matching the ranges.
+        versions_cte.materialized(true);
         // Keep range checks on the version/range pairs. Inlining this CTE lets PostgreSQL
         // move the checks past the join that expands each version to its SBOM nodes.
         matched_cte.materialized(true);
     }
+    let mut with = WithClause::new();
     with.cte(
         CommonTableExpression::new()
             .query(candidates)
             .table_name(candidate)
             .to_owned(),
     )
+    .cte(versions_cte)
     .cte(matched_cte);
     scope.targets(&mut rows, &matched, &mut with);
     Some(rows.with(with))
@@ -1461,40 +1465,6 @@ impl Scope {
             }
             Self::Advisory(id) => {
                 Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId)).eq(*id)
-            }
-        }
-    }
-
-    /// The versioned PURLs in scope, of the packages of the stated rows.
-    fn versions(&self) -> SimpleExpr {
-        match self {
-            Self::Versions(..) => Expr::val(true),
-            // only versions of SBOM nodes, before evaluating ranges for them. A PURL without a
-            // version has nothing to evaluate, and the other direction doesn't look it up.
-            Self::Advisory(_) => {
-                Expr::col((versioned_purl::Entity, versioned_purl::Column::Version))
-                    .ne("")
-                    .and(Expr::exists(
-                        Query::select()
-                            .expr(Expr::val(1))
-                            .from(qualified_purl::Entity)
-                            .inner_join(
-                                sbom_node_purl_ref::Entity,
-                                Expr::col((
-                                    sbom_node_purl_ref::Entity,
-                                    sbom_node_purl_ref::Column::QualifiedPurlId,
-                                ))
-                                .equals((qualified_purl::Entity, qualified_purl::Column::Id)),
-                            )
-                            .and_where(
-                                Expr::col((
-                                    qualified_purl::Entity,
-                                    qualified_purl::Column::VersionedPurlId,
-                                ))
-                                .equals((versioned_purl::Entity, versioned_purl::Column::Id)),
-                            )
-                            .to_owned(),
-                    ))
             }
         }
     }
@@ -1539,6 +1509,65 @@ impl Scope {
     }
 }
 
+/// Find versions of the candidate packages that occur in an SBOM. The lateral lookups keep
+/// PostgreSQL from scanning all versioned PURLs and SBOM references in the generic plan.
+fn advisory_versions(candidate: &Alias) -> SelectStatement {
+    use qualified_purl::Column as Purl;
+    use sbom_node_purl_ref::Column as Ref;
+    use versioned_purl::Column as Version;
+
+    let packages = Alias::new("packages");
+    let versions = Alias::new("versions");
+    let candidates = Query::select()
+        .distinct()
+        .column(purl_status::Column::BasePurlId)
+        .from(candidate.clone())
+        .to_owned();
+    let package_versions = Query::select()
+        .columns([Version::Id, Version::Version])
+        .from(versioned_purl::Entity)
+        .and_where(Expr::col(Version::BasePurlId).equals((packages.clone(), Version::BasePurlId)))
+        .and_where(Expr::col(Version::Version).ne(""))
+        .offset(0)
+        .to_owned();
+    let reference = Query::select()
+        .expr(Expr::cust("1"))
+        .from(sbom_node_purl_ref::Entity)
+        .and_where(Expr::col(Ref::QualifiedPurlId).equals((qualified_purl::Entity, Purl::Id)))
+        .limit(1)
+        .to_owned();
+    let observed = Query::select()
+        .expr(Expr::cust("1"))
+        .from(qualified_purl::Entity)
+        .join_lateral(
+            JoinType::InnerJoin,
+            reference,
+            Alias::new("reference"),
+            Expr::cust("TRUE"),
+        )
+        .and_where(Expr::col(Purl::VersionedPurlId).equals((versions.clone(), Version::Id)))
+        .limit(1)
+        .to_owned();
+
+    Query::select()
+        .column((packages.clone(), Version::BasePurlId))
+        .columns([Version::Id, Version::Version].map(|column| (versions.clone(), column)))
+        .from_subquery(candidates, packages)
+        .join_lateral(
+            JoinType::InnerJoin,
+            package_versions,
+            versions,
+            Expr::cust("TRUE"),
+        )
+        .join_lateral(
+            JoinType::InnerJoin,
+            observed,
+            Alias::new("observed"),
+            Expr::cust("TRUE"),
+        )
+        .to_owned()
+}
+
 /// Expand each qualified PURL of the matched versions once, even when several rules or ranges
 /// match the same version. The caller joins these nodes back to *all* of their matched groups.
 fn advisory_targets(matched: &Alias) -> SelectStatement {
@@ -1546,6 +1575,23 @@ fn advisory_targets(matched: &Alias) -> SelectStatement {
     use qualified_purl::Column as Purl;
     use sbom_node_purl_ref::Column as Ref;
 
+    let matched_versions = Alias::new("matched_versions");
+    let qualified = Alias::new("qualified");
+    let versions = Query::select()
+        .distinct()
+        .column(Purl::VersionedPurlId)
+        .from(matched.clone())
+        .to_owned();
+    let purls = Query::select()
+        .columns([Purl::Id, Purl::VersionedPurlId, Purl::Qualifiers])
+        .from(qualified_purl::Entity)
+        .and_where(
+            Expr::col(Purl::VersionedPurlId)
+                .equals((matched_versions.clone(), Purl::VersionedPurlId)),
+        )
+        // Look up qualified PURLs by matched version, even in a generic plan.
+        .offset(0)
+        .to_owned();
     let representative = Query::select()
         .expr(Expr::col(Class::NodeId).equals(Class::RepresentativeNodeId))
         .from(correlation_node_class::Entity)
@@ -1555,7 +1601,7 @@ fn advisory_targets(matched: &Alias) -> SelectStatement {
     let refs = Query::select()
         .columns([Ref::SbomId, Ref::NodeId])
         .from(sbom_node_purl_ref::Entity)
-        .and_where(Expr::col(Ref::QualifiedPurlId).equals((qualified_purl::Entity, Purl::Id)))
+        .and_where(Expr::col(Ref::QualifiedPurlId).equals((qualified.clone(), Purl::Id)))
         // An SBOM without classes still matches every node.
         .and_where(Expr::cust_with_expr(
             "$1 IS NOT FALSE",
@@ -1567,18 +1613,11 @@ fn advisory_targets(matched: &Alias) -> SelectStatement {
         .to_owned();
     let nodes = Alias::new("nodes");
     Query::select()
-        .columns([Purl::VersionedPurlId, Purl::Qualifiers].map(|col| (qualified_purl::Entity, col)))
+        .columns([Purl::VersionedPurlId, Purl::Qualifiers].map(|col| (qualified.clone(), col)))
         .columns([Ref::SbomId, Ref::NodeId].map(|col| (nodes.clone(), col)))
-        .from(qualified_purl::Entity)
+        .from_subquery(versions, matched_versions)
+        .join_lateral(JoinType::InnerJoin, purls, qualified, Expr::cust("TRUE"))
         .join_lateral(JoinType::InnerJoin, refs, nodes, Expr::val(true))
-        .and_where(
-            Expr::col((qualified_purl::Entity, Purl::VersionedPurlId)).in_subquery(
-                Query::select()
-                    .column(Purl::VersionedPurlId)
-                    .from(matched.clone())
-                    .to_owned(),
-            ),
-        )
         .to_owned()
 }
 
