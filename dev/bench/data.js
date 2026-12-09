@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796757939039,
+  "lastUpdate": 1796806734076,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26470,6 +26470,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "6f61a80f9bd758840ff922c50a2d7cd5f1290a28",
+          "message": "chore(ui): relax Monaco dependency pins",
+          "timestamp": "2026-12-09T09:34:46+01:00",
+          "tree_id": "b5a54772f2dac4f6bebc46df841c36e4e40f8486",
+          "url": "https://github.com/guacsec/trustify/commit/6f61a80f9bd758840ff922c50a2d7cd5f1290a28"
+        },
+        "date": 1796806731386,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
