@@ -53,7 +53,6 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `TRUSTD_DISABLE_CORRELATION_WORKER` | Disable only the in-process correlation tasks in `trustd api`, keeping the correlation API available for use with `trustd worker` | `false` |
 | `TRUSTD_DISABLE_FORMATS`                 | Disable these document formats (comma-separated); use `*` to disable all            |                                         |
 | `TRUSTD_DISABLE_IMPORTERS`               | Disable these importer types (comma-separated); use `*` to disable all              |                                         |
-| `TRUSTD_EMBEDDED_PG_SETTINGS`            | Embedded PostgreSQL overrides, currently exposed by `cargo xtask generate-dump`; comma-separated `NAME=VALUE` assignments (e.g. `max_wal_size=4GB,shared_buffers=512MB`); later duplicate names win | |
 | `TRUSTD_EMBEDDED_PG_VERSION`             | Embedded PostgreSQL version requirement (e.g. `=17.12.0`); a version other than the bundled one is downloaded on first start | version set at build time (`POSTGRESQL_VERSION`) |
 | `TRUSTD_ENABLE_FORMATS`                  | Enable only these document formats (comma-separated); conflicts with `TRUSTD_DISABLE_FORMATS` |                                |
 | `TRUSTD_ENABLE_IMPORTERS`                | Enable only these importer types (comma-separated); conflicts with `TRUSTD_DISABLE_IMPORTERS` |                                |
@@ -264,6 +263,13 @@ cluster-wide OpenShift TLS profile and publish it to the server.
 | `MIGRATION_DATA_TOTAL_RUNNER`  | The total number of runners                                                                            | `1`           |
 | `MIGRATION_DATA_SKIP_ALL`      | Skip running all data migrations (conflicts with `MIGRATION_DATA_SKIP`)                                | `false`       |
 | `MIGRATION_DATA_SKIP`          | Skip the provided list of data migrations (conflicts with `MIGRATION_DATA_SKIP_ALL`)                   |               |
+
+## `cargo xtask generate-dump`
+
+| Environment Variable | Description | Default Value |
+|----------------------|-------------|---------------|
+| `TRUSTD_DUMP_CORRELATION_RETRIES` | Retry rounds after the initial round for each correlation stage (extraction and verdict computation); `0` disables retries. CLI override: `--correlation-retries` | `10` |
+| `TRUSTD_EMBEDDED_PG_SETTINGS` | Embedded PostgreSQL overrides; comma-separated `NAME=VALUE` assignments (e.g. `max_wal_size=4GB,shared_buffers=512MB`); later duplicate names win | |
 
 ## Development 
 
