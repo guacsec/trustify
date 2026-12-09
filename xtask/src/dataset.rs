@@ -18,6 +18,7 @@ use tokio::{fs, task::JoinSet};
 use trustify_common::{db::ReadWrite, model::BinaryByteSize};
 use trustify_db::embedded;
 use trustify_module_correlation::{
+    error::Error as CorrelationServiceError,
     extractor::Extractors,
     model::ExtractionLag,
     service::{extraction, freshness, processing, projection, tuning::WorkerConfig},
@@ -76,6 +77,10 @@ pub struct GenerateDump {
     #[arg(long)]
     no_correlation: bool,
 
+    /// Retry rounds per correlation stage after the initial round.
+    #[arg(long, env = "TRUSTD_DUMP_CORRELATION_RETRIES", default_value_t = 10)]
+    correlation_retries: usize,
+
     /// Log ingestion errors as warnings and continue, allowing an incomplete dump.
     #[arg(long)]
     keep_going: bool,
@@ -87,10 +92,78 @@ pub struct GenerateDump {
     postgres: embedded::PostgresArgs,
 }
 
+// The correlation queues defer failed work for 30 seconds before it can be claimed again.
+const CORRELATION_RETRY_DELAY: Duration = Duration::from_secs(30);
+
+#[derive(Debug, thiserror::Error)]
+enum IncompleteCorrelation {
+    #[error(
+        "Correlation extraction is incomplete: {pending_advisories} advisory changes ({failed_advisories} failed) and {pending_sboms} SBOMs pending"
+    )]
+    Extraction {
+        pending_advisories: u64,
+        failed_advisories: u64,
+        pending_sboms: u64,
+    },
+    #[error(
+        "Correlation verdict computation is incomplete: {pending_sboms} SBOMs pending ({failed_sboms} failed), {in_progress} in progress"
+    )]
+    Verdicts {
+        pending_sboms: u64,
+        failed_sboms: u64,
+        in_progress: usize,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+enum CorrelationError {
+    #[error(transparent)]
+    Incomplete(#[from] IncompleteCorrelation),
+    #[error(transparent)]
+    RoundFailed(#[from] CorrelationServiceError),
+}
+
+struct CorrelationRound {
+    processed: u64,
+    pending: Option<IncompleteCorrelation>,
+}
+
+async fn retry_correlation(
+    retries: usize,
+    delay: Duration,
+    mut run_round: impl AsyncFnMut() -> Result<CorrelationRound, CorrelationServiceError>,
+) -> Result<u64, CorrelationError> {
+    let mut processed = 0;
+    for retry in 0..retries {
+        let round = run_round().await?;
+        processed += round.processed;
+        let Some(pending) = round.pending else {
+            return Ok(processed);
+        };
+        tracing::warn!(
+            retry = retry + 1,
+            retries,
+            ?delay,
+            %pending,
+            "Retrying incomplete dump correlation"
+        );
+        tokio::time::sleep(delay).await;
+    }
+
+    let round = run_round().await?;
+    if let Some(pending) = round.pending {
+        return Err(pending.into());
+    }
+    Ok(processed + round.processed)
+}
+
 /// Drain the fixed input set. An idle worker may exit while others hold claims; those
 /// workers keep draining any follow-up work before they exit too. Dropping the JoinSet
 /// on an error cancels the remaining tasks, so no export can race unfinished work.
-async fn drain_extraction(db: &ReadWrite, config: WorkerConfig) -> anyhow::Result<u64> {
+async fn drain_extraction(
+    db: &ReadWrite,
+    config: &WorkerConfig,
+) -> Result<CorrelationRound, CorrelationServiceError> {
     let mut workers = JoinSet::new();
     for _ in 0..config.workers.get() {
         let db = db.clone();
@@ -103,7 +176,7 @@ async fn drain_extraction(db: &ReadWrite, config: WorkerConfig) -> anyhow::Resul
                 let advisory = extraction::run_step(&db, &extractors, &config).await?;
                 let sbom = freshness::run_step(&db, &extractors, &config).await?;
                 if !advisory && !sbom {
-                    return Ok::<_, anyhow::Error>(events);
+                    return Ok::<_, CorrelationServiceError>(events);
                 }
                 events += 1;
             }
@@ -113,20 +186,21 @@ async fn drain_extraction(db: &ReadWrite, config: WorkerConfig) -> anyhow::Resul
     while let Some(result) = workers.join_next().await {
         events += result??;
     }
-    // Failed extractions stay pending for retry. Do not export a dump
-    // advertised as correlated while some ingestion work is unfinished.
     let overview = db
         .transaction(async |tx| freshness::overview(tx).await)
         .await?;
     let lag = overview.extraction_lag.unwrap_or_default();
-    anyhow::ensure!(
-        lag == ExtractionLag::default() && overview.needs_refresh == 0,
-        "Correlation extraction is incomplete: {} advisory changes ({} failed) and {} SBOMs pending",
-        lag.pending_advisories,
-        lag.failed,
-        overview.needs_refresh,
+    let pending = (lag != ExtractionLag::default() || overview.needs_refresh != 0).then_some(
+        IncompleteCorrelation::Extraction {
+            pending_advisories: lag.pending_advisories,
+            failed_advisories: lag.failed,
+            pending_sboms: overview.needs_refresh,
+        },
     );
-    Ok(events)
+    Ok(CorrelationRound {
+        processed: events,
+        pending,
+    })
 }
 
 fn verdict_worker_count(pool_size: u32, requested: usize) -> anyhow::Result<usize> {
@@ -141,9 +215,9 @@ fn verdict_worker_count(pool_size: u32, requested: usize) -> anyhow::Result<usiz
 
 async fn drain_verdicts(
     db: &ReadWrite,
-    config: WorkerConfig,
+    config: &WorkerConfig,
     concurrency: usize,
-) -> anyhow::Result<u64> {
+) -> Result<CorrelationRound, CorrelationServiceError> {
     let mut workers = JoinSet::new();
     for _ in 0..concurrency {
         let db = db.clone();
@@ -153,7 +227,7 @@ async fn drain_verdicts(
             while projection::run_step(&db, &config).await? {
                 computed += 1;
             }
-            Ok::<_, anyhow::Error>(computed)
+            Ok::<_, CorrelationServiceError>(computed)
         });
     }
 
@@ -162,14 +236,17 @@ async fn drain_verdicts(
         computed += result??;
     }
     let lag = db.transaction(async |tx| projection::lag(tx).await).await?;
-    anyhow::ensure!(
-        lag.pending == 0 && lag.failed == 0 && lag.current.is_empty(),
-        "Correlation verdict computation is incomplete: {} SBOMs pending ({} failed), {} in progress",
-        lag.pending,
-        lag.failed,
-        lag.current.len(),
+    let pending = (lag.pending != 0 || lag.failed != 0 || !lag.current.is_empty()).then_some(
+        IncompleteCorrelation::Verdicts {
+            pending_sboms: lag.pending,
+            failed_sboms: lag.failed,
+            in_progress: lag.current.len(),
+        },
     );
-    Ok(computed)
+    Ok(CorrelationRound {
+        processed: computed,
+        pending,
+    })
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
@@ -305,7 +382,12 @@ impl GenerateDump {
                 covered,
                 "Advisory queue entries covered by the SBOM refresh"
             );
-            let events = drain_extraction(&db_rw, config.clone()).await?;
+            let events = retry_correlation(
+                self.correlation_retries,
+                CORRELATION_RETRY_DELAY,
+                async || drain_extraction(&db_rw, &config).await,
+            )
+            .await?;
             let elapsed = start.elapsed();
 
             let rate = match elapsed.as_secs_f64() {
@@ -317,9 +399,14 @@ impl GenerateDump {
             );
             tracing::info!("Computing correlation verdicts before dumping");
             let verdict_start = Instant::now();
-            let computed = drain_verdicts(&db_rw, config, verdict_workers).await?;
+            let attempts = retry_correlation(
+                self.correlation_retries,
+                CORRELATION_RETRY_DELAY,
+                async || drain_verdicts(&db_rw, &config, verdict_workers).await,
+            )
+            .await?;
             tracing::info!(
-                "Correlation verdict computation complete: {computed} SBOMs in {:?}",
+                "Correlation verdict computation complete: {attempts} SBOM attempts in {:?}",
                 verdict_start.elapsed()
             );
             Some(start.elapsed())
@@ -754,12 +841,14 @@ mod tests {
             let config: WorkerConfig = command.correlation.clone().into();
             if mode == "defaults" {
                 assert_eq!(config, WorkerConfig::default());
+                assert_eq!(command.correlation_retries, 10);
                 assert!(command.postgres.settings.is_empty());
                 return;
             }
             assert_eq!(config.workers.get(), 2);
             assert_eq!(config.work_mem.unwrap().as_u64(), 128 * 1024 * 1024);
             assert_eq!(config.match_batch, 17);
+            assert_eq!(command.correlation_retries, 4);
             let builder = command.database_builder(Path::new("/work")).unwrap();
             let settings = builder.settings();
             assert_eq!(settings.configuration["max_wal_size"], "2GB");
@@ -773,6 +862,8 @@ mod tests {
                 "256MiB",
                 "--correlation-match-batch",
                 "23",
+                "--correlation-retries",
+                "0",
                 "--pg-setting",
                 "max_wal_size=4GB",
             ])
@@ -781,6 +872,7 @@ mod tests {
             assert_eq!(config.workers.get(), 3);
             assert_eq!(config.work_mem.unwrap().as_u64(), 256 * 1024 * 1024);
             assert_eq!(config.match_batch, 23);
+            assert_eq!(command.correlation_retries, 0);
             let builder = command.database_builder(Path::new("/work")).unwrap();
             let settings = builder.settings();
             assert_eq!(settings.configuration["max_wal_size"], "4GB");
@@ -797,6 +889,7 @@ mod tests {
             .env("TRUSTD_CORRELATION_WORKERS", "2")
             .env("TRUSTD_CORRELATION_WORK_MEM", "128MiB")
             .env("TRUSTD_CORRELATION_MATCH_BATCH", "17")
+            .env("TRUSTD_DUMP_CORRELATION_RETRIES", "4")
             .env(
                 "TRUSTD_EMBEDDED_PG_SETTINGS",
                 "max_wal_size=2GB,shared_buffers=64MB",
@@ -814,10 +907,106 @@ mod tests {
             .env_remove("TRUSTD_CORRELATION_WORKERS")
             .env_remove("TRUSTD_CORRELATION_WORK_MEM")
             .env_remove("TRUSTD_CORRELATION_MATCH_BATCH")
+            .env_remove("TRUSTD_DUMP_CORRELATION_RETRIES")
             .env_remove("TRUSTD_EMBEDDED_PG_SETTINGS")
             .status()
             .unwrap();
         assert!(status.success());
+    }
+
+    #[tokio::test]
+    async fn correlation_retries_count_rounds_and_accumulate_progress() {
+        let mut rounds = 0;
+        let extraction = retry_correlation(1, Duration::ZERO, async || {
+            rounds += 1;
+            Ok(CorrelationRound {
+                processed: if rounds == 1 { 5 } else { 3 },
+                pending: (rounds == 1).then_some(IncompleteCorrelation::Extraction {
+                    pending_advisories: 0,
+                    failed_advisories: 0,
+                    pending_sboms: 3,
+                }),
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(rounds, 2);
+        assert_eq!(extraction, 8);
+
+        let mut rounds = 0;
+        let verdicts = retry_correlation(1, Duration::ZERO, async || {
+            rounds += 1;
+            Ok(CorrelationRound {
+                processed: 2,
+                pending: (rounds == 1).then_some(IncompleteCorrelation::Verdicts {
+                    pending_sboms: 2,
+                    failed_sboms: 2,
+                    in_progress: 0,
+                }),
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(rounds, 2);
+        assert_eq!(verdicts, 4);
+    }
+
+    #[tokio::test]
+    async fn correlation_retries_stop_when_complete_or_on_fatal_error() {
+        let mut rounds = 0;
+        let result = retry_correlation(10, Duration::ZERO, async || {
+            rounds += 1;
+            Ok(CorrelationRound {
+                processed: 3,
+                pending: None,
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(rounds, 1);
+        assert_eq!(result, 3);
+
+        let mut rounds = 0;
+        let error = retry_correlation(10, Duration::ZERO, async || {
+            rounds += 1;
+            Err(CorrelationServiceError::Unavailable)
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(rounds, 1);
+        assert!(matches!(
+            error,
+            CorrelationError::RoundFailed(CorrelationServiceError::Unavailable)
+        ));
+    }
+
+    #[tokio::test]
+    async fn correlation_retries_report_the_final_pending_counts() {
+        for retries in [0, 2] {
+            let mut rounds = 0;
+            let error = retry_correlation(retries, Duration::ZERO, async || {
+                rounds += 1;
+                Ok(CorrelationRound {
+                    processed: 0,
+                    pending: Some(IncompleteCorrelation::Verdicts {
+                        pending_sboms: 5 - rounds as u64,
+                        failed_sboms: 1,
+                        in_progress: 0,
+                    }),
+                })
+            })
+            .await
+            .unwrap_err();
+            assert_eq!(rounds, retries + 1);
+            assert!(matches!(
+                error,
+                CorrelationError::Incomplete(IncompleteCorrelation::Verdicts {
+                    pending_sboms,
+                    failed_sboms: 1,
+                    in_progress: 0,
+                }) if pending_sboms == 5 - rounds as u64
+            ));
+        }
     }
 
     #[tokio::test]
@@ -1182,7 +1371,7 @@ mod tests {
         }
         let extraction = logs.find("Correlation extraction complete").unwrap();
         let verdicts = logs
-            .find("Correlation verdict computation complete: 2 SBOMs")
+            .find("Correlation verdict computation complete: 2 SBOM attempts")
             .unwrap();
         let dump = logs.find("Dumped to:").unwrap();
         assert!(extraction < verdicts && verdicts < dump, "{logs}");
@@ -1203,21 +1392,28 @@ mod tests {
             .create(&migrator)
             .await
             .unwrap();
-        // A legacy SBOM queue entry cannot be extracted from the advisory queue.
-        // Its failure is persisted for retry, rather than returned by run_step.
+        // Legacy SBOM entries fail in the advisory queue. Both failures should be
+        // recorded before the workers finish the round and the dump checks the queue.
         PsqlBuilder::from(postgres.settings())
             .dbname(db.name())
-            .command("INSERT INTO correlation_extraction_queue(id, entity_type, entity_id) VALUES (gen_random_uuid(), 'sbom', gen_random_uuid())")
+            .command("INSERT INTO correlation_extraction_queue(id, entity_type, entity_id) SELECT gen_random_uuid(), 'sbom', gen_random_uuid() FROM generate_series(1, 2)")
             .build().execute().unwrap();
         let mut config: WorkerConfig = command.correlation.into();
         config.workers = NonZeroUsize::new(3).unwrap();
-        let error = drain_extraction(&ReadWrite::new(db), config)
-            .await
-            .unwrap_err();
-        assert!(
-            error.to_string().contains("1 advisory changes (1 failed)"),
-            "{error:#}"
-        );
+        let db = ReadWrite::new(db);
+        let error = retry_correlation(0, Duration::ZERO, async || {
+            drain_extraction(&db, &config).await
+        })
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            CorrelationError::Incomplete(IncompleteCorrelation::Extraction {
+                pending_advisories: 2,
+                failed_advisories: 2,
+                pending_sboms: 0,
+            })
+        ));
         test.assert_no_output();
     }
 
@@ -1267,10 +1463,20 @@ mod tests {
             .execute()
             .unwrap();
         processing::set_enabled(&db, true).await.unwrap();
-        let error = drain_extraction(&db, command.correlation.into())
-            .await
-            .unwrap_err();
-        assert!(error.to_string().contains("1 SBOMs pending"), "{error:#}");
+        let config = command.correlation.into();
+        let error = retry_correlation(0, Duration::ZERO, async || {
+            drain_extraction(&db, &config).await
+        })
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            CorrelationError::Incomplete(IncompleteCorrelation::Extraction {
+                pending_advisories: 0,
+                failed_advisories: 0,
+                pending_sboms: 1,
+            })
+        ));
         test.assert_no_output();
     }
 
