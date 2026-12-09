@@ -94,12 +94,12 @@ lenient_semver = "0.4.2"
 liblzma = "0.4"
 libz-sys = "1.1.33"
 log = "0.4.19"
-lzma-rust2 = "0.25.0"
+lzma-rust2 = "0.26.0"
 moka = "0.12.15"
 native-tls = "0.2"
 num-traits = "0.2"
 oci-client = "0.18.0"
-openid = "0.23.0"
+openid = "0.25.0"
 openssl = "0.10"
 opentelemetry = "0.33"
 opentelemetry-instrumentation-actix-web = "0.25.0"
@@ -163,7 +163,7 @@ utoipa-actix-web = { version = "0.2.0" }
 utoipa-swagger-ui = "10.0.2"
 uuid = "1.23.3"
 vers-like-specifier = { version = "0.2.0", default-features = false }
-vers-rs = { version = "0.2.0", default-features = false }
+vers-rs = { version = "0.3.0", default-features = false }
 walkdir = "2.5"
 walker-common = "0.21.2"
 which = "8"
