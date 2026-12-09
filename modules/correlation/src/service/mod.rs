@@ -136,7 +136,8 @@ impl QueryMetadata {
                     .select_only()
                     .column(advisory::Column::Id)
                     .filter(advisory::Column::Id.is_in(ids))
-                    .filter(advisory::Column::Deprecated.eq(false))
+                    // `IS NOT TRUE` must be literal to match partial index `not_deprecated WHERE deprecated IS NOT TRUE`; `is_not(true)` emits `IS NOT $n` which Postgres rejects
+                    .filter(Expr::cust("advisory.deprecated IS NOT TRUE"))
                     .into_tuple::<Uuid>()
                     .all(connection)
                     .instrument(info_span!("loading eligible advisories"))
