@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796830271898,
+  "lastUpdate": 1796892900608,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26610,6 +26610,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/a0ddd92a01e640c5d2b445eb586bbf369adbc7c3"
         },
         "date": 1796830268566,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "d7dc578e02a1e3b27e4d2b6c96ca44be4878bdb7",
+          "message": "ci: use more recent macOS and Windows runners\n\nBump the GitHub-hosted runner images used by CI and the binary builds:\n\n* ci.yaml (check job): macos-15 -> macos-26\n* build-binary.yaml:\n  * aarch64-apple-darwin: macos-15 -> macos-26\n  * x86_64-pc-windows-msvc: windows-2022 -> windows-2025\n  * x86_64-apple-darwin: dropped (removes macos-15-intel / macos-26-intel)\n\nmacOS 26 (Tahoe) has been GA since February 2026 and macos-latest now\nmaps to it; windows-2025 is the most recent Windows Server image and\nwas already used by the check job in ci.yaml. The Intel macOS binary\nis no longer published, so the macos-*-intel runner is no longer\nneeded.\n\nAlso remove x86_64-apple-darwin from deny.toml's audited targets.\n\nUbuntu ARM support is already present: aarch64-unknown-linux-gnu\nbuilds on ubuntu-24.04-arm (the most recent Ubuntu ARM runner).\n\nAssisted-by: OpenCode (GLM-5.3)",
+          "timestamp": "2026-12-10T07:33:25Z",
+          "tree_id": "d371cd20dafd49c6c53887cdc38b05962cdbc89c",
+          "url": "https://github.com/guacsec/trustify/commit/d7dc578e02a1e3b27e4d2b6c96ca44be4878bdb7"
+        },
+        "date": 1796892896720,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
