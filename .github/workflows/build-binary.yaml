@@ -118,18 +118,70 @@ jobs:
         with:
           shared-key: ${{ matrix.target }}-${{ matrix.edition }}
 
-      - name: Export GitHub Actions cache environment variables for vcpkg
-        uses: actions/github-script@v9
+      # Cache vcpkg's binary cache so the Windows job extracts a prebuilt
+      # OpenSSL instead of compiling it from source. vcpkg's own x-gha
+      # source is deprecated (broken by GitHub's cache service v2
+      # migration), so actions/cache does the transport. Keyed on the
+      # runner image and its vcpkg revision, so entries rotate when either
+      # the toolchain or the ports update; vcpkg verifies ABI hashes
+      # itself, so stale restores are harmless. Shared with ci.yaml via
+      # the same key.
+      - name: Prepare vcpkg binary cache (Windows)
         if: runner.os == 'Windows'
+        id: vcpkg
+        shell: pwsh
+        run: |
+          # Point vcpkg at a directory we own rather than guessing at its
+          # default under %LOCALAPPDATA%. It must exist before vcpkg runs.
+          $dir = Join-Path $env:RUNNER_TEMP 'vcpkg-binary-cache'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$dir" >> $env:GITHUB_ENV
+          "dir=$dir" >> $env:GITHUB_OUTPUT
+
+          # `pwsh` steps run with $ErrorActionPreference = 'Stop', and
+          # PowerShell 7.4+ turns a non-zero native exit code into a
+          # terminating error, so each probe needs try/catch to stay
+          # recoverable.
+          function Get-VcpkgRev {
+            try {
+              $rev = git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse --short HEAD
+              if (-not [string]::IsNullOrWhiteSpace($rev)) { return $rev.Trim() }
+            } catch { }
+            try {
+              $digits = (& "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" version | Select-Object -First 1) -replace '[^0-9]'
+              if (-not [string]::IsNullOrWhiteSpace($digits)) { return $digits }
+            } catch { }
+            return 'unknown'
+          }
+
+          "rev=$(Get-VcpkgRev)" >> $env:GITHUB_OUTPUT
+
+          # A caught failure leaves $LASTEXITCODE set, which would fail the step.
+          exit 0
+
+      - name: Restore vcpkg binary cache (Windows)
+        if: runner.os == 'Windows'
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
         with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
-            core.exportVariable('VCPKG_BINARY_SOURCES', 'clear;x-gha,readwrite');
+          path: ${{ steps.vcpkg.outputs.dir }}
+          key: vcpkg-openssl-x64-windows-static-md-${{ matrix.os }}-${{ steps.vcpkg.outputs.rev }}
+          restore-keys: |
+            vcpkg-openssl-x64-windows-static-md-${{ matrix.os }}-
 
       - name: Install dependencies
         if: matrix.install != ''
         run: ${{ matrix.install }}
+
+      # actions/cache only saves when the job succeeds, but a build failure
+      # should still leave a prebuilt OpenSSL behind for the next run, so
+      # restore and save are split.
+      - name: Save vcpkg binary cache (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.vcpkg.outputs.dir }}
+          key: vcpkg-openssl-x64-windows-static-md-${{ matrix.os }}-${{ steps.vcpkg.outputs.rev }}
 
       - name: Disable rustup self-update
         # workaround for: https://github.com/rust-lang/rustup/issues/3709
