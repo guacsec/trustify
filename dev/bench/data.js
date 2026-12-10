@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796919156682,
+  "lastUpdate": 1796927571066,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26726,6 +26726,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/482ae46988f94ece590ca09b5b546ce5ec35f9ea"
         },
         "date": 1796919154624,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "87572c15bd281f9c86a1e64a63523d8db46648d6",
+          "message": "fix(migration): make advisory.deprecated NOT NULL\n\nColumn was nullable with DEFAULT false but entity expects bool.\nDump has 0 NULLs of 552225 rows; backfill NULLs to false then add\nNOT NULL to match entity and prevent future NULLs that would break\ndecoding and miss partial index not_deprecated IS NOT TRUE.\n\nImplements follow-up to perf(correlation) partial-index fix.\n\nAssisted-by: OpenCode (muse-spark-open)",
+          "timestamp": "2026-12-10T15:39:54Z",
+          "tree_id": "833a2e8f7416e1593a8056ae3f2cffb80031e5b0",
+          "url": "https://github.com/guacsec/trustify/commit/87572c15bd281f9c86a1e64a63523d8db46648d6"
+        },
+        "date": 1796927566354,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
