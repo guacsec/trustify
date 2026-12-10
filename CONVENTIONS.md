@@ -160,6 +160,29 @@ checks compilation. Commit any files it modifies (schemas, `openapi.yaml`).
 
 Source of truth: `xtask/src/precommit.rs` — do not run the individual steps separately.
 
+## Dependency Updates
+
+On release branches, batch dependency updates before cutting a release. Run a full `cargo update`
+to update all available semver-compatible dependencies; one batch may cover multiple outstanding
+security fixes. If a full batch does not select a required security fix, first make any constraint
+adjustment scoped to that task and retry the full batch. A package-targeted Cargo update is
+permitted only as a last resort when the full batch and any task-scoped constraint adjustment still
+cannot select the required fix; record the rationale for the targeted update.
+
+After updating, verify the lockfile, the full project checks, and the supply chain policy:
+
+```sh
+cargo check --locked
+cargo xtask precommit
+cargo deny check
+```
+
+Use `cargo deny check` to match the existing Supply chain audit CI job and its `deny.toml`
+policy. Confirm that the lockfile selects each required security fix, review relevant ignored
+advisories in `deny.toml`, and remove exceptions for advisories resolved by the update. A green
+PR alone is not evidence of a passing audit: supply chain findings are non-blocking on pull
+requests and merge queues, but the audit must pass before cutting a release.
+
 ## CLI Argument Patterns
 
 - Use `value_parser` to parse CLI arguments directly into their target type rather than accepting `String` and converting later. This moves validation to parse time and produces clear clap error messages on startup.
