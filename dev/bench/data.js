@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796903732677,
+  "lastUpdate": 1796919156682,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26697,6 +26697,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/dbe590b7c2dcf405f994fe7b0f9ca628e9897dda"
         },
         "date": 1796903729375,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "482ae46988f94ece590ca09b5b546ce5ec35f9ea",
+          "message": "feat(importer): allow explicitly configured HTTP OIDC issuers\n\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-10T16:40:50+01:00",
+          "tree_id": "cc23ab8e36543ccf4c63eaee16209900f25345a1",
+          "url": "https://github.com/guacsec/trustify/commit/482ae46988f94ece590ca09b5b546ce5ec35f9ea"
+        },
+        "date": 1796919154624,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
