@@ -13,9 +13,9 @@ pub struct Model {
     pub status: VerdictStatus,
     #[sea_orm(column_type = "JsonBinary")]
     pub snapshot: Json,
+    pub fact_ids: Vec<Uuid>,
     pub remediation_count: i64,
-    /// SHA-256 of the snapshot's text, telling whether a computation changed it. Empty for
-    /// verdicts not computed since it was introduced.
+    /// SHA-256 of the serialized snapshot, used to skip unchanged verdicts.
     pub snapshot_hash: Vec<u8>,
 }
 

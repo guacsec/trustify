@@ -200,3 +200,75 @@ When changing document generation or measurement boundaries, bump
 `WORKLOAD_VERSION` and establish a new baseline. To measure an older revision,
 carry the identical benchmark onto that revision; do not compare different
 workload versions as an implementation speedup.
+
+## Compact verdict publication
+
+Migration `m0002860` is a cutover of derived verdict storage. Stop old API
+replicas and correlation workers before applying it. Restart the upgraded API
+and workers after the migration commits. The worker queues a full verdict
+rebuild from the existing evidence, and freshness reports an SBOM as
+uncomputed until its replacement verdicts are published. Downgrading clears
+the derived verdicts again so the old worker can regenerate its format.
+SBOMs, advisories, and correlation evidence survive both transitions.
+
+Compact snapshots share frozen component, vulnerability, advisory, and evidence
+detail facts within an SBOM. The verdict retains the evidence identifiers and
+ordered resolution proof used for publication. Detail reads reconstruct the
+response from those frozen facts. A full rebuild prepares the next batch
+while writing the current batch, with one batch in flight on each connection.
+A replacement publishes its snapshot, counts and generation together with
+cleanup of facts that no remaining verdict references.
+
+### Compare publication formats
+
+Use a populated local database containing extracted evidence. Run each format
+in a fresh process. For peak application RSS, wrap the test binary with
+`/usr/bin/time -l` on macOS or `/usr/bin/time -v` on Linux.
+
+```sh
+cargo test --release -p trustify-module-correlation --lib --no-run
+
+VERDICT_BENCH_DATABASE_URL='<local PostgreSQL URL>' \
+VERDICT_BENCH_SBOM='<SBOM UUID>' \
+VERDICT_BENCH_FORMAT=compact \
+  cargo test --release -p trustify-module-correlation --lib \
+    service::projection::benchmark::publication_formats -- --exact --ignored --nocapture
+```
+
+Repeat with `VERDICT_BENCH_FORMAT=legacy` for the previous publication path,
+which exists only in the benchmark. Leave `VERDICT_BENCH_MAX_GROUPS` unset for
+full Satellite 6.18 and set it to `250000` for the RHEL 9.8 slice. Repeat warm
+runs and alternate format order.
+
+The benchmark writes regular PostgreSQL tables and their indexes in a unique
+scratch schema. It rolls back that transaction. Writes can generate WAL, so
+run it with sufficient disk headroom on a local benchmark database instead
+of a production server. The reported time includes evidence reads, fact
+capture, verdict writes, fact cleanup and count publication. It excludes
+commit flush and rollback. `PUBLICATION_BENCH` reports relation sizes,
+node-filtered detail-page p95 and a fingerprint of the sampled responses.
+
+### Query published decisions with SQL
+
+```sql
+SELECT node_id, vulnerability_id, status, winning_advisory_id,
+       confidence, has_conflict, remediation_count, generation
+FROM correlation_verdict_decision
+WHERE sbom_id = :'sbom_id'::uuid
+ORDER BY node_id, vulnerability_id;
+```
+
+The view returns decisions for the stored representative nodes. Both the
+compact snapshot and the frozen facts use JSONB. The facts referenced by a
+published verdict are also available directly.
+
+```sql
+SELECT f.kind, f.payload
+FROM correlation_verdict v
+JOIN correlation_verdict_fact f
+  ON f.sbom_id = v.sbom_id AND f.id = ANY(v.fact_ids)
+WHERE v.sbom_id = :'sbom_id'::uuid
+  AND v.node_id = :'node_id'
+  AND v.vulnerability_id = :'vulnerability_id'
+ORDER BY f.kind, f.id;
+```
