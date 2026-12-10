@@ -88,6 +88,26 @@ pub fn resolve(
     context: &ResolutionContext,
     explain: bool,
 ) -> Result<Decision, Error> {
+    resolve_inner(evidence, component, context, explain, true)
+}
+
+/// The published explanation keeps the ranking proof. Its detail fields are
+/// hydrated from the same frozen evidence as the regular evidence list.
+pub(in crate::service) fn resolve_for_publication(
+    evidence: &[DecisionEvidence],
+    component: ProviderResolution,
+    context: &ResolutionContext,
+) -> Result<Decision, Error> {
+    resolve_inner(evidence, component, context, true, false)
+}
+
+fn resolve_inner(
+    evidence: &[DecisionEvidence],
+    component: ProviderResolution,
+    context: &ResolutionContext,
+    explain: bool,
+    explain_details: bool,
+) -> Result<Decision, Error> {
     let mut details = Vec::with_capacity(evidence.len());
     for e in evidence {
         if !e.confidence.is_finite() || !(0.0..=1.0).contains(&e.confidence) {
@@ -114,9 +134,21 @@ pub fn resolve(
             provider_relationship: relationship,
             outcome: EvidenceOutcome::NonVoting,
             selection_reason: SelectionReason::NonVoting,
-            contexts: e.contexts.clone(),
-            confidence_factors: e.factors.clone(),
-            remediations: e.remediations.clone(),
+            contexts: if explain_details {
+                e.contexts.clone()
+            } else {
+                Vec::new()
+            },
+            confidence_factors: if explain_details {
+                e.factors.clone()
+            } else {
+                Vec::new()
+            },
+            remediations: if explain_details {
+                e.remediations.clone()
+            } else {
+                Vec::new()
+            },
         });
     }
     details.sort_by(compare);

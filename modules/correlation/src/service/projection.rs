@@ -19,6 +19,7 @@ use sea_orm::{
     FromQueryResult, JoinType, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
     TransactionTrait, sea_query::Expr,
 };
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use tracing::{Instrument, info_span};
 use trustify_common::{
@@ -32,13 +33,16 @@ use trustify_entity::{
 };
 use uuid::Uuid;
 
+mod compact;
+
 /// Bump in a migration together with changes to the default resolver's semantics.
 ///
 /// 1. The initial resolver (m0002610).
 /// 2. Evidence of deprecated advisories no longer counts (m0002720).
 /// 3. Every verdict of a vulnerability has its scores, and verdicts store their hash (m0002790).
 /// 4. Verdicts read shared evidence context sets (m0002810).
-const RESOLVER_VERSION: i32 = 4;
+/// 5. Verdicts publish compact snapshots and share frozen detail facts (m0002860).
+const RESOLVER_VERSION: i32 = 5;
 const BATCH_SIZE: usize = 1000;
 
 /// Read completion and upstream freshness in a single database snapshot.
@@ -158,16 +162,23 @@ impl CorrelationService {
             .map(|row| row.member_node_id.clone())
             .collect::<Vec<_>>();
         let names = class::names(sbom_id, members, tx).await?;
-        let items = selected
+        let mut fact_ids = HashSet::new();
+        let snapshots = selected
             .items
             .into_iter()
             .map(|row| {
-                let mut verdict: VerdictSummary =
+                let snapshot: compact::Snapshot =
                     serde_json::from_value(row.snapshot).map_err(Error::MatchedValue)?;
-                if !request.include_explanation {
-                    verdict.resolution.explanation = None;
-                }
-                Ok(class::for_member(verdict, &row.member_node_id, &names))
+                fact_ids.extend(snapshot.fact_ids());
+                Ok((row.member_node_id, snapshot))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let facts = compact::Facts::load(sbom_id, fact_ids, tx).await?;
+        let items = snapshots
+            .into_iter()
+            .map(|(node_id, snapshot)| {
+                let verdict = snapshot.hydrate(&facts, request.include_explanation)?;
+                Ok(class::for_member(verdict, &node_id, &names))
             })
             .collect::<Result<_, Error>>()?;
         Ok(SbomVerdictPage {
@@ -536,60 +547,72 @@ async fn write_verdicts(
         return Ok(());
     }
     // serializing thousands of snapshots is CPU-heavy, keep it off the async runtime
-    let (nodes, vulnerabilities, statuses, snapshots, remediation_counts) = on_worker(move || {
-        let mut nodes = Vec::with_capacity(verdicts.len());
-        let mut vulnerabilities = Vec::with_capacity(verdicts.len());
-        let mut statuses = Vec::with_capacity(verdicts.len());
-        let mut snapshots = Vec::with_capacity(verdicts.len());
-        let mut remediation_counts = Vec::with_capacity(verdicts.len());
-        for verdict in verdicts {
-            let distinct = verdict
-                .evidence
-                .iter()
-                .flat_map(|e| e.remediations.iter().map(move |r| (e.advisory_id, r)))
-                .collect::<HashSet<_>>();
-            remediation_counts.push(distinct.len() as i64);
-            snapshots.push(serde_json::to_value(&verdict).map_err(Error::MatchedValue)?);
-            statuses.push(StoredVerdictStatus::from(verdict.status).to_value());
-            nodes.push(verdict.component.node_id);
-            vulnerabilities.push(verdict.vulnerability.id);
-        }
-        Ok((
-            nodes,
-            vulnerabilities,
-            statuses,
-            snapshots,
-            remediation_counts,
-        ))
-    })
-    .await?;
+    let (nodes, vulnerabilities, statuses, snapshots, hashes, remediation_counts, fact_ids, facts) =
+        on_worker(move || {
+            let mut nodes = Vec::with_capacity(verdicts.len());
+            let mut vulnerabilities = Vec::with_capacity(verdicts.len());
+            let mut statuses = Vec::with_capacity(verdicts.len());
+            let mut snapshots = Vec::with_capacity(verdicts.len());
+            let mut hashes = Vec::with_capacity(verdicts.len());
+            let mut remediation_counts = Vec::with_capacity(verdicts.len());
+            let mut fact_ids = Vec::with_capacity(verdicts.len());
+            let mut facts = compact::FactWriter::default();
+            for verdict in verdicts {
+                statuses.push(StoredVerdictStatus::from(verdict.status).to_value());
+                nodes.push(verdict.component.node_id.clone());
+                vulnerabilities.push(verdict.vulnerability.id.clone());
+                let (snapshot, count) = compact::Snapshot::freeze(verdict, &mut facts)?;
+                let json = serde_json::to_string(&snapshot).map_err(Error::MatchedValue)?;
+                hashes.push(Sha256::digest(json.as_bytes()).to_vec());
+                snapshots.push(json);
+                let ids = snapshot
+                    .unique_fact_ids()
+                    .map(|id| id.simple().to_string())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                fact_ids.push(format!("{{{ids}}}"));
+                remediation_counts.push(count);
+            }
+            Ok((
+                nodes,
+                vulnerabilities,
+                statuses,
+                snapshots,
+                hashes,
+                remediation_counts,
+                fact_ids,
+                facts,
+            ))
+        })
+        .await?;
+    facts.write(id, tx).await?;
 
     // Unchanged verdicts are left out before the insert: `ON CONFLICT DO UPDATE` locks every
     // conflicting row, even ones its condition doesn't update. Only this computation writes the
-    // SBOM's verdicts, as it holds the SBOM's claim. The hash is of the stored snapshot's text,
-    // which, unlike the serialized value, doesn't depend on the order of object keys.
+    // SBOM's verdicts, as it holds the SBOM's claim. Compare the hash of the deterministic
+    // serialized snapshot before parsing the JSON of rows being written.
     tx.execute_raw(sql(
-        r#"INSERT INTO correlation_verdict (sbom_id, node_id, vulnerability_id, status, snapshot, remediation_count, snapshot_hash)
-SELECT $1::uuid, v.node_id, v.vulnerability_id, v.status, v.snapshot, v.remediation_count, v.snapshot_hash
+        r#"INSERT INTO correlation_verdict (sbom_id, node_id, vulnerability_id, status, snapshot, remediation_count, snapshot_hash, fact_ids)
+SELECT $1::uuid, v.node_id, v.vulnerability_id, v.status, v.snapshot::jsonb, v.remediation_count, v.snapshot_hash,
+       v.fact_ids::uuid[]
 FROM (
-    SELECT node_id, vulnerability_id, status, snapshot, remediation_count,
-           sha256(convert_to(snapshot::text, 'UTF8')) AS snapshot_hash
-    FROM (
-        SELECT unnest($2::text[]) AS node_id, unnest($3::text[]) AS vulnerability_id,
-               unnest($4::text[])::verdict_status AS status, unnest($5::jsonb[]) AS snapshot,
-               unnest($6::bigint[]) AS remediation_count
-    ) AS input
+    SELECT unnest($2::text[]) AS node_id, unnest($3::text[]) AS vulnerability_id,
+           unnest($4::text[])::verdict_status AS status, unnest($5::text[]) AS snapshot,
+           unnest($6::bytea[]) AS snapshot_hash, unnest($7::bigint[]) AS remediation_count,
+           unnest($8::text[]) AS fact_ids
 ) v
 LEFT JOIN correlation_verdict c ON c.sbom_id = $1 AND c.node_id = v.node_id AND c.vulnerability_id = v.vulnerability_id
 WHERE c.sbom_id IS NULL OR (c.snapshot_hash, c.status, c.remediation_count) <> (v.snapshot_hash, v.status, v.remediation_count)
-ON CONFLICT (sbom_id, node_id, vulnerability_id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot, remediation_count = excluded.remediation_count, snapshot_hash = excluded.snapshot_hash"#,
+ON CONFLICT (sbom_id, node_id, vulnerability_id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot, remediation_count = excluded.remediation_count, snapshot_hash = excluded.snapshot_hash, fact_ids = excluded.fact_ids"#,
         vec![
             id.into(),
             nodes.into(),
             vulnerabilities.into(),
             statuses.into(),
             snapshots.into(),
+            hashes.into(),
             remediation_counts.into(),
+            fact_ids.into(),
         ],
     ))
     .await?;
@@ -630,6 +653,74 @@ async fn prune_obsolete_verdicts(
     Ok(())
 }
 
+async fn write_counts(id: Uuid, writes: &DatabaseTransaction) -> Result<(), Error> {
+    // reading the counts must not scan the verdicts of every SBOM on a page
+    writes.execute_raw(sql(
+        "INSERT INTO correlation_verdict_count SELECT $1::uuid, count(*) FILTER (WHERE status='affected'), count(*) FILTER (WHERE status='fixed'), count(*) FILTER (WHERE status='not_affected'), count(*) FILTER (WHERE status='under_investigation'), count(*) FILTER (WHERE status='none'), coalesce(sum(remediation_count), 0) FROM correlation_verdict v LEFT JOIN correlation_node_class c ON c.sbom_id=v.sbom_id AND c.representative_node_id=v.node_id WHERE v.sbom_id=$1 ON CONFLICT (sbom_id) DO UPDATE SET affected=excluded.affected, fixed=excluded.fixed, not_affected=excluded.not_affected, under_investigation=excluded.under_investigation, none=excluded.none, remediations=excluded.remediations",
+        vec![id.into()],
+    )).await?;
+    Ok(())
+}
+
+/// Keep one complete batch in flight on each connection. The writes stay ordered
+/// and share a single publication transaction. Reads use the same evidence snapshot.
+async fn write_full_publication(
+    id: Uuid,
+    batch_size: usize,
+    max_groups: Option<usize>,
+    progress: Option<&Progress<'_>>,
+    reads: &DatabaseTransaction,
+    writes: &DatabaseTransaction,
+) -> Result<(usize, usize, std::time::Duration), Error> {
+    let service = CorrelationService::default();
+    let request = ResolutionRequest {
+        include_explanation: true,
+        ..Default::default()
+    };
+    let mut snapshot = ProviderSnapshot::load_sboms(reads, &[id]).await?;
+    pagination::open_verdict_evidence(id, reads).await?;
+    let mut batches = pagination::VerdictEvidence::default();
+    let mut prepare = async |done| {
+        let limit = max_groups.map_or(batch_size, |limit| batch_size.min(limit - done));
+        let (evidence, groups) = batches.next_batch(limit, reads).await?;
+        let evidence_count = evidence.len();
+        let verdicts = service
+            .verdicts(id, &request, evidence, &mut snapshot, reads, true)
+            .await?;
+        let finished = batches.finished() || max_groups == Some(done + groups);
+        Ok::<_, Error>((verdicts, groups, evidence_count, finished))
+    };
+    let mut batch = prepare(0).await?;
+    let mut done = 0;
+    let mut evidence_rows = 0;
+    let mut write_time = std::time::Duration::ZERO;
+    loop {
+        let (verdicts, groups, evidence_count, finished) = batch;
+        done += groups;
+        evidence_rows += evidence_count;
+        let write = async {
+            let start = std::time::Instant::now();
+            write_verdicts(id, verdicts, writes).await?;
+            Ok::<_, Error>(start.elapsed())
+        };
+        let next = if finished {
+            write_time += write.await?;
+            None
+        } else {
+            let (elapsed, next) = tokio::try_join!(write, prepare(done))?;
+            write_time += elapsed;
+            Some(next)
+        };
+        if let Some(progress) = progress {
+            progress.update(if finished { done } else { 0 }, done).await;
+        }
+        let Some(next) = next else { break };
+        batch = next;
+    }
+    reads.execute_unprepared("CLOSE verdict_evidence").await?;
+    Ok((done, evidence_rows, write_time))
+}
+
 /// Replace an SBOM's snapshot in bounded groups inside the caller's publication transaction,
 /// writing only the verdicts which changed.
 async fn rebuild(
@@ -641,13 +732,6 @@ async fn rebuild(
     reads: &DatabaseTransaction,
     writes: &DatabaseTransaction,
 ) -> Result<(), Error> {
-    let service = CorrelationService::default();
-    let request = ResolutionRequest {
-        include_explanation: true,
-        ..Default::default()
-    };
-    // the suppliers of the SBOM's packages are the same for every batch
-    let mut snapshot = ProviderSnapshot::load_sboms(reads, &[id]).await?;
     let batch_size = batch_size.max(1);
     let mut dirty = Vec::new();
     if inputs.generation.is_some()
@@ -661,6 +745,13 @@ async fn rebuild(
         )).all(reads).instrument(info_span!("loading dirty verdict groups")).await?;
     }
     if !dirty.is_empty() {
+        let service = CorrelationService::default();
+        let request = ResolutionRequest {
+            include_explanation: true,
+            ..Default::default()
+        };
+        // the suppliers of the SBOM's packages are the same for every batch
+        let mut snapshot = ProviderSnapshot::load_sboms(reads, &[id]).await?;
         if let Some(progress) = progress {
             progress.update(dirty.len(), 0).await;
         }
@@ -668,7 +759,7 @@ async fn rebuild(
         for keys in dirty.chunks(batch_size) {
             let evidence = pagination::evidence_for_groups(id, keys, reads).await?;
             let verdicts = service
-                .verdicts(id, &request, evidence, &mut snapshot, reads)
+                .verdicts(id, &request, evidence, &mut snapshot, reads, true)
                 .await?;
             let retained: HashSet<_> = verdicts
                 .iter()
@@ -687,38 +778,18 @@ async fn rebuild(
             }
         }
     } else {
-        // One ordered read rather than materializing all keys and looking up their evidence again.
-        // Prune obsolete snapshots separately, so the cursor can use the existing evidence index.
-        pagination::open_verdict_evidence(id, reads).await?;
-        let mut batches = pagination::VerdictEvidence::default();
-        let mut done = 0;
-        loop {
-            let (evidence, groups) = batches.next_batch(batch_size, reads).await?;
-            let verdicts = service
-                .verdicts(id, &request, evidence, &mut snapshot, reads)
-                .await?;
-            write_verdicts(id, verdicts, writes).await?;
-            done += groups;
-            if let Some(progress) = progress {
-                // The total is unknown until the cursor is exhausted.
-                progress
-                    .update(if batches.finished() { done } else { 0 }, done)
-                    .await;
-            }
-            if batches.finished() {
-                break;
-            }
-        }
-        reads.execute_unprepared("CLOSE verdict_evidence").await?;
+        write_full_publication(id, batch_size, None, progress, reads, writes).await?;
         if inputs.generation.is_some() {
             prune_obsolete_verdicts(id, reads, writes).await?;
         }
     }
-    // reading the counts must not scan the verdicts of every SBOM on a page
-    writes.execute_raw(sql(
-        "INSERT INTO correlation_verdict_count SELECT $1::uuid, count(*) FILTER (WHERE status='affected'), count(*) FILTER (WHERE status='fixed'), count(*) FILTER (WHERE status='not_affected'), count(*) FILTER (WHERE status='under_investigation'), count(*) FILTER (WHERE status='none'), coalesce(sum(remediation_count), 0) FROM correlation_verdict v LEFT JOIN correlation_node_class c ON c.sbom_id=v.sbom_id AND c.representative_node_id=v.node_id WHERE v.sbom_id=$1 ON CONFLICT (sbom_id) DO UPDATE SET affected=excluded.affected, fixed=excluded.fixed, not_affected=excluded.not_affected, under_investigation=excluded.under_investigation, none=excluded.none, remediations=excluded.remediations",
-        vec![id.into()],
-    )).await?;
+    writes
+        .execute_raw(sql(
+            "DELETE FROM correlation_verdict_fact WHERE sbom_id=$1 AND references_count=0",
+            [id.into()],
+        ))
+        .await?;
+    write_counts(id, writes).await?;
     // Publish the revision we computed, even if newer inputs are already available. The
     // revision mismatch keeps it pending without discarding work during continuous ingestion.
     let updated = writes.execute_raw(sql(
@@ -778,3 +849,6 @@ pub(crate) async fn publish_in_batches_for_test(
     )
     .await
 }
+
+#[cfg(test)]
+mod benchmark;

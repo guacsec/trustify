@@ -368,12 +368,20 @@ async fn verdict_page_uses_current_published_totals(ctx: &TrustifyContext) -> an
         total: true,
         ..Default::default()
     };
-    let verdict = correlation_verdict::Entity::find()
-        .filter(correlation_verdict::Column::SbomId.eq(id))
-        .one(&tx)
+    let verdict = service
+        .verdict_page(
+            id,
+            &ResolutionRequest::default(),
+            Paginated::default(),
+            &cache,
+            &tx,
+        )
         .await?
+        .items
+        .into_iter()
+        .next()
         .ok_or_else(|| anyhow::anyhow!("fixture has no published verdict"))?;
-    let status = serde_json::from_value::<VerdictSummary>(verdict.snapshot)?.status;
+    let status = verdict.status;
     let other_status = if status == VerdictStatus::Fixed {
         VerdictStatus::Affected
     } else {
@@ -395,7 +403,7 @@ async fn verdict_page_uses_current_published_totals(ctx: &TrustifyContext) -> an
     tx.execute_raw(sql(
         "INSERT INTO correlation_node_class(sbom_id, node_id, representative_node_id) \
          VALUES ($1, 'new-member-for-total-test', $2)",
-        [id.into(), verdict.node_id.into()],
+        [id.into(), verdict.component.node_id.into()],
     ))
     .await?;
     tx.execute_raw(sql(
@@ -656,15 +664,19 @@ async fn verdicts_of_a_vulnerability_share_its_scores(ctx: &TrustifyContext) -> 
     add_evidence(id, "other-1", &tx).await?;
     add_evidence(id, "other-2", &tx).await?;
     publish_for_test(id, &tx).await?;
-    let rows = tx
-        .query_all_raw(sql(
-            "SELECT node_id, jsonb_array_length(snapshot->'vulnerability'->'scores') AS scores FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id",
-            vec![id.into()],
-        ))
+    let rows = CorrelationService::default()
+        .verdict_page(
+            id,
+            &ResolutionRequest::default(),
+            Paginated::default(),
+            &PaginationCache::for_test(),
+            &tx,
+        )
         .await?
-        .iter()
-        .map(|row| Ok((row.try_get::<String>("", "node_id")?, row.try_get::<i32>("", "scores")?)))
-        .collect::<anyhow::Result<Vec<_>>>()?;
+        .items
+        .into_iter()
+        .map(|row| (row.component.node_id, row.vulnerability.scores.len()))
+        .collect::<Vec<_>>();
     assert_eq!(
         rows,
         vec![
@@ -974,7 +986,7 @@ async fn published_page_scale(ctx: &TrustifyContext) -> anyhow::Result<()> {
     while run_step(&db, &WorkerConfig::default()).await? {}
     for size in [100_i32, 10_000] {
         let tx = ctx.db.begin().await?;
-        tx.execute_raw(sql("INSERT INTO correlation_verdict(sbom_id,node_id,vulnerability_id,status,snapshot,remediation_count) SELECT sbom_id,'scale-'||lpad(n::text,6,'0'),vulnerability_id,status,snapshot,remediation_count FROM (SELECT * FROM correlation_verdict WHERE sbom_id=$1 LIMIT 1) sample CROSS JOIN generate_series(1,$2) n ON CONFLICT DO NOTHING",vec![id.into(),size.into()])).await?;
+        tx.execute_raw(sql("INSERT INTO correlation_verdict(sbom_id,node_id,vulnerability_id,status,snapshot,remediation_count,fact_ids) SELECT sbom_id,'scale-'||lpad(n::text,6,'0'),vulnerability_id,status,snapshot,remediation_count,fact_ids FROM (SELECT * FROM correlation_verdict WHERE sbom_id=$1 LIMIT 1) sample CROSS JOIN generate_series(1,$2) n ON CONFLICT DO NOTHING",vec![id.into(),size.into()])).await?;
         tx.execute_unprepared("ANALYZE correlation_verdict").await?;
         let started = std::time::Instant::now();
         let page = CorrelationService::default()
@@ -1103,5 +1115,142 @@ async fn new_source_is_a_change(ctx: &TrustifyContext) -> anyhow::Result<()> {
             .zip(&versions)
             .all(|(new, old)| new != old)
     );
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn cutover_clears_legacy_verdicts_and_regenerates(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    let service = CorrelationService::default();
+    let request = ResolutionRequest {
+        include_explanation: true,
+        ..Default::default()
+    };
+    let cache = PaginationCache::for_test();
+    let live = service
+        .correlate_sbom_with(id, false, &request, &tx)
+        .await?;
+    publish_for_test(id, &tx).await?;
+
+    // Move back to the old schema and seed a legacy snapshot and generation.
+    tx.execute_unprepared(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../migration/src/m0002860_compact_verdict_publication/down.sql"
+    )))
+    .await?;
+    let [verdict] = live.verdicts.as_slice() else {
+        anyhow::bail!("expected a single fixture verdict");
+    };
+    tx.execute_raw(sql(
+        "INSERT INTO correlation_verdict (sbom_id,node_id,vulnerability_id,status,snapshot,remediation_count)
+         VALUES ($1,$2,$3,$4::verdict_status,$5,1)",
+        [
+            id.into(),
+            verdict.component.node_id.clone().into(),
+            verdict.vulnerability.id.clone().into(),
+            StoredVerdictStatus::from(verdict.status).to_value().into(),
+            serde_json::to_value(verdict)?.into(),
+        ],
+    )).await?;
+    tx.execute_raw(sql(
+        "UPDATE correlation_verdict_state SET generation=gen_random_uuid() WHERE sbom_id=$1",
+        [id.into()],
+    ))
+    .await?;
+
+    tx.execute_unprepared(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../migration/src/m0002860_compact_verdict_publication/up.sql"
+    )))
+    .await?;
+    let pending = service
+        .verdict_page(id, &request, Paginated::default(), &cache, &tx)
+        .await?;
+    assert!(pending.items.is_empty());
+    assert_eq!(pending.freshness.generation, None);
+    assert_ne!(pending.freshness.status, FreshnessStatus::Current);
+    publish_for_test(id, &tx).await?;
+    let compact = service
+        .verdict_page(id, &request, Paginated::default(), &cache, &tx)
+        .await?;
+    assert_eq!(compact.items, live.verdicts);
+    assert_eq!(compact.freshness.status, FreshnessStatus::Current);
+    let decision = tx.query_one_raw(sql(
+        "SELECT status::text, winning_advisory_id, confidence, has_conflict, remediation_count, generation
+         FROM correlation_verdict_decision WHERE sbom_id=$1",
+        [id.into()],
+    )).await?.ok_or_else(|| anyhow::anyhow!("missing SQL decision"))?;
+    assert_eq!(
+        decision.try_get::<String>("", "status")?,
+        StoredVerdictStatus::from(verdict.status).to_value()
+    );
+    assert_eq!(
+        decision.try_get::<Uuid>("", "winning_advisory_id")?,
+        verdict.vulnerability.advisory_id
+    );
+    assert_eq!(
+        decision.try_get::<f64>("", "confidence")?,
+        verdict.resolution.confidence
+    );
+    assert_eq!(
+        decision.try_get::<bool>("", "has_conflict")?,
+        verdict.resolution.has_conflict
+    );
+    assert_eq!(
+        decision.try_get::<Option<Uuid>>("", "generation")?,
+        compact.freshness.generation
+    );
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn publication_reclaims_only_unreferenced_facts(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    add_evidence(id, "second-node", &tx).await?;
+    publish_for_test(id, &tx).await?;
+    let counts = || async {
+        let row = tx
+            .query_one_raw(sql(
+                "SELECT count(*) AS total,
+                    count(*) FILTER (WHERE references_count > 1) AS shared,
+                    count(*) FILTER (WHERE references_count = 0) AS unused
+             FROM correlation_verdict_fact WHERE sbom_id=$1",
+                [id.into()],
+            ))
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("missing published fact counts"))?;
+        Ok::<_, anyhow::Error>((
+            row.try_get::<i64>("", "total")?,
+            row.try_get::<i64>("", "shared")?,
+            row.try_get::<i64>("", "unused")?,
+        ))
+    };
+    let (total, shared, unused) = counts().await?;
+    assert!(shared > 0);
+    assert_eq!(unused, 0);
+
+    tx.execute_raw(sql(
+        "DELETE FROM correlation_evidence WHERE sbom_id=$1 AND node_id='second-node'",
+        [id.into()],
+    ))
+    .await?;
+    publish_for_test(id, &tx).await?;
+    let (after, shared, unused) = counts().await?;
+    assert!(after > 0 && after < total);
+    assert_eq!((shared, unused), (0, 0));
+
+    tx.execute_raw(sql(
+        "DELETE FROM correlation_evidence WHERE sbom_id=$1",
+        [id.into()],
+    ))
+    .await?;
+    publish_for_test(id, &tx).await?;
+    assert_eq!(counts().await?, (0, 0, 0));
     Ok(())
 }

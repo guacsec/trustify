@@ -242,7 +242,14 @@ impl CorrelationService {
 
         let mut snapshot = ProviderSnapshot::load_sboms(connection, &[sbom_id]).await?;
         let verdicts = self
-            .verdicts(sbom_id, request, evidence_rows, &mut snapshot, connection)
+            .verdicts(
+                sbom_id,
+                request,
+                evidence_rows,
+                &mut snapshot,
+                connection,
+                false,
+            )
             .await?;
         let verdicts =
             class::expand(sbom_id, verdicts, request.node_id.as_deref(), connection).await?;
@@ -277,6 +284,7 @@ impl CorrelationService {
         evidence_rows: Vec<correlation_evidence_detail::Model>,
         snapshot: &mut ProviderSnapshot,
         connection: &DatabaseTransaction,
+        publication: bool,
     ) -> Result<Vec<VerdictSummary>, Error> {
         if evidence_rows.is_empty() {
             return Ok(Vec::new());
@@ -289,7 +297,14 @@ impl CorrelationService {
         let request = request.clone();
         let providers = take(snapshot);
         let (providers, verdicts) = on_worker(move || {
-            let verdicts = resolve_verdicts(sbom_id, &request, &evidence_rows, &providers, loaded);
+            let verdicts = resolve_verdicts(
+                sbom_id,
+                &request,
+                &evidence_rows,
+                &providers,
+                loaded,
+                publication,
+            );
             Ok((providers, verdicts))
         })
         .await?;
@@ -382,6 +397,7 @@ fn resolve_verdicts(
     evidence_rows: &[correlation_evidence_detail::Model],
     snapshot: &ProviderSnapshot,
     inputs: VerdictInputs,
+    publication: bool,
 ) -> Result<Vec<VerdictSummary>, Error> {
     let VerdictInputs {
         node_identifiers,
@@ -428,12 +444,20 @@ fn resolve_verdicts(
             })
             .collect::<Result<Vec<_>, Error>>()?;
 
-        let decision = resolve(
-            &inputs,
-            component_provider.clone(),
-            &context,
-            request.include_explanation,
-        )?;
+        let decision = if publication {
+            resolution::engine::resolve_for_publication(
+                &inputs,
+                component_provider.clone(),
+                &context,
+            )?
+        } else {
+            resolve(
+                &inputs,
+                component_provider.clone(),
+                &context,
+                request.include_explanation,
+            )?
+        };
         let status = decision.status;
         let resolution = decision.summary;
 
