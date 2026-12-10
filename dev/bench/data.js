@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796892900608,
+  "lastUpdate": 1796893957562,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26639,6 +26639,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/d7dc578e02a1e3b27e4d2b6c96ca44be4878bdb7"
         },
         "date": 1796892896720,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "49699333+dependabot[bot]@users.noreply.github.com",
+            "name": "dependabot[bot]",
+            "username": "dependabot[bot]"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "f1157cf38a76092f363a49b56b8124e9a2a2ce79",
+          "message": "build(deps): bump taiki-e/install-action\n\nBumps the github-actions group with 1 update in the /.github/actions/setup-console directory: [taiki-e/install-action](https://github.com/taiki-e/install-action).\n\n\nUpdates `taiki-e/install-action` from 2.90.15 to 2.90.16\n- [Release notes](https://github.com/taiki-e/install-action/releases)\n- [Changelog](https://github.com/taiki-e/install-action/blob/main/CHANGELOG.md)\n- [Commits](https://github.com/taiki-e/install-action/compare/b4a0145386adfac90a0e85917a881f5755a52721...ba5e746c23a7afe3397118297613968c6e2d46e6)\n\n---\nupdated-dependencies:\n- dependency-name: taiki-e/install-action\n  dependency-version: 2.90.16\n  dependency-type: direct:production\n  update-type: version-update:semver-patch\n  dependency-group: github-actions\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>",
+          "timestamp": "2026-12-10T07:56:04Z",
+          "tree_id": "5444e44aa75ee4dfae7b04fc02675a9502d73e2d",
+          "url": "https://github.com/guacsec/trustify/commit/f1157cf38a76092f363a49b56b8124e9a2a2ce79"
+        },
+        "date": 1796893954381,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
