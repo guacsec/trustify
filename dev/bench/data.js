@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796893957562,
+  "lastUpdate": 1796903732677,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26668,6 +26668,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/f1157cf38a76092f363a49b56b8124e9a2a2ce79"
         },
         "date": 1796893954381,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "dbe590b7c2dcf405f994fe7b0f9ca628e9897dda",
+          "message": "fix(db): resolve Clippy errors in boolean predicates\n\nAssisted-by: OpenCode (GPT-6.2 Sol)",
+          "timestamp": "2026-12-10T10:35:38Z",
+          "tree_id": "38034951d382c478613caad515508996e0452773",
+          "url": "https://github.com/guacsec/trustify/commit/dbe590b7c2dcf405f994fe7b0f9ca628e9897dda"
+        },
+        "date": 1796903729375,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
