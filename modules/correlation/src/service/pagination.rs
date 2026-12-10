@@ -6,7 +6,7 @@ use sea_orm::{
     sea_query::{Expr, Order},
 };
 use trustify_common::{
-    db::{limiter::LimiterTrait, pagination_cache::PaginationCache, predicate::IsNotBoolExt},
+    db::{limiter::LimiterTrait, pagination_cache::PaginationCache, predicate::IsBoolExt},
     model::{PaginatedResults, Pagination},
 };
 

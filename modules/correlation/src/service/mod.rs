@@ -26,7 +26,7 @@ use std::{
 };
 use tracing::{Instrument, info_span, instrument};
 use trustify_common::{
-    db::{chunk::chunked_with, predicate::IsNotBoolExt, sql},
+    db::{chunk::chunked_with, predicate::IsBoolExt, sql},
     purl::Purl,
 };
 use trustify_entity::{
