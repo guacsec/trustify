@@ -61,7 +61,7 @@ The entries land in the `exploit` table and are exposed by
 
 Create one job for each document type at `POST /api/v3/importer/{name}` on the
 destination. The source URL is the instance root, including any deployment
-prefix. Use HTTPS for the source and for any OIDC issuer. The importer
+prefix. Use HTTPS for the source. OIDC issuers also require HTTPS by default. The importer
 supports the current v3 API and the v2 API in Trustify 0.4.
 
 For `source-sboms`, send the following JSON.
@@ -90,6 +90,11 @@ The OIDC client uses the client credentials grant and needs `read.sbom` or
 reference above, set `IMPORTER_ENV_PREFIXES=IMPORTER_AUTH_` and provide the
 secret in the importer's environment. Omit `oidc` if the source permits
 anonymous reads.
+
+Set `oidc.allowHttp` to `true` to use a plain HTTP issuer on a trusted network.
+This is dangerous on untrusted networks because an attacker can intercept client
+credentials and tokens or tamper with discovery responses. Source requests and
+their redirects still require HTTPS.
 
 Set `pageSize` to a positive integer to control how many documents the
 importer requests per page. It defaults to 100.

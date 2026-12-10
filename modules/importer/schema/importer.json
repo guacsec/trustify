@@ -1007,6 +1007,10 @@
         "clientSecret": {
           "description": "Prefer an environment or file credential reference for production.",
           "$ref": "#/$defs/CredentialSource"
+        },
+        "allowHttp": {
+          "description": "Allow a plain HTTP issuer. This is dangerous on untrusted networks because\nclient credentials and tokens can be intercepted and discovery can be tampered with.",
+          "type": "boolean"
         }
       },
       "required": [

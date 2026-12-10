@@ -58,7 +58,9 @@ struct Document {
 /// A failure that stops the run and retains its previous checkpoint.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    #[error("{0} must be an HTTPS URL without user info, query or fragment")]
+    #[error(
+        "{0} must be an HTTPS URL without user info, query or fragment (HTTP is allowed for an OIDC issuer with allowHttp enabled)"
+    )]
     Url(&'static str),
     #[error("ingestion cutoff is out of range")]
     Cutoff,
@@ -331,16 +333,16 @@ impl<'a> Source<'a> {
         config: &'a TrustifyImporter,
         credentials: &CredentialConfig,
     ) -> Result<Self, Error> {
-        validate_url(&config.source, "source")?;
+        validate_url(&config.source, "source", false)?;
         let request_timeout = config.timeout();
         let provider = if let Some(oidc) = &config.oidc {
-            validate_url(&oidc.issuer_url, "OIDC issuer")?;
+            validate_url(&oidc.issuer_url, "OIDC issuer", oidc.allow_http)?;
             Some(
                 timeout(
                     request_timeout,
                     OpenIdTokenProvider::with_config_and_client_builder(
                         oidc.provider_config(credentials)?,
-                        https_client(),
+                        http_client(),
                     ),
                 )
                 .await?
@@ -349,7 +351,8 @@ impl<'a> Source<'a> {
         } else {
             None
         };
-        let client = https_client()
+        let client = http_client()
+            .https_only(true)
             .connect_timeout(request_timeout.min(Duration::from_secs(10)))
             .read_timeout(request_timeout)
             .build()?;
@@ -463,17 +466,17 @@ impl<'a> Source<'a> {
     }
 }
 
-/// Require HTTPS for source and issuer requests and any redirects they follow.
-fn https_client() -> ClientBuilder {
-    let client = Client::builder().https_only(true);
+/// Create a client builder that trusts the mock server certificate in tests.
+fn http_client() -> ClientBuilder {
+    let client = Client::builder();
     #[cfg(test)]
     let client = tls_test::trust_test_certificate(client);
     client
 }
 
-/// Accept HTTPS base URLs without embedded credentials, queries or fragments.
-fn validate_url(url: &Url, field: &'static str) -> Result<(), Error> {
-    if url.scheme() == "https"
+/// Accept HTTPS base URLs, or HTTP when enabled, without embedded credentials, queries or fragments.
+fn validate_url(url: &Url, field: &'static str, allow_http: bool) -> Result<(), Error> {
+    if (url.scheme() == "https" || (allow_http && url.scheme() == "http"))
         && url.host().is_some()
         && url.username().is_empty()
         && url.password().is_none()

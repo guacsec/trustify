@@ -176,6 +176,69 @@ async fn source_rejects_plain_http_and_downgrade_redirects() -> anyhow::Result<(
     Ok(())
 }
 
+#[test(tokio::test)]
+async fn oidc_http_opt_in_allows_tokens_but_rejects_http_source() -> anyhow::Result<()> {
+    let server = MockServer::start().await?;
+    let http = wiremock::MockServer::start().await;
+    let issuer = format!("{}/issuer", http.uri());
+    let mut config = configuration(&server, "sbom");
+    config["trustify"]["oidc"] = json!({
+        "issuerUrl": issuer,
+        "clientId": "client",
+        "clientSecret": { "type": "inline", "value": "secret" },
+        "allowHttp": true
+    });
+    let mut insecure_source = config.clone();
+    insecure_source["trustify"]["source"] = json!(http.uri());
+    let insecure_source = parse_configuration(insecure_source)?;
+    let credentials = CredentialConfig::default();
+    assert!(matches!(
+        Source::new(&insecure_source, &credentials).await,
+        Err(Error::Url("source"))
+    ));
+
+    Mock::given(method("GET"))
+        .and(path("/issuer/.well-known/openid-configuration"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "issuer": issuer,
+            "authorization_endpoint": format!("{issuer}/authorize"),
+            "token_endpoint": format!("{issuer}/token"),
+            "jwks_uri": format!("{issuer}/jwks"),
+            "response_types_supported": ["code"]
+        })))
+        .expect(1)
+        .mount(&http)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/issuer/jwks"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "keys": [] })))
+        .expect(1)
+        .mount(&http)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/issuer/token"))
+        .and(body_string("grant_type=client_credentials"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "test-token",
+            "token_type": "Bearer",
+            "expires_in": 300
+        })))
+        .expect(1)
+        .mount(&http)
+        .await;
+    list("/source/api/v3/sbom", "sbom_id", "", 100)
+        .and(header("authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": [] })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let config = parse_configuration(config)?;
+    let mut source = Source::new(&config, &credentials).await?;
+    assert!(source.list("", None).await?.is_empty());
+    Ok(())
+}
+
 #[test_context(TrustifyContext)]
 #[test(tokio::test)]
 async fn imports_all_pages_and_downloads_only_missing_sboms(
