@@ -8524,6 +8524,11 @@ components:
       - clientId
       - clientSecret
       properties:
+        allowHttp:
+          type: boolean
+          description: |-
+            Allow a plain HTTP issuer. This is dangerous on untrusted networks because
+            client credentials and tokens can be intercepted and discovery can be tampered with.
         clientId:
           type: string
         clientSecret:

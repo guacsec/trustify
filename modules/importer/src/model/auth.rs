@@ -188,6 +188,10 @@ pub struct Oidc {
     pub client_id: String,
     /// Prefer an environment or file credential reference for production.
     pub client_secret: CredentialSource,
+    /// Allow a plain HTTP issuer. This is dangerous on untrusted networks because
+    /// client credentials and tokens can be intercepted and discovery can be tampered with.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_http: bool,
 }
 
 impl Oidc {
@@ -203,7 +207,7 @@ impl Oidc {
             issuer_url: self.issuer_url.to_string(),
             refresh_before: Duration::from_secs(30).into(),
             tls_insecure: false,
-            allow_http: false,
+            allow_http: self.allow_http,
             scope: None,
         })
     }
@@ -214,6 +218,7 @@ impl Debug for Oidc {
         f.debug_struct("Oidc")
             .field("issuer_url", &self.issuer_url)
             .field("client_id", &self.client_id)
+            .field("allow_http", &self.allow_http)
             .finish_non_exhaustive()
     }
 }
