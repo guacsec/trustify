@@ -1,24 +1,25 @@
 use sea_query::{Expr, ExprTrait, IntoColumnRef, SimpleExpr, Value};
 
-/// `IS [NOT] TRUE/FALSE` that emits a literal, not a bound parameter.
+/// `IS [NOT] TRUE/FALSE` that emits a literal `TRUE`/`FALSE`, not a bound `$n`.
 ///
-/// `Expr::col(..).is_not(true)` via `sea_query` binds `TRUE` as `$n`, which Postgres
-/// rejects after `IS [NOT]` (expects literal `TRUE`/`FALSE`). This uses `Constant` to
-/// emit `IS NOT TRUE` literally, matching the partial index `WHERE deprecated IS NOT TRUE`.
-pub trait IsNotBoolExt: IntoColumnRef + Sized {
-    /// `"<col> IS NOT <bool>"` with a literal `TRUE`/`FALSE`.
-    fn is_not(self, value: bool) -> SimpleExpr {
-        Expr::col(self)
-            .is_not(Expr::Constant(Value::Bool(Some(value))))
-            .into()
-    }
-
+/// `Expr::col(..).is_not(true)` via `sea_query` / `sea_orm` binds `TRUE` as a `$n`
+/// placeholder (`IS NOT $1`), which Postgres rejects after `IS [NOT]` (it requires a
+/// literal). This uses `Constant` (inline `TRUE`/`FALSE` via `prepare_constant`) to
+/// emit `"<col> IS NOT TRUE"` literally with proper quoting via `Expr::col`.
+pub trait IsBoolExt: IntoColumnRef + Sized {
     /// `"<col> IS <bool>"` with a literal `TRUE`/`FALSE`.
     fn is(self, value: bool) -> SimpleExpr {
         Expr::col(self)
             .is(Expr::Constant(Value::Bool(Some(value))))
             .into()
     }
+
+    /// `"<col> IS NOT <bool>"` with a literal `TRUE`/`FALSE`.
+    fn is_not(self, value: bool) -> SimpleExpr {
+        Expr::col(self)
+            .is_not(Expr::Constant(Value::Bool(Some(value))))
+            .into()
+    }
 }
 
-impl<T: IntoColumnRef> IsNotBoolExt for T {}
+impl<T: IntoColumnRef> IsBoolExt for T {}
