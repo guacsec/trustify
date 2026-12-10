@@ -10170,6 +10170,7 @@ dependencies = [
  "cvss-rs",
  "deepsize",
  "log",
+ "regex",
  "rstest",
  "schemars 1.2.3",
  "sea-orm",
