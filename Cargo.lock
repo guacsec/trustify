@@ -3825,9 +3825,9 @@ dependencies = [
 
 [[package]]
 name = "granit-parser"
-version = "2.2.0"
+version = "3.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bd04d0d9c7079b416b458d2317aea4aa964c81938cb7c20f559758c4f422dc8"
+checksum = "a5881e6505660c4aed7f51996c1de13aa09c1e9a61a09ab30132ed870bb26368"
 dependencies = [
  "arraydeque",
  "smallvec",
@@ -5865,6 +5865,26 @@ name = "openid"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4de5fcf3e6e45c731d30ea7a528a17a5f52f7a4bb78e07dda50b847e15fac448"
+dependencies = [
+ "base64 0.22.1",
+ "biscuit",
+ "chrono",
+ "getrandom 0.4.4",
+ "hmac-sha256",
+ "mime",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+ "validator",
+]
+
+[[package]]
+name = "openid"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d92f62c01cb19c6e3dbf34c84e4b0c774bcfbaa179b6397339754da145497bd7"
 dependencies = [
  "base64 0.22.1",
  "biscuit",
@@ -8344,9 +8364,9 @@ dependencies = [
 
 [[package]]
 name = "serde-saphyr"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
+checksum = "cc57e92db721674b093ae5f4381b58270e51703cb03c967c9b9cbb3a3195fe58"
 dependencies = [
  "annotate-snippets 0.12.18",
  "base64 0.23.1",
@@ -9950,7 +9970,7 @@ dependencies = [
  "futures-util",
  "jsonpath-rust",
  "log",
- "openid",
+ "openid 0.26.0",
  "reqwest 0.13.5",
  "rstest",
  "schemars 1.2.3",
@@ -11239,7 +11259,7 @@ dependencies = [
  "jiff 1.1.0",
  "log",
  "lzma-rust2 0.25.0",
- "openid",
+ "openid 0.25.0",
  "pem",
  "reqwest 0.13.5",
  "sequoia-openpgp",
