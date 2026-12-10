@@ -4,6 +4,7 @@ pub mod chunk;
 pub mod limiter;
 pub mod multi_model;
 pub mod pagination_cache;
+pub mod predicate;
 pub mod query;
 pub mod rds_iam;
 

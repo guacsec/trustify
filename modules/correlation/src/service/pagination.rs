@@ -6,7 +6,7 @@ use sea_orm::{
     sea_query::{Expr, Order},
 };
 use trustify_common::{
-    db::{limiter::LimiterTrait, pagination_cache::PaginationCache},
+    db::{limiter::LimiterTrait, pagination_cache::PaginationCache, predicate::IsNotBoolExt},
     model::{PaginatedResults, Pagination},
 };
 
@@ -100,8 +100,7 @@ fn eligible_evidence(sbom_id: Uuid) -> Select<correlation_evidence_detail::Entit
                     correlation_evidence_detail::Entity,
                     correlation_evidence_detail::Column::AdvisoryId,
                 )))
-                // `IS NOT TRUE` must be literal to match partial index `not_deprecated WHERE deprecated IS NOT TRUE`; `is_not(true)` emits `IS NOT $n` which Postgres rejects
-                .filter(Expr::cust("advisory.deprecated IS NOT TRUE"))
+                .filter((advisory::Entity, advisory::Column::Deprecated).is_not(true))
                 .into_query(),
         ))
 }

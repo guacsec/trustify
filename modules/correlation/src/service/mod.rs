@@ -26,7 +26,7 @@ use std::{
 };
 use tracing::{Instrument, info_span, instrument};
 use trustify_common::{
-    db::{chunk::chunked_with, sql},
+    db::{chunk::chunked_with, predicate::IsNotBoolExt, sql},
     purl::Purl,
 };
 use trustify_entity::{
@@ -136,8 +136,7 @@ impl QueryMetadata {
                     .select_only()
                     .column(advisory::Column::Id)
                     .filter(advisory::Column::Id.is_in(ids))
-                    // `IS NOT TRUE` must be literal to match partial index `not_deprecated WHERE deprecated IS NOT TRUE`; `is_not(true)` emits `IS NOT $n` which Postgres rejects
-                    .filter(Expr::cust("advisory.deprecated IS NOT TRUE"))
+                    .filter((advisory::Entity, advisory::Column::Deprecated).is_not(true))
                     .into_tuple::<Uuid>()
                     .all(connection)
                     .instrument(info_span!("loading eligible advisories"))
