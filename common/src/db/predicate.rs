@@ -1,4 +1,4 @@
-use sea_query::{Expr, ExprTrait, IntoColumnRef, SimpleExpr, Value};
+use sea_query::{Expr, ExprTrait, IntoColumnRef};
 
 /// `IS [NOT] TRUE/FALSE` that emits a literal `TRUE`/`FALSE`, not a bound `$n`.
 ///
@@ -8,17 +8,14 @@ use sea_query::{Expr, ExprTrait, IntoColumnRef, SimpleExpr, Value};
 /// emit `"<col> IS NOT TRUE"` literally with proper quoting via `Expr::col`.
 pub trait IsBoolExt: IntoColumnRef + Sized {
     /// `"<col> IS <bool>"` with a literal `TRUE`/`FALSE`.
-    fn is(self, value: bool) -> SimpleExpr {
-        Expr::col(self)
-            .is(Expr::Constant(Value::Bool(Some(value))))
-            .into()
+    fn is(self, value: bool) -> Expr {
+        Expr::col(self).is(Expr::Constant(value.into()))
     }
 
     /// `"<col> IS NOT <bool>"` with a literal `TRUE`/`FALSE`.
-    fn is_not(self, value: bool) -> SimpleExpr {
-        Expr::col(self)
-            .is_not(Expr::Constant(Value::Bool(Some(value))))
-            .into()
+    #[allow(clippy::wrong_self_convention)] // Matches SeaQuery's consuming expression builder.
+    fn is_not(self, value: bool) -> Expr {
+        Expr::col(self).is_not(Expr::Constant(value.into()))
     }
 }
 
