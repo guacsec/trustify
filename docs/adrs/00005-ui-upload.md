@@ -16,7 +16,7 @@ stuck. Having ingress stacks, like OCP, AWS, etc., it is easy to run into "reque
 reliable feedback on the HTTP channel.
 
 To improve the situation for the UI, the idea is to create a stateful upload API. Allowing the requester to
-initiate an upload, drop off the file on the backend side, and then offer some way to check for progres and outcome.
+initiate an upload, drop off the file on the backend side, and then offer some way to check for progress and outcome.
 
 While this may work with any command line tool or custom client too, the intention is to design this API for the
 UI (console) use case.

@@ -252,6 +252,6 @@ postgres configuration (and/or connect to a dedicated read only postgres replica
 
 The default performance profile of graphmap should be biased toward multiple concurrent read access - loading graph into a hashmap will lock it.
 
-It should be possible to parallise the loading and querying of multiple graphs in hashmap.
+It should be possible to parallelise the loading and querying of multiple graphs in hashmap.
 
 It should be possible to use https://crates.io/crates/lru to limit number of graphs in hashmap.
