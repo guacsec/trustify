@@ -131,6 +131,7 @@ mod m0002830_incremental_verdict_groups;
 mod m0002840_evidence_detail_context_set;
 mod m0002850_correlation_processing;
 mod m0002860_advisory_deprecated_not_null;
+mod m0002870_adv_vuln_score_vulnerability_id_index;
 
 pub trait MigratorExt: Send {
     fn build_migrations() -> Migrations;
@@ -277,6 +278,7 @@ impl MigratorExt for Migrator {
             .normal(m0002840_evidence_detail_context_set::Migration)
             .normal(m0002850_correlation_processing::Migration)
             .normal(m0002860_advisory_deprecated_not_null::Migration)
+            .normal(m0002870_adv_vuln_score_vulnerability_id_index::Migration)
     }
 }
 
