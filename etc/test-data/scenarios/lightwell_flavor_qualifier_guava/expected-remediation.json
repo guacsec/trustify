@@ -1,0 +1,642 @@
+{
+  "advisories": [
+    "advisories/CVE-2018-10237.cve.json",
+    "advisories/CVE-2020-8908.cve.json",
+    "advisories/CVE-2023-2976.cve.json",
+    "advisories/CVE-2026-102554.cve.json",
+    "advisories/GHSA-5mg8-w23w-74h3.json",
+    "advisories/GHSA-7g45-4rm6-3mm3.json",
+    "advisories/GHSA-mvr2-9pj6-7w5j.json",
+    "advisories/GHSA-xxph-c9ww-hj94.json",
+    "advisories/RHLW-2026-027c7c2e848a6613.json",
+    "advisories/RHLW-2026-19a4c1f478f28da2.json",
+    "advisories/RHLW-2026-2659983f02741e63.json",
+    "advisories/RHLW-2026-5a7d550c5b5ddb59.json",
+    "advisories/RHLW-2026-5c305d26ad407498.json",
+    "advisories/RHLW-2026-650b83ecb6900404.json",
+    "advisories/RHLW-2026-688eb055fb69a082.json",
+    "advisories/RHLW-2026-739102fc575f2927.json",
+    "advisories/RHLW-2026-a17aafb21bdd3161.json",
+    "advisories/RHLW-2026-beae96651cf48d01.json",
+    "advisories/RHLW-2026-ec31891abee5e153.json"
+  ],
+  "sboms": {
+    "sbom_19_0.cdx.json": {
+      "guava-19_0": {
+        "purl": "pkg:maven/com.google.guava/guava@19.0",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "19.0.0.rhlw-00001",
+          "remediated_cves": [
+            "CVE-2018-10237",
+            "CVE-2023-2976",
+            "CVE-2026-102554"
+          ],
+          "unremediated_cves": [
+            "CVE-2020-8908"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "affected",
+            "lw_fixed": [
+              "19.0.0.rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "24.1.1-android"
+            ]
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "affected",
+            "lw_fixed": [
+              "19.0.0.rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [
+              "19.0.0.rhlw-00001",
+              "32.0.0.jre-rhlw-00001",
+              "32.0.1.jre-rhlw-00001",
+              "32.1.2.jre-rhlw-00001",
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_19_0_0_rhlw_00001.cdx.json": {
+      "guava-19_0_0_rhlw_00001": {
+        "purl": "pkg:maven/com.google.guava/guava@19.0.0.rhlw-00001",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2018-10237",
+            "CVE-2023-2976",
+            "CVE-2026-102554"
+          ],
+          "unremediated_cves": [
+            "CVE-2020-8908"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "24.1.1-android"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-102554": {
+            "status": "fixed",
+            "lw_fixed": [
+              "32.0.0.jre-rhlw-00001",
+              "32.0.1.jre-rhlw-00001",
+              "32.1.2.jre-rhlw-00001",
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ],
+            "display": "Applied"
+          }
+        }
+      }
+    },
+    "sbom_28_2_jre.cdx.json": {
+      "guava-28_2_jre": {
+        "purl": "pkg:maven/com.google.guava/guava@28.2-jre",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "28.2.0.jre-rhlw-00001",
+          "remediated_cves": [
+            "CVE-2023-2976",
+            "CVE-2026-102554"
+          ],
+          "unremediated_cves": [
+            "CVE-2020-8908"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "affected",
+            "lw_fixed": [
+              "28.2.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [
+              "28.2.0.jre-rhlw-00001",
+              "32.0.0.jre-rhlw-00001",
+              "32.0.1.jre-rhlw-00001",
+              "32.1.2.jre-rhlw-00001",
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_28_2_0_jre_rhlw_00001.cdx.json": {
+      "guava-28_2_0_jre_rhlw_00001": {
+        "purl": "pkg:maven/com.google.guava/guava@28.2.0.jre-rhlw-00001",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2023-2976",
+            "CVE-2026-102554"
+          ],
+          "unremediated_cves": [
+            "CVE-2020-8908"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-102554": {
+            "status": "fixed",
+            "lw_fixed": [
+              "32.0.0.jre-rhlw-00001",
+              "32.0.1.jre-rhlw-00001",
+              "32.1.2.jre-rhlw-00001",
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ],
+            "display": "Applied"
+          }
+        }
+      }
+    },
+    "sbom_30_1_1_android.cdx.json": {
+      "guava-30_1_1_android": {
+        "purl": "pkg:maven/com.google.guava/guava@30.1.1-android",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "30.1.1.android-rhlw-00002",
+          "remediated_cves": [
+            "CVE-2023-2976"
+          ],
+          "unremediated_cves": [
+            "CVE-2020-8908",
+            "CVE-2026-102554"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "affected",
+            "lw_fixed": [
+              "30.1.1.android-rhlw-00001",
+              "30.1.1.android-rhlw-00002"
+            ],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_30_1_1_android_rhlw_00001.cdx.json": {
+      "guava-30_1_1_android_rhlw_00001": {
+        "purl": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "30.1.1.android-rhlw-00002",
+          "remediated_cves": [
+            "CVE-2023-2976"
+          ],
+          "unremediated_cves": [
+            "CVE-2020-8908",
+            "CVE-2026-102554"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [
+              "30.1.1.android-rhlw-00002"
+            ],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_30_1_1_android_rhlw_00002.cdx.json": {
+      "guava-30_1_1_android_rhlw_00002": {
+        "purl": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2023-2976"
+          ],
+          "unremediated_cves": [
+            "CVE-2020-8908",
+            "CVE-2026-102554"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_30_1_1_jre.cdx.json": {
+      "guava-30_1_1_jre": {
+        "purl": "pkg:maven/com.google.guava/guava@30.1.1-jre",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2020-8908",
+            "CVE-2023-2976",
+            "CVE-2026-102554"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2023-2976": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "32.0.0-android"
+            ]
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [
+              "32.0.0.jre-rhlw-00001",
+              "32.0.1.jre-rhlw-00001",
+              "32.1.2.jre-rhlw-00001",
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_32_0_0_android.cdx.json": {
+      "guava-32_0_0_android": {
+        "purl": "pkg:maven/com.google.guava/guava@32.0.0-android",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-102554"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_32_0_0_jre.cdx.json": {
+      "guava-32_0_0_jre": {
+        "purl": "pkg:maven/com.google.guava/guava@32.0.0-jre",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "32.0.0.jre-rhlw-00001",
+          "remediated_cves": [
+            "CVE-2026-102554"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [
+              "32.0.0.jre-rhlw-00001",
+              "32.0.1.jre-rhlw-00001",
+              "32.1.2.jre-rhlw-00001",
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_33_2_1_jre.cdx.json": {
+      "guava-33_2_1_jre": {
+        "purl": "pkg:maven/com.google.guava/guava@33.2.1-jre",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "33.2.1.jre-rhlw-00001",
+          "remediated_cves": [
+            "CVE-2026-102554"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-102554": {
+            "status": "affected",
+            "lw_fixed": [
+              "33.2.1.jre-rhlw-00001",
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_33_2_1_jre_rhlw_00001.cdx.json": {
+      "guava-33_2_1_jre_rhlw_00001": {
+        "purl": "pkg:maven/com.google.guava/guava@33.2.1.jre-rhlw-00001",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2026-102554"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-102554": {
+            "status": "fixed",
+            "lw_fixed": [
+              "33.3.1.jre-rhlw-00001",
+              "33.5.0.jre-rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "33.7.2-android"
+            ],
+            "display": "Applied"
+          }
+        }
+      }
+    },
+    "sbom_33_7_2_jre.cdx.json": {
+      "guava-33_7_2_jre": {
+        "purl": "pkg:maven/com.google.guava/guava@33.7.2-jre",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2018-10237": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2020-8908": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-2976": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-102554": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          }
+        }
+      }
+    }
+  }
+}
