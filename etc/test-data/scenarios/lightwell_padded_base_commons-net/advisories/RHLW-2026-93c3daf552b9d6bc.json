@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.9.0",
+  "id": "RHLW-2026-93c3daf552b9d6bc",
+  "published": "2026-10-08T19:45:24Z",
+  "modified": "2026-11-25T18:00:58Z",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N"
+    }
+  ],
+  "references": [
+    {
+      "url": "https://lists.apache.org/thread/o6yn9r9x6s94v97264hmgol1sf48mvx7",
+      "type": "REPORT"
+    },
+    {
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-37533",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-cgp8-4m63-fhh5",
+      "type": "ADVISORY"
+    }
+  ],
+  "summary": "Lightwell Security Advisory: commons-net 2.0.0.rhlw-00001",
+  "details": "Red Hat Lightwell has released commons-net:commons-net 2.0.0.rhlw-00001 with a backported security fix.\n\nCVE-2021-37533: Prior to Apache Commons Net 3.9.0, Net's FTP client trusts the host from PASV response by default. A malicious server can redirect the Commons Net code to use a different host, but the user has to connect to the malicious server in the first place. This may lead to leakage of information about services running on the private network of the client. The default in version 3.9.0 is now false to ignore such hosts, as cURL does. See https://issues.apache.org/jira/browse/NET-711.\n\nThis patched artifact is a drop-in replacement for commons-net:commons-net 2.0 from Maven Central.",
+  "upstream": [
+    "CVE-2021-37533",
+    "GHSA-cgp8-4m63-fhh5"
+  ],
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "Red Hat Lightwell:Maven",
+        "name": "commons-net:commons-net",
+        "purl": "pkg:maven/commons-net/commons-net"
+      },
+      "versions": [
+        "2.0"
+      ],
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "2.0.0.rhlw-00001"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "lightwell": {
+          "backport_base_version": "2.0",
+          "remediated_version": "2.0.0.rhlw-00001",
+          "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+        }
+      }
+    }
+  ],
+  "credits": [
+    {
+      "name": "Red Hat Lightwell",
+      "type": "REMEDIATION_DEVELOPER"
+    }
+  ]
+}

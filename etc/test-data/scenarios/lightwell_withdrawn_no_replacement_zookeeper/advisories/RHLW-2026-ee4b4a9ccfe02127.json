@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.9.0",
+  "id": "RHLW-2026-ee4b4a9ccfe02127",
+  "published": "2026-10-12T19:53:27Z",
+  "modified": "2026-10-27T21:27:53Z",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N"
+    }
+  ],
+  "references": [
+    {
+      "url": "https://repo.maven.apache.org/maven2",
+      "type": "WEB"
+    },
+    {
+      "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2023/44xxx/CVE-2023-44981.json",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://lists.apache.org/thread/wf0yrk84dg1942z1o74kd8nycg6pgm5b",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-44981",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-7286-pgfv-vxvh",
+      "type": "ADVISORY"
+    }
+  ],
+  "summary": "Lightwell Security Advisory: zookeeper 3.5.8.rhlw-00001",
+  "details": "Red Hat Lightwell has released org.apache.zookeeper:zookeeper 3.5.8.rhlw-00001 with a backported security fix.\n\nCVE-2023-44981: Apache ZooKeeper: Authorization bypass in SASL Quorum Peer Authentication\n\nThis patched artifact is a drop-in replacement for org.apache.zookeeper:zookeeper 3.5.8 from Maven Central.",
+  "upstream": [
+    "CVE-2023-44981",
+    "GHSA-7286-pgfv-vxvh"
+  ],
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "Red Hat Lightwell:Maven",
+        "name": "org.apache.zookeeper:zookeeper",
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper"
+      },
+      "versions": [
+        "3.5.8"
+      ],
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "3.5.8"
+            },
+            {
+              "fixed": "3.5.8.rhlw-00001"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "lightwell": {
+          "backport_base_version": "3.5.8",
+          "remediated_version": "3.5.8.rhlw-00001",
+          "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+        }
+      }
+    }
+  ],
+  "credits": [
+    {
+      "name": "Red Hat Lightwell",
+      "type": "REMEDIATION_DEVELOPER"
+    }
+  ]
+}

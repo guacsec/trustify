@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:32_0_0_android-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-guava-32_0_0_android",
+      "type": "application",
+      "name": "guava-32_0_0_android",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "guava-32_0_0_android",
+      "type": "library",
+      "name": "guava",
+      "version": "32.0.0-android",
+      "purl": "pkg:maven/com.google.guava/guava@32.0.0-android"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-guava-32_0_0_android",
+      "dependsOn": [
+        "guava-32_0_0_android"
+      ]
+    }
+  ]
+}

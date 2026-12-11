@@ -1,0 +1,1304 @@
+{
+  "advisories": [
+    "advisories/CVE-2019-0201.cve.json",
+    "advisories/CVE-2023-44981.cve.json",
+    "advisories/CVE-2024-23944.cve.json",
+    "advisories/CVE-2024-51504.cve.json",
+    "advisories/CVE-2025-58457.cve.json",
+    "advisories/CVE-2026-24281.cve.json",
+    "advisories/CVE-2026-24308.cve.json",
+    "advisories/CVE-2026-59739.cve.json",
+    "advisories/CVE-2026-59969.cve.json",
+    "advisories/CVE-2026-79993.cve.json",
+    "advisories/CVE-2026-84439.cve.json",
+    "advisories/CVE-2026-84501.cve.json",
+    "advisories/GHSA-2hmj-97jw-28jh.json",
+    "advisories/GHSA-2hw2-62cp-p9p7.json",
+    "advisories/GHSA-7286-pgfv-vxvh.json",
+    "advisories/GHSA-7xrh-hqfc-g7qr.json",
+    "advisories/GHSA-crhr-qqj8-rpxc.json",
+    "advisories/GHSA-g93m-8x6h-g5gv.json",
+    "advisories/GHSA-r978-9m6m-6gm6.json",
+    "advisories/RHLW-2026-1716354e811dcc0a.json",
+    "advisories/RHLW-2026-19f4511248f79d69.json",
+    "advisories/RHLW-2026-27cc0b801a76f59b.json",
+    "advisories/RHLW-2026-29290bdc0b7d8664.json",
+    "advisories/RHLW-2026-67695bc80de4b2e2.json",
+    "advisories/RHLW-2026-94bfc0f50bbf8711.json",
+    "advisories/RHLW-2026-ee4b4a9ccfe02127.json"
+  ],
+  "sboms": {
+    "sbom_3_4_14.cdx.json": {
+      "zookeeper-3_4_14": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2023-44981",
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.7.2",
+              "3.8.3",
+              "3.9.1"
+            ]
+          },
+          "CVE-2024-23944": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00003",
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_4_14_rhlw_00001.cdx.json": {
+      "zookeeper-3_4_14_rhlw_00001": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14.rhlw-00001",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2023-44981",
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.7.2",
+              "3.8.3",
+              "3.9.1"
+            ]
+          },
+          "CVE-2024-23944": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00003",
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_5_9.cdx.json": {
+      "zookeeper-3_5_9": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.5.9",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "3.5.9.rhlw-00001",
+          "remediated_cves": [
+            "CVE-2023-44981"
+          ],
+          "unremediated_cves": [
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.5.9.rhlw-00001"
+            ],
+            "upstream_fixed": [
+              "3.7.2",
+              "3.8.3",
+              "3.9.1"
+            ]
+          },
+          "CVE-2024-23944": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00003",
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_5_9_rhlw_00001.cdx.json": {
+      "zookeeper-3_5_9_rhlw_00001": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.5.9.rhlw-00001",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2023-44981"
+          ],
+          "unremediated_cves": [
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.7.2",
+              "3.8.3",
+              "3.9.1"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2024-23944": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00003",
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_7_2.cdx.json": {
+      "zookeeper-3_7_2": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.7.2",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-23944": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": [
+              "3.8.4",
+              "3.9.2"
+            ]
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00003",
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": []
+          }
+        }
+      }
+    },
+    "sbom_3_8_3.cdx.json": {
+      "zookeeper-3_8_3": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "3.8.3.rhlw-00015",
+          "remediated_cves": [
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-23944": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": [
+              "3.8.4",
+              "3.9.2"
+            ]
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00003",
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ]
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ]
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_8_3_rhlw_00003.cdx.json": {
+      "zookeeper-3_8_3_rhlw_00003": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "3.8.3.rhlw-00015",
+          "remediated_cves": [
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-23944": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": [
+              "3.8.4",
+              "3.9.2"
+            ]
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "fixed",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015"
+            ],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ]
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.8.3.rhlw-00015",
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_8_3_rhlw_00015.cdx.json": {
+      "zookeeper-3_8_3_rhlw_00015": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00015",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2024-23944",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-23944": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.8.4",
+              "3.9.2"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Not affected (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-24308": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-59739": {
+            "status": "fixed",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-59969": {
+            "status": "fixed",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-79993": {
+            "status": "fixed",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-84439": {
+            "status": "fixed",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ],
+            "display": "Applied"
+          },
+          "CVE-2026-84501": {
+            "status": "fixed",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ],
+            "display": "Applied"
+          }
+        }
+      }
+    },
+    "sbom_3_9_2.cdx.json": {
+      "zookeeper-3_9_2": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.9.2",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2024-51504",
+            "CVE-2025-58457",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-23944": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-51504": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.9.3"
+            ]
+          },
+          "CVE-2025-58457": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.9.4"
+            ]
+          },
+          "CVE-2026-24281": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ]
+          },
+          "CVE-2026-24308": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "3.8.6",
+              "3.9.5"
+            ]
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_9_5.cdx.json": {
+      "zookeeper-3_9_5": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.9.5",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "3.9.5.rhlw-00008",
+          "remediated_cves": [
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-23944": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-24308": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-59739": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-59969": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-79993": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84439": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          },
+          "CVE-2026-84501": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.9.5.rhlw-00008"
+            ],
+            "upstream_fixed": [
+              "3.8.7",
+              "3.9.6"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_3_9_5_rhlw_00008.cdx.json": {
+      "zookeeper-3_9_5_rhlw_00008": {
+        "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.9.5.rhlw-00008",
+        "remediation_report": {
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2019-0201": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-44981": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-23944": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2024-51504": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2025-58457": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-24281": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-24308": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2026-59739": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-59969": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-79993": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-84439": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-84501": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          }
+        }
+      }
+    }
+  }
+}

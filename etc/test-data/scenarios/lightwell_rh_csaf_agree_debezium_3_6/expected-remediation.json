@@ -1,0 +1,162 @@
+{
+  "advisories": [
+    "advisories/CVE-2026-55856.cve.json",
+    "advisories/CVE-2026-55857.cve.json",
+    "advisories/CVE-2026-55858.cve.json",
+    "advisories/GHSA-g9jj-cgmh-9f38.json",
+    "advisories/GHSA-qxvw-fvwx-5cp7.json",
+    "advisories/GHSA-xvr9-35cr-46v9.json",
+    "advisories/RHLW-2026-7e41b237dd570c9f.json",
+    "advisories/RHLW-2026-960f6729dc0b7204.json",
+    "advisories/rhsa-cve-2026-55856.json",
+    "advisories/rhsa-cve-2026-55857.json",
+    "advisories/rhsa-cve-2026-55858.json"
+  ],
+  "sboms": {
+    "rhint-debezium-3.6.spdx.json": {
+      "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar": {
+        "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=jar",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-55856",
+            "CVE-2026-55857",
+            "CVE-2026-55858"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2026-55856": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.5.8.rhlw-00003",
+              "3.5.8.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.7.14",
+              "3.3.5",
+              "3.4.3",
+              "3.5.9"
+            ],
+            "red_hat_csaf": "known_affected (Red Hat build of Debezium 3, cpe:/a:redhat:debezium:3)"
+          },
+          "CVE-2026-55857": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.5.8.rhlw-00003",
+              "3.5.8.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.7.14",
+              "3.3.5",
+              "3.4.3",
+              "3.5.9"
+            ],
+            "red_hat_csaf": "known_affected (Red Hat build of Debezium 3, cpe:/a:redhat:debezium:3)"
+          },
+          "CVE-2026-55858": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.5.8.rhlw-00003",
+              "3.5.8.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.7.14",
+              "3.3.5",
+              "3.4.3",
+              "3.5.9"
+            ],
+            "red_hat_csaf": "known_affected (Red Hat build of Debezium 3, cpe:/a:redhat:debezium:3)"
+          }
+        }
+      },
+      "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom": {
+        "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=pom",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-55856",
+            "CVE-2026-55857",
+            "CVE-2026-55858"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2026-55856": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.5.8.rhlw-00003",
+              "3.5.8.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.7.14",
+              "3.3.5",
+              "3.4.3",
+              "3.5.9"
+            ],
+            "red_hat_csaf": "known_affected (Red Hat build of Debezium 3, cpe:/a:redhat:debezium:3)"
+          },
+          "CVE-2026-55857": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.5.8.rhlw-00003",
+              "3.5.8.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.7.14",
+              "3.3.5",
+              "3.4.3",
+              "3.5.9"
+            ],
+            "red_hat_csaf": "known_affected (Red Hat build of Debezium 3, cpe:/a:redhat:debezium:3)"
+          },
+          "CVE-2026-55858": {
+            "status": "affected",
+            "lw_fixed": [
+              "3.5.8.rhlw-00003",
+              "3.5.8.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.7.14",
+              "3.3.5",
+              "3.4.3",
+              "3.5.9"
+            ],
+            "red_hat_csaf": "known_affected (Red Hat build of Debezium 3, cpe:/a:redhat:debezium:3)"
+          }
+        }
+      },
+      "SPDXRef-b810703c059e3930fe72fc32674f35c28ceeb7b9467778031e5b7ad3e9044f41-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.9.redhat-00001-type-jar": {
+        "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=jar",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": []
+        },
+        "vulnerabilities": {
+          "CVE-2026-55856": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)",
+            "red_hat_csaf": "no statement for Red Hat build of Debezium 3 (fixed only for Red Hat build of Quarkus 3.27.6, cpe:/a:redhat:quarkus:3.27::el8)"
+          },
+          "CVE-2026-55857": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)",
+            "red_hat_csaf": "no statement for Red Hat build of Debezium 3 (fixed only for Red Hat build of Quarkus 3.27.6, cpe:/a:redhat:quarkus:3.27::el8)"
+          },
+          "CVE-2026-55858": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)",
+            "red_hat_csaf": "no statement for Red Hat build of Debezium 3 (fixed only for Red Hat build of Quarkus 3.27.6, cpe:/a:redhat:quarkus:3.27::el8)"
+          }
+        }
+      }
+    }
+  }
+}
