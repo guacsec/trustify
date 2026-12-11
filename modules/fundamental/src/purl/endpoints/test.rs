@@ -35,7 +35,7 @@ use std::{
 use test_context::test_context;
 use test_log::test;
 use tokio::{task::yield_now, time::timeout, try_join};
-use tracing::instrument::WithSubscriber;
+use tracing::{Subscriber, instrument::WithSubscriber, span};
 use tracing_subscriber::{Layer, layer::Context, prelude::*};
 use trustify_common::{
     db::{Database, pagination_cache::PaginationCache},
@@ -3343,19 +3343,23 @@ fn report_lightwell_fix(id: &str, cves: &[&str], introduced: &str, fixed: &str) 
 /// Fixing-source recovery preserves the interval semantics used by native OSV ingestion.
 #[test_context(TrustifyContext)]
 #[rstest]
-#[case::known("2.17.3", false, false)]
-#[case::known_limit("2.17.3", true, false)]
-#[case::literal_empty_bound("", false, false)]
-#[case::explicit_versions("2.17.3", false, true)]
-#[case::explicit_versions_limit("2.17.3", true, true)]
+#[case::known("2.17.3", false, false, true)]
+#[case::known_limit("2.17.3", true, false, true)]
+#[case::literal_empty_bound("", false, false, true)]
+#[case::explicit_versions("2.17.3", false, true, true)]
+#[case::explicit_versions_limit("2.17.3", true, true, true)]
+#[case::explicit_zero("0", false, true, true)]
+#[case::explicit_zero_limit("0", true, true, true)]
+#[case::missing_nonzero("2.17.2", false, true, false)]
 #[test_log::test(actix_web::test)]
 async fn recommend_report_preserves_native_fixing_intervals(
     ctx: &TrustifyContext,
     #[case] introduced: &str,
     #[case] limit: bool,
     #[case] explicit_versions: bool,
+    #[case] applicable: bool,
 ) -> anyhow::Result<()> {
-    // Given an applicable native interval, including ignored limit events and literal empty bounds.
+    // Given native intervals with ignored limits, literal empty bounds, and explicit versions.
     let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
     let fixed = "2.17.3.rhlw-00006";
     let mut doc = report_lightwell_fix(
@@ -3385,16 +3389,20 @@ async fn recommend_report_preserves_native_fixing_intervals(
     // When the report proves the selected exact fixed row's originating affected interval.
     let report = recommend_report_req(&app, &[id]).await;
 
-    // Then native-applicable evidence retains its target, provenance, membership and distinct counts.
-    assert_eq!(
-        report["packages"],
+    // Then only applicable evidence contributes its exact target, provenance, membership and counts.
+    let expected_packages = if applicable {
         json!([{"purl": input, "recommended_purl": format!("pkg:maven/com.fasterxml.jackson.core/jackson-core@{fixed}"), "advisory_id": "RHLW-native-interval", "vulnerabilities": ["CVE-2099-80677"], "found_in": [id]}])
-    );
+    } else {
+        json!([])
+    };
+    let count = usize::from(applicable);
+    assert_eq!(report["packages"], expected_packages);
     assert_eq!(
         report["impact_summary"],
-        json!({"sboms_with_recommendations": 1, "addressable_packages": 1})
+        json!({"sboms_with_recommendations": count, "addressable_packages": count})
     );
-    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    assert_eq!(report["sboms"][0]["addressable_packages"], count);
+    assert_eq!(report["sboms"][0]["vulnerability_count"], count);
     Ok(())
 }
 
@@ -3542,13 +3550,8 @@ fn report_lightwell_config(input_limit: u64, candidate_limit: u64) -> anyhow::Re
 #[derive(Clone, Default)]
 struct ReportPreparationSpans(Arc<Mutex<Vec<&'static str>>>);
 
-impl<S: tracing::Subscriber> Layer<S> for ReportPreparationSpans {
-    fn on_new_span(
-        &self,
-        attrs: &tracing::span::Attributes<'_>,
-        _: &tracing::span::Id,
-        _: Context<'_, S>,
-    ) {
+impl<S: Subscriber> Layer<S> for ReportPreparationSpans {
+    fn on_new_span(&self, attrs: &span::Attributes<'_>, _: &span::Id, _: Context<'_, S>) {
         if attrs
             .metadata()
             .target()
