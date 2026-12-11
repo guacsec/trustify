@@ -453,13 +453,14 @@ fn recover_fixes(
                             )?;
                         } else {
                             // Unknown schemes use the release's ordered explicit-version fallback.
+                            // OSV's zero sentinel starts at the first listed version, even if absent.
                             // Do not turn a last_affected event into fixing evidence, even though
                             // legacy ingestion could encode that event as an exact fixed row.
                             for version in affected
                                 .versions
                                 .iter()
                                 .flatten()
-                                .skip_while(|version| version.as_str() != start)
+                                .skip_while(|version| start != "0" && version.as_str() != start)
                                 .take_while(|version| version.as_str() != fixed)
                             {
                                 result.insert(

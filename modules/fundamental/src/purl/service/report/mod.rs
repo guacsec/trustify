@@ -306,6 +306,7 @@ impl FixingApplicability {
             ..Self::default()
         };
         let mut metadata = 0usize;
+        let mut remaining_matches = MAX_FIXING_MATCHES;
         let sbom_id = rows.first().map(|row| row.sbom_id).unwrap_or_default();
         for sources in sources.chunks(5000) {
             let mut indices = Vec::with_capacity(sources.len());
@@ -339,7 +340,7 @@ impl FixingApplicability {
             // high, high_inclusive). Preserve bound presence separately: an exact empty string
             // is not an unbounded interval. Every dynamic value is bound; nothing is persisted.
             let sql = r#"
-SELECT DISTINCT s.source_index, i.input_id
+SELECT s.source_index, i.input_id
 FROM unnest($1::bigint[], $2::uuid[], $3::text[], $4::text[], $5::boolean[], $6::text[], $7::boolean[], $8::boolean[], $9::boolean[])
     AS s(source_index, base_id, scheme, low_version, low_inclusive, high_version, high_inclusive, low_present, high_present)
 JOIN unnest($10::uuid[], $11::text[], $12::uuid[]) AS i(base_id, version, input_id) USING (base_id)
@@ -364,17 +365,19 @@ LIMIT $13
                     input_bases.into(),
                     input_versions.into(),
                     input_ids.into(),
-                    ((MAX_FIXING_MATCHES + 1) as i64).into(),
+                    ((remaining_matches + 1) as i64).into(),
                 ],
             ))
             .all(connection)
             .await?;
-            if matches.len() > MAX_FIXING_MATCHES {
+            if matches.len() > remaining_matches {
                 return Err(ReportError::Limit {
                     sbom_id,
                     reason: "expanded fixing interval match limit",
                 });
             }
+            // Charge every joined row before deduplicating retained source proofs.
+            remaining_matches -= matches.len();
             for matched in matches {
                 let source = usize::try_from(matched.source_index)
                     .ok()

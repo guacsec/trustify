@@ -1,4 +1,8 @@
-use super::{ProviderIdentity, ReportContext, ReportError, context, source::RecoveryLimits};
+use super::{
+    FixingApplicability, MAX_FIXING_MATCHES, MAX_REQUEST_BYTES, ProviderIdentity, ReportContext,
+    ReportError, context,
+    source::{FixingCandidate, FixingSource, RecoveryLimits, load_fixes},
+};
 use crate::purl::{
     model::VexStatus,
     service::{PurlService, ReportFixingTarget, StatusInfo, VersionGroup},
@@ -412,12 +416,12 @@ struct FixingFixture {
 
 impl FixingFixture {
     /// Rebuild a request from the actual native fixed row, not a fabricated source identifier.
-    fn candidates(&self) -> Vec<super::source::FixingCandidate> {
+    fn candidates(&self) -> Vec<FixingCandidate> {
         self.statuses
             .values()
             .flatten()
             .filter(|info| info.status() == VexStatus::Fixed)
-            .map(|info| super::source::FixingCandidate {
+            .map(|info| FixingCandidate {
                 source_id: info.source_id,
                 status_id: info.status_id,
                 vuln_id: info.vuln_id.clone(),
@@ -447,15 +451,17 @@ impl FixingFixture {
 
 /// Ingest through the actual release pipeline so source UUID and scheme assertions are discriminating.
 async fn fixing_fixture(ctx: &TrustifyContext) -> anyhow::Result<FixingFixture> {
-    fixing_fixture_for_ecosystem(ctx, "Maven").await
+    fixing_fixture_for_ecosystem(ctx, "Maven", "1.0.0", &["1.0.0"]).await
 }
 
 /// Exercise the native known-scheme and explicit-version fallback paths with identical fixtures.
 async fn fixing_fixture_for_ecosystem(
     ctx: &TrustifyContext,
     ecosystem: &str,
+    introduced: &str,
+    versions: &[&str],
 ) -> anyhow::Result<FixingFixture> {
-    let doc = json!({"schema_version": "1.7.0", "id": "GHSA-fixing-recovery", "modified": "2026-01-01T00:00:00Z", "aliases": ["CVE-2099-80680"], "affected": [{"package": {"ecosystem": ecosystem, "name": "com.example:lib", "purl": "pkg:maven/com.example/lib"}, "versions": ["1.0.0"], "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "1.0.0.rhlw-00002"}]}]}]});
+    let doc = json!({"schema_version": "1.7.0", "id": "GHSA-fixing-recovery", "modified": "2026-01-01T00:00:00Z", "aliases": ["CVE-2099-80680"], "affected": [{"package": {"ecosystem": ecosystem, "name": "com.example:lib", "purl": "pkg:maven/com.example/lib"}, "versions": versions, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": introduced}, {"fixed": "1.0.0.rhlw-00002"}]}]}]});
     let id = Uuid::parse_str(&ctx.ingest_json(doc.clone()).await?.id)?;
     let advisory = advisory::Entity::find_by_id(id)
         .one(&ctx.db)
@@ -482,22 +488,30 @@ async fn fixing_fixture_for_ecosystem(
 /// OSV recovery retains the exact fixing source and interval, without re-ingestion or row writes.
 #[test_context(TrustifyContext)]
 #[rstest]
-#[case::known("Maven", VersionInfo { scheme: VersionScheme::Maven, spec: VersionSpec::Range(Version::Inclusive("1.0.0".into()), Version::Exclusive("1.0.0.rhlw-00002".into())) })]
-#[case::explicit_fallback("Red Hat Lightwell:Debian:12", VersionInfo { scheme: VersionScheme::Generic, spec: VersionSpec::Exact("1.0.0".into()) })]
+#[case::known("Maven", "1.0.0", VersionInfo { scheme: VersionScheme::Maven, spec: VersionSpec::Range(Version::Inclusive("1.0.0".into()), Version::Exclusive("1.0.0.rhlw-00002".into())) })]
+#[case::explicit_fallback("Red Hat Lightwell:Debian:12", "1.0.0", VersionInfo { scheme: VersionScheme::Generic, spec: VersionSpec::Exact("1.0.0".into()) })]
+#[case::zero_excludes_fixed_boundary("Red Hat Lightwell:Debian:12", "0", VersionInfo { scheme: VersionScheme::Generic, spec: VersionSpec::Exact("1.0.0".into()) })]
 #[test_log::test(actix_web::test)]
 async fn fixing_source_origin_identity(
     ctx: &TrustifyContext,
     #[case] ecosystem: &str,
+    #[case] introduced: &str,
     #[case] expected: VersionInfo,
 ) -> anyhow::Result<()> {
-    // Given an actual native exact fixed row and its retained advisory source.
-    let fixture = fixing_fixture_for_ecosystem(ctx, ecosystem).await?;
+    // Given a native fixed row and an advisory listing versions before, at and after the fix.
+    let fixture = fixing_fixture_for_ecosystem(
+        ctx,
+        ecosystem,
+        introduced,
+        &["1.0.0", "1.0.0.rhlw-00002", "1.0.1"],
+    )
+    .await?;
     let limits = RecoveryLimits::default();
     let mut bytes = 0;
     let candidates = fixture.candidates();
     let source_id = candidates[0].source_id;
     // When recovering only the lost fixed-event interval through bounded read-only parsing.
-    let result = super::source::load_fixes(
+    let result = load_fixes(
         Uuid::nil(),
         &fixture.metadata,
         &ctx.storage,
@@ -591,7 +605,7 @@ async fn fixing_source_stream_limits(
     };
     let storage = InputStorage::Bytes(fixture.document.clone());
     // When the fixing-source entry point consumes more actual bytes than either budget allows.
-    let result = super::source::load_fixes(
+    let result = load_fixes(
         Uuid::nil(),
         &metadata,
         &storage,
@@ -622,7 +636,7 @@ async fn fixing_source_digest_verification(ctx: &TrustifyContext) -> anyhow::Res
     let storage = InputStorage::Bytes(br#"{"id":"different-source"}"#.to_vec());
     let limits = RecoveryLimits::default();
     // When the fixing recovery parser reads the object through the shared content verifier.
-    let result = super::source::load_fixes(
+    let result = load_fixes(
         Uuid::nil(),
         &fixture.metadata,
         &storage,
@@ -742,7 +756,7 @@ fn report_target_metadata_is_bounded_before_cloning() -> anyhow::Result<()> {
         namespace: None,
         name: "x".repeat(1024),
     };
-    let mut bytes = super::MAX_REQUEST_BYTES - 10_000;
+    let mut bytes = MAX_REQUEST_BYTES - 10_000;
     // When one target fits but the next would duplicate too much identity/encoded-string storage.
     PurlService::charge_report_target_metadata(
         &mut bytes,
@@ -828,10 +842,10 @@ async fn report_row_metadata_expansion_is_bounded(ctx: &TrustifyContext) -> anyh
     let mut bytes = 0;
     PurlService::charge_report_row_metadata(&mut bytes, Uuid::nil(), &target, info, 2)?;
     let charge = bytes;
-    bytes = super::MAX_REQUEST_BYTES - charge;
+    bytes = MAX_REQUEST_BYTES - charge;
     // When one expansion fits exactly and a subsequent one crosses the request ceiling.
     PurlService::charge_report_row_metadata(&mut bytes, Uuid::nil(), &target, info, 2)?;
-    assert_eq!(bytes, super::MAX_REQUEST_BYTES);
+    assert_eq!(bytes, MAX_REQUEST_BYTES);
     let result = PurlService::charge_report_row_metadata(&mut bytes, Uuid::nil(), &target, info, 2);
     // Then the excess is a server evidence limit, never a client-capacity error or partial report.
     assert!(matches!(
@@ -906,7 +920,7 @@ async fn fixing_applicability_preserves_empty_exact_bounds(
     let id = Uuid::parse_str(&ctx.ingest_json(cdx(library())).await?.id)?;
     let rows = PurlService::fetch_sbom_purl_rows(&[id], &ctx.db).await?;
     let source_id = Uuid::from_u128(80681);
-    let sources = [super::source::FixingSource {
+    let sources = [FixingSource {
         source_id,
         purl: Purl::from_str("pkg:maven/com.example/lib")?,
         range: VersionInfo {
@@ -916,8 +930,7 @@ async fn fixing_applicability_preserves_empty_exact_bounds(
     }];
     // When the native database matcher evaluates the projected interval without persistence.
     let applicability =
-        super::FixingApplicability::load(&rows, &sources, HashSet::from([source_id]), &ctx.db)
-            .await?;
+        FixingApplicability::load(&rows, &sources, HashSet::from([source_id]), &ctx.db).await?;
     // Then an exact empty bound matches no installed 1.0.0; a matching nonempty bound still works.
     let input_id = Uuid::new_v5(&rows[0].base_purl_id, rows[0].version.as_bytes());
     assert_eq!(
@@ -930,6 +943,79 @@ async fn fixing_applicability_preserves_empty_exact_bounds(
             .collect::<Vec<_>>(),
         expected
     );
+    Ok(())
+}
+
+/// The SQL match budget spans source chunks and counts matches before proof deduplication.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn fixing_applicability_enforces_request_wide_match_cap(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given distinct native intervals that all prove the same fixed row for 128 installed versions.
+    const INSTALLED_VERSIONS: usize = 128;
+    let purl = Purl::from_str("pkg:maven/com.example/lib")?;
+    let versions = (1..=INSTALLED_VERSIONS)
+        .map(|index| format!("1.0.{index}"))
+        .collect::<Vec<_>>();
+    let mut document = cdx(library());
+    document["components"] = json!(
+        versions
+            .iter()
+            .map(|version| {
+                json!({"type": "library", "name": "lib", "version": version, "bom-ref": version,
+            "purl": purl.with_version(version).to_string()})
+            })
+            .collect::<Vec<_>>()
+    );
+    let id = Uuid::parse_str(&ctx.ingest_json(document).await?.id)?;
+    let rows = PurlService::fetch_sbom_purl_rows(&[id], &ctx.db).await?;
+    let source_id = Uuid::from_u128(80683);
+    let mut sources = (0..MAX_FIXING_MATCHES / INSTALLED_VERSIONS)
+        .map(|index| FixingSource {
+            source_id,
+            purl: purl.clone(),
+            range: VersionInfo {
+                scheme: VersionScheme::Semver,
+                spec: VersionSpec::Range(
+                    Version::Inclusive(format!("0.0.{index}")),
+                    Version::Unbounded,
+                ),
+            },
+        })
+        .collect::<Vec<_>>();
+
+    // When the real database matcher evaluates exactly the production limit across two chunks.
+    let exact =
+        FixingApplicability::load(&rows, &sources, HashSet::from([source_id]), &ctx.db).await?;
+
+    // Then each installed version retains one proof; adding exactly one raw match fails closed.
+    let expected = versions
+        .iter()
+        .map(|version| {
+            let input_id = Uuid::new_v5(&purl.package_uuid(), version.as_bytes());
+            ((source_id, input_id), vec![purl.clone()])
+        })
+        .collect::<HashMap<_, _>>();
+    assert_eq!(exact.allowed, expected);
+
+    sources.push(FixingSource {
+        source_id,
+        purl,
+        range: VersionInfo {
+            scheme: VersionScheme::Generic,
+            spec: VersionSpec::Exact("1.0.1".into()),
+        },
+    });
+    let overflow =
+        FixingApplicability::load(&rows, &sources, HashSet::from([source_id]), &ctx.db).await;
+    assert!(matches!(
+        overflow,
+        Err(ReportError::Limit {
+            sbom_id,
+            reason: "expanded fixing interval match limit",
+        }) if sbom_id == id
+    ));
     Ok(())
 }
 
