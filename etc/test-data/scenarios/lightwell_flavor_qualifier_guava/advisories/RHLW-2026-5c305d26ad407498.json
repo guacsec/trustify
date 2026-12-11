@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.9.2",
+  "id": "RHLW-2026-5c305d26ad407498",
+  "published": "2026-11-19T16:49:03Z",
+  "modified": "2026-12-02T07:59:54Z",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"
+    }
+  ],
+  "references": [
+    {
+      "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2023/2xxx/CVE-2023-2976.json",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-2976",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://github.com/google/guava/issues/2575",
+      "type": "REPORT"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-7g45-4rm6-3mm3",
+      "type": "ADVISORY"
+    }
+  ],
+  "summary": "Lightwell Security Advisory: guava 30.1.1.android-rhlw-00001",
+  "details": "Red Hat Lightwell has released com.google.guava:guava 30.1.1.android-rhlw-00001 with a backported security fix.\n\nCVE-2023-2976: Use of temporary directory for file creation in `FileBackedOutputStream` in Guava\n\nThis patched artifact is a drop-in replacement for com.google.guava:guava 30.1.1-android from Maven Central.",
+  "upstream": [
+    "CVE-2023-2976",
+    "GHSA-7g45-4rm6-3mm3"
+  ],
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "Red Hat Lightwell:Maven",
+        "name": "com.google.guava:guava",
+        "purl": "pkg:maven/com.google.guava/guava"
+      },
+      "versions": [
+        "30.1.1-android"
+      ],
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "30.1.1.android"
+            },
+            {
+              "fixed": "30.1.1.android-rhlw-00001"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "lightwell": {
+          "backport_base_version": "30.1.1-android",
+          "remediated_version": "30.1.1.android-rhlw-00001",
+          "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+        }
+      }
+    }
+  ],
+  "credits": [
+    {
+      "name": "Red Hat Lightwell",
+      "type": "REMEDIATION_DEVELOPER"
+    }
+  ]
+}

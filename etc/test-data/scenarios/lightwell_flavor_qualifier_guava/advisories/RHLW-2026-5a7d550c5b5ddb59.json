@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.9.2",
+  "id": "RHLW-2026-5a7d550c5b5ddb59",
+  "published": "2026-12-02T20:06:44Z",
+  "modified": "2026-12-08T19:25:32Z",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+    }
+  ],
+  "references": [
+    {
+      "url": "https://github.com/google/guava/releases/tag/v33.7.2",
+      "type": "WEB"
+    },
+    {
+      "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/102xxx/CVE-2026-102554.json",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://github.com/google/guava/security/advisories/GHSA-xxph-c9ww-hj94",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-102554",
+      "type": "ADVISORY"
+    },
+    {
+      "url": "https://github.com/google/guava/commit/b931fe9d6d5cf00bc55714ad3308d086f71850fe",
+      "type": "FIX"
+    },
+    {
+      "url": "https://github.com/google/guava",
+      "type": "PACKAGE"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-xxph-c9ww-hj94",
+      "type": "ADVISORY"
+    }
+  ],
+  "summary": "Lightwell Security Advisory: guava 33.5.0.jre-rhlw-00001",
+  "details": "Red Hat Lightwell has released com.google.guava:guava 33.5.0.jre-rhlw-00001 with a backported security fix.\n\nCVE-2026-102554: Denial of Service via Eager Array Allocation During Deserialization in Guava\n\nThis patched artifact is a drop-in replacement for com.google.guava:guava 33.5.0-jre from Maven Central.",
+  "upstream": [
+    "CVE-2026-102554",
+    "GHSA-xxph-c9ww-hj94"
+  ],
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "Red Hat Lightwell:Maven",
+        "name": "com.google.guava:guava",
+        "purl": "pkg:maven/com.google.guava/guava"
+      },
+      "versions": [
+        "33.5.0-jre"
+      ],
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "33.5.0.jre-rhlw-00001"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "lightwell": {
+          "backport_base_version": "33.5.0-jre",
+          "remediated_version": "33.5.0.jre-rhlw-00001",
+          "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+        }
+      }
+    }
+  ],
+  "credits": [
+    {
+      "name": "Red Hat Lightwell",
+      "type": "REMEDIATION_DEVELOPER"
+    }
+  ]
+}

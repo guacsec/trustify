@@ -73,15 +73,24 @@ and `--rule scoped`. Advisories are vendored verbatim from that snapshot, or reu
 | [cross-branch per CVE](lightwell_crossbranch_per_cve_logback/README.md) | Passing | **Defect:** suppression is per upstream CVE, not per advisory |
 | [bundled upstream](lightwell_bundled_upstream_spring-expression/README.md) | Passing | 6 upstream IDs collapse to one verdict, losslessly |
 | [PEP 440 local version](lightwell_pep440_local_version_pypdf2/README.md) | Passing | `+rhlw.N` sorts above its base |
-| [upstream false positive](lightwell_upstream_false_positive_woodstox/README.md) | Passing | An unscoped record reports a remediated build as affected |
-| [suffix detection](lightwell_suffix_detection/README.md) | Passing | **Defect:** all three `rhlw` suffix shapes, not just `.rhlw-` |
 | [build collision — disjoint CVEs](lightwell_build_collision_jackson_core/README.md) | Passing | One base, two successive builds, disjoint CVE sets (TC-7616 C-1 – C-3) |
 | [superseded rebuild — same CVE](lightwell_superseded_rebuild_assertj/README.md) | Passing | One base re-fixing the same CVE with no `withdrawn`/`related` (TC-7616 C-4 – C-5) |
 | [withdrawn lifecycle](lightwell_withdrawn_logback/README.md) | Passing | Withdrawn advisory ignored — `1.5.16` only via active `1.5.16.rhlw-00003` (rule 6) |
 | [triple build — overlapping CVEs](lightwell_triple_build_httpclient5/README.md) | Passing | One base, three successive builds, mixed `introduced`, overlapping CVEs |
 | [cross-branch — PyPI awscli](lightwell_crossbranch_awscli/README.md) | Passing | 26 remediated bases on PyPI (`+rhlw.1` local version), multi-SBOM cross-branch |
+| [flavour qualifier — guava](lightwell_flavor_qualifier_guava/README.md) | Fixture only | `-jre` / `-android` builds never cross flavours; `X.Y.Z.jre-rhlw-N` sorts **below** its base; padded bases |
+| [padded base — commons-net](lightwell_padded_base_commons-net/README.md) | Fixture only | Two-component bases with padded builds (`3.6` → `3.6.0.rhlw-00001`) |
+| [`.Final-rhlw` suffix — netty-all](lightwell_suffix_final_netty-all/README.md) | Fixture only | `.Final-rhlw-N` builds on seven bases, `introduced: "0"` on the oldest |
+| [withdrawn, no replacement — zookeeper](lightwell_withdrawn_no_replacement_zookeeper/README.md) | Fixture only | Withdrawn `3.4.14` advisory with nothing on its base; `introduced: "0"` ranges from `3.8.3` / `3.9.5` still reach it |
+| [real product SBOM, Red Hat CSAF agrees — Debezium 3.6](lightwell_rh_csaf_agree_debezium_3_6/README.md) | Fixture only | Real Red Hat SPDX SBOM: `mariadb-java-client@3.5.3.redhat-00001` is `known_affected` in Red Hat CSAF (`debezium:3`) and inside two LW ranges on base `3.5.8`; `3.5.9.redhat-00001` is fixed upstream and outside LW |
 
-All eleven run in the service harness in both ingestion orders and both SBOM formats, and again
+The *Fixture only* scenarios (vendored from `lightwell-osv` `5ed9e38`, 2026-12-10) carry
+`expected-remediation.json` + CDX SBOMs for `tools/check-lightwell-core.mjs` and `tools/lightwell-explorer.html`,
+but are not yet registered in the Rust tests. The guava, netty-all and zookeeper ones also vendor upstream CVEs that
+no RHLW advisory fixes (`CVE-2020-8908`, `CVE-2014-0193`, `CVE-2019-0201`, `CVE-2024-51504`, `CVE-2025-58457`), which must
+always come back with `lw_fixed: []` and stay in `unremediated_cves`. The `bundled upstream` spring-expression scenario
+carries two more (`CVE-2026-41852`, affected even on `5.3.18.rhlw-00010`, and `CVE-2022-22950`, fixed upstream).
+The other ten run in the service harness in both ingestion orders and both SBOM formats, and again
 through the deprecated purl API in
 [`modules/fundamental/src/correlation/test.rs`](../../../modules/fundamental/src/correlation/test.rs),
 which derives its expectations from the same `expected.json` rather than restating them.

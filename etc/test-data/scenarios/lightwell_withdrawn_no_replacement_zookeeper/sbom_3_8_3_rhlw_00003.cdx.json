@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3_8_3_rhlw_00003-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-zookeeper-3_8_3_rhlw_00003",
+      "type": "application",
+      "name": "zookeeper-3_8_3_rhlw_00003",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "zookeeper-3_8_3_rhlw_00003",
+      "type": "library",
+      "name": "zookeeper",
+      "version": "3.8.3.rhlw-00003",
+      "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-zookeeper-3_8_3_rhlw_00003",
+      "dependsOn": [
+        "zookeeper-3_8_3_rhlw_00003"
+      ]
+    }
+  ]
+}

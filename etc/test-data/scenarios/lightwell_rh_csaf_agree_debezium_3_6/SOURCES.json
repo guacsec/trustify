@@ -1,0 +1,82 @@
+{
+ "retrieved": "2026-12-11",
+ "note": "Every artifact is real and unmodified (the SBOM decompressed from its .json.bz2). Nothing in this scenario is synthetic.",
+ "artifacts": [
+  {
+   "path": "rhint-debezium-3.6.spdx.json",
+   "url": "https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6.json.bz2",
+   "publisher": "Red Hat Product Security",
+   "note": "decompressed from the .json.bz2, content unchanged; documentNamespace https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6/2026-10-21/7453e5bb9d113e36e3c8a057232a0dab11ba66c41a19145b47f323561844b9de",
+   "sha256": "e9a0bab2269b909439d7b027dbdbb74864b47cfb03d3f4ac8a52764b1435cfed",
+   "sha256_bz2_download": "1f5217fedc2ae71b8235b13d17b08eeb56c712d8291f0c115a3185db750b17f4"
+  },
+  {
+   "path": "advisories/rhsa-cve-2026-55856.json",
+   "url": "https://security.access.redhat.com/data/csaf/v2/vex/2026/cve-2026-55856.json",
+   "publisher": "Red Hat Product Security",
+   "sha256": "fc31e91a1c387c0e63f828b87c1ede41bf4fa7e4e4438fe221055c9e366c15c1"
+  },
+  {
+   "path": "advisories/rhsa-cve-2026-55857.json",
+   "url": "https://security.access.redhat.com/data/csaf/v2/vex/2026/cve-2026-55857.json",
+   "publisher": "Red Hat Product Security",
+   "sha256": "16426b750d7813e65300d15b85ebb45bf3ccd32d5d97b6d71a10b421391ce6fb"
+  },
+  {
+   "path": "advisories/rhsa-cve-2026-55858.json",
+   "url": "https://security.access.redhat.com/data/csaf/v2/vex/2026/cve-2026-55858.json",
+   "publisher": "Red Hat Product Security",
+   "sha256": "01f9ccc2f4e418364b5b48e59d143d56914c31b46781e8817c6901664ca0f245"
+  },
+  {
+   "path": "advisories/RHLW-2026-7e41b237dd570c9f.json",
+   "url": "lightwell-osv advisories/RHLW-2026-7e41b237dd570c9f.json",
+   "publisher": "Red Hat Lightwell",
+   "note": "copied from lightwell-osv commit 5ed9e38",
+   "sha256": "b25fbcf004be261d6c320d4eccb64d42bc6a81c94bb0ada0796cc8c8347c6b70"
+  },
+  {
+   "path": "advisories/RHLW-2026-960f6729dc0b7204.json",
+   "url": "lightwell-osv advisories/RHLW-2026-960f6729dc0b7204.json",
+   "publisher": "Red Hat Lightwell",
+   "note": "copied from lightwell-osv commit 5ed9e38",
+   "sha256": "2354fe3def080a02445041244626d628e687fd35ac8de92ed4956ac6effdcba2"
+  },
+  {
+   "path": "advisories/GHSA-g9jj-cgmh-9f38.json",
+   "url": "https://github.com/github/advisory-database (github-reviewed)",
+   "publisher": "GitHub",
+   "sha256": "9d312a1f5142803193f93e6e28c8a1e87b21398f94af1708aafcf7d183c3498e"
+  },
+  {
+   "path": "advisories/GHSA-qxvw-fvwx-5cp7.json",
+   "url": "https://github.com/github/advisory-database (github-reviewed)",
+   "publisher": "GitHub",
+   "sha256": "ec3201b1b6a3965b22e862c1c020f2226192c27c9cc2e57184925aed4a5993d1"
+  },
+  {
+   "path": "advisories/GHSA-xvr9-35cr-46v9.json",
+   "url": "https://github.com/github/advisory-database (github-reviewed)",
+   "publisher": "GitHub",
+   "sha256": "60b23d26122faa01295bd60d9b94f516d84b4b14a83687df1d3b5df47adde085"
+  },
+  {
+   "path": "advisories/CVE-2026-55856.cve.json",
+   "url": "https://github.com/CVEProject/cvelistV5 cves/2026/55xxx/CVE-2026-55856.json",
+   "publisher": "CVE Program",
+   "sha256": "ffec8d1cb72931f0a6959ec6ce1b72c08a4f21b51aaf3f02ea38d3273ada8758"
+  },
+  {
+   "path": "advisories/CVE-2026-55857.cve.json",
+   "url": "https://github.com/CVEProject/cvelistV5 cves/2026/55xxx/CVE-2026-55857.json",
+   "publisher": "CVE Program",
+   "sha256": "21a37e324a2ce136953e1cccda6127a5e6505859314844b73d79d26856cf259a"
+  },
+  {
+   "path": "advisories/CVE-2026-55858.cve.json",
+   "url": "https://github.com/CVEProject/cvelistV5 cves/2026/55xxx/CVE-2026-55858.json",
+   "publisher": "CVE Program",
+   "sha256": "438667d2c4e8a98a004f256a966b191579fcc1e060ba559fc1979dd28449a927"
+  }
+ ]
+}
