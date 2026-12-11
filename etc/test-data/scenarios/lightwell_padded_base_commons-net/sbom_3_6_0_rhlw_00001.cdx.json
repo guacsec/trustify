@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3_6_0_rhlw_00001-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-commons-net-3_6_0_rhlw_00001",
+      "type": "application",
+      "name": "commons-net-3_6_0_rhlw_00001",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "commons-net-3_6_0_rhlw_00001",
+      "type": "library",
+      "name": "commons-net",
+      "version": "3.6.0.rhlw-00001",
+      "purl": "pkg:maven/commons-net/commons-net@3.6.0.rhlw-00001"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-commons-net-3_6_0_rhlw_00001",
+      "dependsOn": [
+        "commons-net-3_6_0_rhlw_00001"
+      ]
+    }
+  ]
+}

@@ -1,10 +1,14 @@
 {
   "advisories": [
+    "advisories/CVE-2022-22950.cve.json",
     "advisories/CVE-2023-20861.cve.json",
     "advisories/CVE-2023-20863.cve.json",
     "advisories/CVE-2024-38808.cve.json",
+    "advisories/CVE-2026-41852.cve.json",
+    "advisories/GHSA-558x-2xjg-6232.json",
     "advisories/GHSA-564r-hj7v-mcr5.json",
     "advisories/GHSA-9cmq-m9j5-mvww.json",
+    "advisories/GHSA-9f52-rjqv-25qv.json",
     "advisories/GHSA-wxqc-pxw9-g2p8.json",
     "advisories/RHLW-2026-25544e781d50b856.json"
   ],
@@ -16,6 +20,12 @@
           "status": "none"
         },
         "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
           "CVE-2023-20861": {
             "status": "affected",
             "lw_fixed": [
@@ -45,6 +55,14 @@
             ],
             "upstream_fixed": [
               "5.3.39"
+            ]
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
             ]
           }
         }
@@ -58,6 +76,12 @@
           "fixed_version": "5.3.18.rhlw-00010"
         },
         "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
           "CVE-2023-20861": {
             "status": "affected",
             "lw_fixed": [
@@ -87,6 +111,14 @@
             ],
             "upstream_fixed": [
               "5.3.39"
+            ]
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
             ]
           }
         }
@@ -100,6 +132,12 @@
           "fixed_version": null
         },
         "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
           "CVE-2023-20861": {
             "status": "fixed",
             "lw_fixed": [],
@@ -123,6 +161,14 @@
             "lw_fixed": [],
             "upstream_fixed": [
               "5.3.39"
+            ]
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
             ]
           }
         }
@@ -135,6 +181,12 @@
           "status": "none"
         },
         "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
           "CVE-2023-20861": {
             "status": "affected",
             "lw_fixed": [],
@@ -158,6 +210,14 @@
             "lw_fixed": [],
             "upstream_fixed": [
               "5.3.39"
+            ]
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
             ]
           }
         }
