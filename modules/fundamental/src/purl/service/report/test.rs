@@ -954,9 +954,12 @@ async fn fixing_applicability_enforces_request_wide_match_cap(
 ) -> anyhow::Result<()> {
     // Given distinct native intervals that all prove the same fixed row for 128 installed versions.
     const INSTALLED_VERSIONS: usize = 128;
+    let normalized = format!("1.0.{INSTALLED_VERSIONS}");
+    let prefixed = format!("v{normalized}");
     let purl = Purl::from_str("pkg:maven/com.example/lib")?;
-    let versions = (1..=INSTALLED_VERSIONS)
+    let versions = (1..INSTALLED_VERSIONS)
         .map(|index| format!("1.0.{index}"))
+        .chain([prefixed.clone()])
         .collect::<Vec<_>>();
     let mut document = cdx(library());
     document["components"] = json!(
@@ -979,14 +982,29 @@ async fn fixing_applicability_enforces_request_wide_match_cap(
                 scheme: VersionScheme::Semver,
                 spec: VersionSpec::Range(
                     Version::Inclusive(format!("0.0.{index}")),
-                    Version::Unbounded,
+                    if index == 0 {
+                        Version::Exclusive(normalized.clone())
+                    } else {
+                        Version::Unbounded
+                    },
                 ),
             },
         })
         .collect::<Vec<_>>();
+    // The final installed version is one match short of the cap. Its normalized spelling
+    // contributes one match now; admitting the original spelling too adds one raw match.
+    let normalized_source = FixingSource {
+        source_id,
+        purl: purl.clone(),
+        range: VersionInfo {
+            scheme: VersionScheme::Generic,
+            spec: VersionSpec::Exact(normalized.clone()),
+        },
+    };
+    sources.push(normalized_source);
 
     // When the real database matcher evaluates exactly the production limit across two chunks.
-    let exact =
+    let at_limit =
         FixingApplicability::load(&rows, &sources, HashSet::from([source_id]), &ctx.db).await?;
 
     // Then each installed version retains one proof; adding exactly one raw match fails closed.
@@ -997,16 +1015,12 @@ async fn fixing_applicability_enforces_request_wide_match_cap(
             ((source_id, input_id), vec![purl.clone()])
         })
         .collect::<HashMap<_, _>>();
-    assert_eq!(exact.allowed, expected);
+    assert_eq!(at_limit.allowed, expected);
 
-    sources.push(FixingSource {
-        source_id,
-        purl,
-        range: VersionInfo {
-            scheme: VersionScheme::Generic,
-            spec: VersionSpec::Exact("1.0.1".into()),
-        },
-    });
+    // Both spellings now match the same source index and input ID. SQL DISTINCT would
+    // collapse those two rows and incorrectly let the exact-budget result through again.
+    sources.last_mut().unwrap().range.spec =
+        VersionSpec::Range(Version::Inclusive(normalized), Version::Inclusive(prefixed));
     let overflow =
         FixingApplicability::load(&rows, &sources, HashSet::from([source_id]), &ctx.db).await;
     assert!(matches!(

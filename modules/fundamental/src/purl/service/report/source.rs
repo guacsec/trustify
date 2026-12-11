@@ -395,7 +395,8 @@ fn recover_fixes(
                     // adding a production dependency on the schema crate already used by ingestion.
                     let event = serde_json::to_value(event).map_err(|error| fail(error.into()))?;
                     if let Some(start) = text(&event, "introduced") {
-                        introduced = Some(start);
+                        // Keep the zero sentinel (no lower bound) distinct from no event or an empty bound.
+                        introduced = Some((start != "0").then_some(start));
                         continue;
                     }
                     // Native ingestion ignores limit events; they do not close the current origin.
@@ -409,7 +410,6 @@ fn recover_fixes(
                     let Some(start) = introduced.take() else {
                         continue;
                     };
-                    // Empty introduced bounds are literal native bounds, not missing/unbounded ones.
                     if fixed.is_empty() {
                         continue;
                     }
@@ -439,11 +439,9 @@ fn recover_fixes(
                                     range: VersionInfo {
                                         scheme,
                                         spec: VersionSpec::Range(
-                                            if start == "0" {
-                                                Version::Unbounded
-                                            } else {
-                                                Version::Inclusive(start.clone())
-                                            },
+                                            start
+                                                .clone()
+                                                .map_or(Version::Unbounded, Version::Inclusive),
                                             Version::Exclusive(fixed.clone()),
                                         ),
                                     },
@@ -453,14 +451,17 @@ fn recover_fixes(
                             )?;
                         } else {
                             // Unknown schemes use the release's ordered explicit-version fallback.
-                            // OSV's zero sentinel starts at the first listed version, even if absent.
                             // Do not turn a last_affected event into fixing evidence, even though
                             // legacy ingestion could encode that event as an exact fixed row.
                             for version in affected
                                 .versions
                                 .iter()
                                 .flatten()
-                                .skip_while(|version| start != "0" && version.as_str() != start)
+                                .skip_while(|version| {
+                                    start
+                                        .as_deref()
+                                        .is_some_and(|start| version.as_str() != start)
+                                })
                                 .take_while(|version| version.as_str() != fixed)
                             {
                                 result.insert(

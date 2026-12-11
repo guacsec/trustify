@@ -3340,26 +3340,48 @@ fn report_lightwell_fix(id: &str, cves: &[&str], introduced: &str, fixed: &str) 
     })
 }
 
+/// Defines an OSV report interval and its expected applicability to the installed version.
+struct NativeFixingIntervalCase {
+    introduced: &'static str,
+    limit: bool,
+    explicit_versions: bool,
+    applicable: bool,
+}
+
+const NATIVE_INTERVAL: NativeFixingIntervalCase = NativeFixingIntervalCase {
+    introduced: "2.17.3",
+    limit: false,
+    explicit_versions: false,
+    applicable: true,
+};
+const EXPLICIT_INTERVAL: NativeFixingIntervalCase = NativeFixingIntervalCase {
+    explicit_versions: true,
+    ..NATIVE_INTERVAL
+};
+
 /// Fixing-source recovery preserves the interval semantics used by native OSV ingestion.
 #[test_context(TrustifyContext)]
 #[rstest]
-#[case::known("2.17.3", false, false, true)]
-#[case::known_limit("2.17.3", true, false, true)]
-#[case::literal_empty_bound("", false, false, true)]
-#[case::explicit_versions("2.17.3", false, true, true)]
-#[case::explicit_versions_limit("2.17.3", true, true, true)]
-#[case::explicit_zero("0", false, true, true)]
-#[case::explicit_zero_limit("0", true, true, true)]
-#[case::missing_nonzero("2.17.2", false, true, false)]
+#[case::known(NATIVE_INTERVAL)]
+#[case::known_limit(NativeFixingIntervalCase { limit: true, ..NATIVE_INTERVAL })]
+#[case::literal_empty_bound(NativeFixingIntervalCase { introduced: "", ..NATIVE_INTERVAL })]
+#[case::explicit_versions(EXPLICIT_INTERVAL)]
+#[case::explicit_versions_limit(NativeFixingIntervalCase { limit: true, ..EXPLICIT_INTERVAL })]
+#[case::explicit_zero(NativeFixingIntervalCase { introduced: "0", ..EXPLICIT_INTERVAL })]
+#[case::explicit_zero_limit(NativeFixingIntervalCase { introduced: "0", limit: true, ..EXPLICIT_INTERVAL })]
+#[case::missing_nonzero(NativeFixingIntervalCase { introduced: "2.17.2", applicable: false, ..EXPLICIT_INTERVAL })]
 #[test_log::test(actix_web::test)]
 async fn recommend_report_preserves_native_fixing_intervals(
     ctx: &TrustifyContext,
-    #[case] introduced: &str,
-    #[case] limit: bool,
-    #[case] explicit_versions: bool,
-    #[case] applicable: bool,
+    #[case] case: NativeFixingIntervalCase,
 ) -> anyhow::Result<()> {
     // Given native intervals with ignored limits, literal empty bounds, and explicit versions.
+    let NativeFixingIntervalCase {
+        introduced,
+        limit,
+        explicit_versions,
+        applicable,
+    } = case;
     let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
     let fixed = "2.17.3.rhlw-00006";
     let mut doc = report_lightwell_fix(
