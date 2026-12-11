@@ -51,12 +51,68 @@ remain ignored; `main` was compared through source and expectations, not execute
 | [S29 — provider precedence](S29_provider_weighting/README.md) | Passing | Provider aliases and temporary context covered |
 | [S30 — curl cross-product](S30_crossproduct_curl_notaffected/README.md) | Passing | Renamed from `main`'s original S18 |
 
+## Lightwell OSV scenarios
+
+Spec-first scenarios for Red Hat Lightwell remediated builds ([TC-7587], [TC-7616]).
+See [lightwell_CLARIFICATION.md](lightwell_CLARIFICATION.md) for how the checked-in fixtures
+map to TC-7616 Suites A – E and for the open clarifications (CLAR-1 – CLAR-4).
+
+Unlike the numbered
+scenarios, these are named `lightwell_<behaviour>_<subject>` — behaviour first, subject last and
+dropped when the scenario covers the whole dataset. They carry no catalog index.
+
+Every expectation is generated from the OSV schema and `lightwell-osv/docs/README.md` using that
+repo's own `tools/check_ranges.py` (`in_range` + `comparator`), independently of Trustify, and is
+then measured against Trustify. Each README pins snapshot `ae0cbae` (2026-11-13, 288 advisories)
+and `--rule scoped`. Advisories are vendored verbatim from that snapshot, or reused from
+`etc/test-data/osv/`; `versions[]` is never stripped on disk.
+
+| Scenario | State | What it encodes |
+|---|---|---|
+| [woodstox](lightwell_woodstox/README.md) | Passing | Three remediated branches: disjoint intervals, coverage gaps, `introduced: "0"` sentinel, scoped ecosystem (consolidates 4 prior scenarios) |
+| [cross-branch per CVE](lightwell_crossbranch_per_cve_logback/README.md) | Passing | **Defect:** suppression is per upstream CVE, not per advisory |
+| [bundled upstream](lightwell_bundled_upstream_spring-expression/README.md) | Passing | 6 upstream IDs collapse to one verdict, losslessly |
+| [PEP 440 local version](lightwell_pep440_local_version_pypdf2/README.md) | Passing | `+rhlw.N` sorts above its base |
+| [build collision — disjoint CVEs](lightwell_build_collision_jackson_core/README.md) | Passing | One base, two successive builds, disjoint CVE sets (TC-7616 C-1 – C-3) |
+| [superseded rebuild — same CVE](lightwell_superseded_rebuild_assertj/README.md) | Passing | One base re-fixing the same CVE with no `withdrawn`/`related` (TC-7616 C-4 – C-5) |
+| [withdrawn lifecycle](lightwell_withdrawn_logback/README.md) | Passing | Withdrawn advisory ignored — `1.5.16` only via active `1.5.16.rhlw-00003` (rule 6) |
+| [triple build — overlapping CVEs](lightwell_triple_build_httpclient5/README.md) | Passing | One base, three successive builds, mixed `introduced`, overlapping CVEs |
+| [cross-branch — PyPI awscli](lightwell_crossbranch_awscli/README.md) | Passing | 26 remediated bases on PyPI (`+rhlw.1` local version), multi-SBOM cross-branch |
+| [flavour qualifier — guava](lightwell_flavor_qualifier_guava/README.md) | Fixture only | `-jre` / `-android` builds never cross flavours; `X.Y.Z.jre-rhlw-N` sorts **below** its base; padded bases |
+| [padded base — commons-net](lightwell_padded_base_commons-net/README.md) | Fixture only | Two-component bases with padded builds (`3.6` → `3.6.0.rhlw-00001`) |
+| [`.Final-rhlw` suffix — netty-all](lightwell_suffix_final_netty-all/README.md) | Fixture only | `.Final-rhlw-N` builds on seven bases, `introduced: "0"` on the oldest |
+| [withdrawn, no replacement — zookeeper](lightwell_withdrawn_no_replacement_zookeeper/README.md) | Fixture only | Withdrawn `3.4.14` advisory with nothing on its base; `introduced: "0"` ranges from `3.8.3` / `3.9.5` still reach it |
+| [real product SBOM, Red Hat CSAF agrees — Debezium 3.6](lightwell_rh_csaf_agree_debezium_3_6/README.md) | Fixture only | Real Red Hat SPDX SBOM: `mariadb-java-client@3.5.3.redhat-00001` is `known_affected` in Red Hat CSAF (`debezium:3`) and inside two LW ranges on base `3.5.8`; `3.5.9.redhat-00001` is fixed upstream and outside LW |
+
+The *Fixture only* scenarios (vendored from `lightwell-osv` `5ed9e38`, 2026-12-10) carry
+`expected-remediation.json` + CDX SBOMs for `tools/check-lightwell-core.mjs` and `tools/lightwell-explorer.html`,
+but are not yet registered in the Rust tests. The guava, netty-all and zookeeper ones also vendor upstream CVEs that
+no RHLW advisory fixes (`CVE-2020-8908`, `CVE-2014-0193`, `CVE-2019-0201`, `CVE-2024-51504`, `CVE-2025-58457`), which must
+always come back with `lw_fixed: []` and stay in `unremediated_cves`. The `bundled upstream` spring-expression scenario
+carries two more (`CVE-2026-41852`, affected even on `5.3.18.rhlw-00010`, and `CVE-2022-22950`, fixed upstream).
+The other ten run in the service harness in both ingestion orders and both SBOM formats, and again
+through the deprecated purl API in
+[`modules/fundamental/src/correlation/test.rs`](../../../modules/fundamental/src/correlation/test.rs),
+which derives its expectations from the same `expected.json` rather than restating them.
+
+Three defects these scenarios record are to be filed upstream against `lightwell-osv`; see the
+`woodstox` README (coverage-gap and scoped-ecosystem sections), `crossbranch_per_cve` and
+`suffix_detection` READMEs. Two more are recorded by the build-collision fixtures
+(`lightwell_build_collision_jackson_core` CLAR-1 caveat, `lightwell_superseded_rebuild_assertj`
+missing `withdrawn`); see [lightwell_CLARIFICATION.md](lightwell_CLARIFICATION.md) §5. The
+withdrawn lifecycle (`lightwell_withdrawn_logback`, rule 6) and the `awscli`/`httpclient5` cross-branch patterns are additional coverage, not upstream defects. The
+related Maven ordering guard lives in
+[`modules/ingestor/tests/version/mavenver.rs`](../../../modules/ingestor/tests/version/mavenver.rs).
+
 ## Current coverage
 
 The [service harness](../../../modules/correlation/src/service/test.rs) covers 27 scenarios through
 39 manifests (78 ingestion-order tests). S7 is the only numbered scenario without accepted
 new-engine coverage. S18 (digests) and S19 (hardware identifiers) have separate extractor and
 service tests, but no full-verdict manifests in the common harness.
+
+The eleven `lightwell_*` scenarios above add eleven further manifests, all in both formats and both
+ingestion orders.
 
 All migrated original scenarios cover both CycloneDX and SPDX. S20–S22 and S24–S27 currently
 cover CycloneDX only. S23, S28, and S29 cover both formats. The original S18 curl cross-product

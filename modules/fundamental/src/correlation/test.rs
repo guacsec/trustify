@@ -1443,3 +1443,16 @@ async fn s18_crossproduct_curl_notaffected(
 
     Ok(())
 }
+
+// ===========================================================================
+// Lightwell OSV correlation scenarios (TC-7587)
+//
+// A second, independent view over `etc/test-data/scenarios/lightwell_*`: the
+// deprecated purl-oriented `/vulnerability/analyze` surface, which resolves
+// purls against advisories directly, without an SBOM or the correlation
+// service.
+//
+// The authoritative verdict map is each scenario's `expected.json`, consumed
+// by `modules/correlation/src/service/test.rs::scenario`. These cases derive
+// their expectations from that same file rather than restating them, so there
+// is one source of truth; each scenario's README explains what it encodes.

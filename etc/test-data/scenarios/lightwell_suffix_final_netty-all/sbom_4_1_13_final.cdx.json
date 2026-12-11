@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:4_1_13_final-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-netty-all-4_1_13_final",
+      "type": "application",
+      "name": "netty-all-4_1_13_final",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "netty-all-4_1_13_final",
+      "type": "library",
+      "name": "netty-all",
+      "version": "4.1.13.Final",
+      "purl": "pkg:maven/io.netty/netty-all@4.1.13.Final"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-netty-all-4_1_13_final",
+      "dependsOn": [
+        "netty-all-4_1_13_final"
+      ]
+    }
+  ]
+}

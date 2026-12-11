@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:19_0-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-guava-19_0",
+      "type": "application",
+      "name": "guava-19_0",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "guava-19_0",
+      "type": "library",
+      "name": "guava",
+      "version": "19.0",
+      "purl": "pkg:maven/com.google.guava/guava@19.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-guava-19_0",
+      "dependsOn": [
+        "guava-19_0"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:2_11_3-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-jackson-databind-2_11_3",
+      "type": "application",
+      "name": "jackson-databind-2_11_3",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "jackson-databind-2_11_3",
+      "type": "library",
+      "name": "jackson-databind",
+      "version": "2.11.3",
+      "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.11.3"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-jackson-databind-2_11_3",
+      "dependsOn": [
+        "jackson-databind-2_11_3"
+      ]
+    }
+  ]
+}

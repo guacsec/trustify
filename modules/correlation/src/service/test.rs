@@ -1927,6 +1927,76 @@ async fn osv_upstream(ctx: &TrustifyContext) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A Lightwell record that remediates many upstream vulnerabilities at once collapses to a single
+/// verdict, and that verdict still names every upstream identifier.
+///
+/// `expected-remediation.json` for `lightwell_bundled_upstream_spring-expression` can only assert
+/// that the remediation mapping is correct; this asserts the other half of the scenario — that
+/// collapsing upstream IDs into one verdict is lossless, with every upstream preserved. See that
+/// scenario's README.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn lightwell_bundled_upstream_spring_expression(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given the bundled advisory and the SBOM whose component sits inside its range
+    const BASE: &str = "scenarios/lightwell_bundled_upstream_spring-expression";
+    const ADVISORY: &str = "RHLW-2026-25544e781d50b856";
+    ctx.ingest_document(&format!("{BASE}/advisories/{ADVISORY}.json"))
+        .await?;
+    let sbom = ctx
+        .ingest_document(&format!("{BASE}/sbom_5_3_18.cdx.json"))
+        .await?;
+    let sbom_id = Uuid::parse_str(&sbom.id)?;
+    let tx = ctx.db.begin().await?;
+    Extractors::default().extract_for_sbom(sbom_id, &tx).await?;
+    tx.commit().await?;
+
+    // When the SBOM is correlated
+    let tx = ctx.db.begin().await?;
+    let verdicts = CorrelationService::default()
+        .correlate_sbom(sbom_id, false, &tx)
+        .await?
+        .verdicts;
+
+    // Then the affected component carries one verdict, under the advisory's own ID, naming all
+    // 6 upstream identifiers (3 CVE + 3 GHSA) from the advisory's `upstream` field.
+    let mut affected = verdicts
+        .iter()
+        .map(|verdict| {
+            let mut upstream = verdict.vulnerability.upstream.clone();
+            upstream.sort();
+            (
+                verdict.component.node_id.as_str(),
+                verdict.vulnerability.id.as_str(),
+                verdict.status,
+                upstream,
+            )
+        })
+        .collect::<Vec<_>>();
+    // `VerdictStatus` is not `Ord`; the node/vulnerability pair already orders these uniquely.
+    affected.sort_by(|left, right| (left.0, left.1).cmp(&(right.0, right.1)));
+
+    let upstream = [
+        "CVE-2023-20861",
+        "CVE-2023-20863",
+        "CVE-2024-38808",
+        "GHSA-564r-hj7v-mcr5",
+        "GHSA-9cmq-m9j5-mvww",
+        "GHSA-wxqc-pxw9-g2p8",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(
+        affected,
+        vec![(
+            "spring-expression-5_3_18",
+            ADVISORY,
+            VerdictStatus::Affected,
+            upstream
+        ),]
+    );
+    Ok(())
+}
+
 /// Lightwell NuGet uses the ecosystem/name spelling; ordinary OSV retains both candidates.
 /// This is not general case-insensitive matching: other spellings remain distinct identities.
 #[test_context(TrustifyContext)]

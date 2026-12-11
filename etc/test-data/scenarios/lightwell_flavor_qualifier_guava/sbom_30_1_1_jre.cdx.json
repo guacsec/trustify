@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:30_1_1_jre-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-guava-30_1_1_jre",
+      "type": "application",
+      "name": "guava-30_1_1_jre",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "guava-30_1_1_jre",
+      "type": "library",
+      "name": "guava",
+      "version": "30.1.1-jre",
+      "purl": "pkg:maven/com.google.guava/guava@30.1.1-jre"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-guava-30_1_1_jre",
+      "dependsOn": [
+        "guava-30_1_1_jre"
+      ]
+    }
+  ]
+}
