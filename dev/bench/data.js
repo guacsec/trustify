@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796927571066,
+  "lastUpdate": 1797155841927,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26760,6 +26760,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "jfuller@redhat.com",
+            "name": "rh-jfuller",
+            "username": "rh-jfuller"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": true,
+          "id": "06f4e0ca79fee3eeb1955778fe5f0cb0e06cf36b",
+          "message": "chore:use 20261210T132625Z data dump for main and default PR jobs",
+          "timestamp": "2026-12-13T10:32:44+01:00",
+          "tree_id": "00b1a8227a646283b5ca21f63b5152fc4e55e68a",
+          "url": "https://github.com/guacsec/trustify/commit/06f4e0ca79fee3eeb1955778fe5f0cb0e06cf36b"
+        },
+        "date": 1797155839363,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
