@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797256189505,
+  "lastUpdate": 1797270783280,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26905,6 +26905,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "jfuller@redhat.com",
+            "name": "rh-jfuller",
+            "username": "rh-jfuller"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": true,
+          "id": "611b4eda42b188aa87437c1501e521c6f3ae5984",
+          "message": "perf(sbom): optimize PURL garbage collection after SBOM deletion",
+          "timestamp": "2026-12-14T16:26:03Z",
+          "tree_id": "12ebd87d86e9db961882f6ccf9eb9de7fd096e9c",
+          "url": "https://github.com/guacsec/trustify/commit/611b4eda42b188aa87437c1501e521c6f3ae5984"
+        },
+        "date": 1797270781385,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
             "unit": "s"
           }
         ]
