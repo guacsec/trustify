@@ -61,7 +61,7 @@ clap = "4"
 cpe = "0.1.5"
 criterion = "0.7.0"
 csaf = { version = "0.5.0", default-features = false }
-csaf-walker = { version = "0.14.1", default-features = false }
+csaf-walker = { version = "0.17.0", default-features = false }
 csv = "1.3.0"
 cve = "0.5.0"
 deepsize = "0.2.0"
@@ -109,10 +109,10 @@ rand = "0.9.0"
 regex = "1.10.3"
 reqwest = "0.12"
 ring = "0.17.8"
-roxmltree = "0.21.2"
+roxmltree = "0.21.3"
 rstest = "0.26.1"
 sanitize-filename = "0.6.0"
-sbom-walker = { version = "0.14.1", default-features = false, features = ["crypto-openssl", "serde-cyclonedx", "spdx-rs"] }
+sbom-walker = { version = "0.17.0", default-features = false, features = ["crypto-openssl", "serde-cyclonedx", "spdx-rs"] }
 schemars = "1.0"
 sea-orm = { version = "1.1.20", features = ["debug-print"] }
 sea-orm-migration = "1"
@@ -152,7 +152,7 @@ utoipa-actix-web = { version = "0.2.0" }
 utoipa-swagger-ui = "10.0.2"
 uuid = "1.23.3"
 walkdir = "2.5"
-walker-common = "0.14.1"
+walker-common = "0.17.0"
 wiremock = "0.6"
 zip = "9"
 
@@ -206,9 +206,6 @@ postgresql_commands = { version = "0.20.0", default-features = false, features =
 csaf = { git = "https://github.com/trustification/csaf-rs", rev = "17620a225744b4a18845d4f7bf63354e01109b91" }
 # required due to https://github.com/gcmurphy/osv/pull/58
 #osv = { git = "https://github.com/ctron/osv", branch = "feature/drop_deps_1" }
-
-# Aplly the yet unreleased DoS fix
-roxmltree = { git = "https://github.com/RazrFalcon/roxmltree", rev = "800fd72ed63b1a1b65e12bdfd14f213fab1b36e5" }
 
 # required due to https://github.com/doubleopen-project/spdx-rs/pull/35
 spdx-rs = { git = "https://github.com/ctron/spdx-rs", branch = "feature/add_alias_2" }
