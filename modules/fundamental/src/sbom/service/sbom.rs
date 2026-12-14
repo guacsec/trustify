@@ -13,9 +13,9 @@ use crate::{
     },
 };
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromJsonQueryResult, FromQueryResult,
-    IntoSimpleExpr, QueryFilter, QueryOrder, QueryResult, QuerySelect, QueryTrait, RelationTrait,
-    Select, Statement, StreamTrait, prelude::Uuid,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, FromJsonQueryResult,
+    FromQueryResult, IntoSimpleExpr, QueryFilter, QueryOrder, QueryResult, QuerySelect, QueryTrait,
+    RelationTrait, Select, Statement, StreamTrait, prelude::Uuid,
 };
 use sea_query::{ColumnType, Expr, ExprTrait, JoinType, UnionType, extension::postgres::PgExpr};
 use serde::{Deserialize, Serialize};
@@ -130,39 +130,31 @@ impl SbomService {
         })
     }
 
-    /// delete multiple sboms
+    /// Delete a batch of SBOMs and collect orphaned PURLs in the same transaction.
     #[instrument(skip(self, connection), err(level=tracing::Level::INFO))]
-    pub async fn delete_sboms<C: ConnectionTrait>(
+    pub async fn delete_sboms(
         &self,
         ids: Vec<Uuid>,
-        connection: &C,
+        connection: &DatabaseTransaction,
     ) -> Result<Vec<String>, Error> {
         if ids.is_empty() {
             return Ok(vec![]);
         }
 
-        // IMPORTANT: Capture qualified_purl IDs before CASCADE deletion.
-        // After SBOMs deletion, CASCADE removes sbom_node_purl_ref entries,
-        // then GC uses the captured IDs to clean up orphaned PURLs.
-        let qualified_purl_ids: Vec<Uuid> = sbom_node_purl_ref::Entity::find()
-            .select_only()
-            .column(sbom_node_purl_ref::Column::QualifiedPurlId)
-            .filter(sbom_node_purl_ref::Column::SbomId.is_in(ids.clone()))
-            .into_tuple()
-            .all(connection)
+        // Keep the distinct candidates in PostgreSQL before CASCADE removes the references.
+        connection
+            .execute_raw(sql(
+                r#"CREATE TEMP TABLE gc_qualified_purls ON COMMIT DROP AS
+                   SELECT DISTINCT qualified_purl_id
+                   FROM sbom_node_purl_ref
+                   WHERE sbom_id = ANY($1)"#,
+                [ids.clone().into()],
+            ))
             .await?;
 
-        log::debug!(
-            "Captured {} qualified_purl IDs from SBOMs {:?} for cleanup",
-            qualified_purl_ids.len(),
-            ids
-        );
-
-        // Delete SBOMs - CASCADE will properly delete sbom_package and sbom_node_purl_ref
-        let stmt = Statement::from_sql_and_values(
-            connection.get_database_backend(),
+        let stmt = sql(
             r#"DELETE FROM sbom WHERE sbom_id = ANY($1) RETURNING source_document_id"#,
-            vec![ids.clone().into()],
+            [ids.into()],
         );
 
         let result = connection.query_all_raw(stmt).await?;
@@ -183,25 +175,10 @@ impl SbomService {
                 .collect(),
         };
 
-        // Cleanup orphaned PURLs if deletion succeeded and we had PURLs to check
-        if !qualified_purl_ids.is_empty() {
-            let gc_stmt = Statement::from_sql_and_values(
-                connection.get_database_backend(),
-                // it looks much more readable in an SQL file
-                include_str!("gc_purls_after_sbom_deletion.sql"),
-                vec![qualified_purl_ids.into()],
-            );
-
-            let gc_result = connection
-                .execute_raw(gc_stmt)
-                .instrument(info_span!("delete_sboms::gc"))
-                .await?;
-            log::debug!(
-                "Cleaned up {} orphaned purl records after SBOMs {:?} deletion",
-                gc_result.rows_affected(),
-                ids,
-            );
-        }
+        connection
+            .execute_unprepared(include_str!("gc_purls_after_sbom_deletion.sql"))
+            .instrument(info_span!("delete_sboms::gc"))
+            .await?;
 
         // Return a list of keys of blobs to be removed from the storage
         Ok(digests)
@@ -1453,6 +1430,7 @@ impl FromQueryResultMultiModel for QueryCatcher {
 #[cfg(test)]
 mod test {
     use super::*;
+    use sea_orm::TransactionTrait;
     use test_context::test_context;
     use test_log::test;
 
@@ -1662,21 +1640,23 @@ mod test {
 
         let service = SbomService::new(PaginationCache::for_test());
 
+        let tx = ctx.db.begin().await?;
         assert!(
             // A digest is expected
             !service
-                .delete_sboms(vec![sbom_v1.sbom.sbom_id], &ctx.db)
+                .delete_sboms(vec![sbom_v1.sbom.sbom_id], &tx)
                 .await?
                 .is_empty()
         );
         assert!(
             // No SBOM, no digest
             service
-                .delete_sboms(vec![sbom_v1.sbom.sbom_id], &ctx.db)
+                .delete_sboms(vec![sbom_v1.sbom.sbom_id], &tx)
                 .await?
                 .is_empty()
         );
 
+        tx.commit().await?;
         Ok(())
     }
 }

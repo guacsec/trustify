@@ -17,7 +17,9 @@ use trustify_common::{
     model::{Limit, Paginated},
     purl::Purl,
 };
-use trustify_entity::{labels::Labels, sbom_ancestor, sbom_describing_cpe};
+use trustify_entity::{
+    base_purl, labels::Labels, sbom_ancestor, sbom_describing_cpe, versioned_purl,
+};
 use trustify_test_context::{IngestionResult, TrustifyContext};
 use uuid::Uuid;
 
@@ -576,6 +578,9 @@ async fn delete_sbom_orphaned_purl_test(ctx: &TrustifyContext) -> Result<(), any
     let result = purl_service.purls(Query::default(), all, &ctx.db).await?;
 
     assert_eq!(0, result.items.len());
+    // Neither SBOM has surviving references at any level of the PURL hierarchy.
+    assert!(versioned_purl::Entity::find().one(&ctx.db).await?.is_none());
+    assert!(base_purl::Entity::find().one(&ctx.db).await?.is_none());
     Ok(())
 }
 
