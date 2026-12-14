@@ -16,6 +16,9 @@ jobs:
         uses: actions/checkout@v5
 
       - uses: ./.github/actions/setup-rust
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - name: Create vendor archive
         run: |
