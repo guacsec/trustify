@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797246892322,
+  "lastUpdate": 1797252257054,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26847,6 +26847,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "6b56612a08148ca610aa445967e8d9c13e7cf924",
+          "message": "chore: removing unused and outdated dev-build script",
+          "timestamp": "2026-12-14T11:36:35Z",
+          "tree_id": "aa3c8be4f6e63cafd2edac4a07272c7e1e5599b9",
+          "url": "https://github.com/guacsec/trustify/commit/6b56612a08148ca610aa445967e8d9c13e7cf924"
+        },
+        "date": 1797252253689,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
