@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797252257054,
+  "lastUpdate": 1797256189505,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26876,6 +26876,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "rromerom@redhat.com",
+            "name": "Ruben Romero Montes",
+            "username": "ruromero"
+          },
+          "committer": {
+            "email": "rromerom@redhat.com",
+            "name": "Ruben Romero Montes",
+            "username": "ruromero"
+          },
+          "distinct": true,
+          "id": "74a1961d21c09d56cf0adaf306dc75e4028edad6",
+          "message": "fix(purl): preserve status IDs when loading recommendation remediations\n\nAvoid colliding version-range IDs in both effective-status queries. Add database-backed coverage for persisted and synthesized winners, isolated remediation associations, and unchanged report provenance.\n\nImplements TC-7392\n\nAssisted-by: Claude Code\nAssisted-by: OpenCode (GPT-6.1 Sol)",
+          "timestamp": "2026-12-14T12:52:03Z",
+          "tree_id": "e7f122c4fa080aaa7aba0527995462d132cb3620",
+          "url": "https://github.com/guacsec/trustify/commit/74a1961d21c09d56cf0adaf306dc75e4028edad6"
+        },
+        "date": 1797256186449,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
