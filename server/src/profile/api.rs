@@ -667,7 +667,7 @@ mod test {
     #[case::rw_get(false, Method::GET, "/api/v2/advisory", StatusCode::OK)]
     // normal mode lets POST through to handler
     #[case::rw_post(false, Method::POST, "/api/v2/advisory", StatusCode::BAD_REQUEST)]
-    // normal mode lets PUT through to handler
+    // normal mode lets PUT reach JSON validation (the body is not an importer configuration)
     #[case::rw_put(false, Method::PUT, "/api/v2/importer/foo", StatusCode::BAD_REQUEST)]
     // normal mode lets PATCH through to handler
     #[case::rw_patch(false, Method::PATCH, "/api/v2/importer/foo", StatusCode::NOT_FOUND)]
@@ -682,8 +682,15 @@ mod test {
         #[case] expected: StatusCode,
     ) -> Result<(), anyhow::Error> {
         let app = caller(ctx, read_only).await;
-        let req = TestRequest::default().method(method).uri(uri).to_request();
-        let resp = app.call_service(req).await;
+        let req = TestRequest::default().method(method.clone()).uri(uri);
+        let req = match method {
+            Method::PUT => req.set_json(serde_json::json!({})),
+            Method::PATCH => req
+                .set_json(serde_json::json!({}))
+                .insert_header(("content-type", "application/merge-patch+json")),
+            _ => req,
+        };
+        let resp = app.call_service(req.to_request()).await;
         assert_eq!(resp.status(), expected);
         Ok(())
     }
