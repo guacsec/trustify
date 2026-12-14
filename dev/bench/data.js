@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797239757025,
+  "lastUpdate": 1797246892322,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26818,6 +26818,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "8060b79dc967fb40273d3469dae87ccbdda407c8",
+          "message": "ci: drop the re-install, it was never the problem\n\nThe problem was never to re-install tzdata, it was an issue\nwith the embedded archive and the way that was extracted.",
+          "timestamp": "2026-12-14T10:07:47Z",
+          "tree_id": "5c3e61d9065bff36c8c653fca7410904f654005f",
+          "url": "https://github.com/guacsec/trustify/commit/8060b79dc967fb40273d3469dae87ccbdda407c8"
+        },
+        "date": 1797246888821,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
