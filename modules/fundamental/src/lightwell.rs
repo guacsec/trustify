@@ -200,6 +200,22 @@ pub(crate) async fn references<C: ConnectionTrait>(
     Ok(references)
 }
 
+/// SQL condition on an `advisory_vulnerability` row joined to its `advisory`: the row is a
+/// Lightwell record's own entry, and the record explicitly names the CVE bound as `$1` in its
+/// upstream array. A vulnerability view lists such a record as a related advisory only.
+pub(crate) fn names_upstream_sql() -> String {
+    format!(
+        r#""advisory_vulnerability"."vulnerability_id" = "advisory"."identifier"
+        AND "advisory"."identifier" LIKE '{RECORD_PREFIX}%'
+        AND EXISTS (
+            SELECT 1 FROM advisory_vulnerability_upstream avu
+            WHERE avu.advisory_id = "advisory_vulnerability"."advisory_id"
+              AND avu.vulnerability_id = "advisory_vulnerability"."vulnerability_id"
+              AND avu.upstream_id = $1
+        )"#
+    )
+}
+
 /// An upstream link of a Lightwell record.
 #[derive(Clone, Debug, FromQueryResult)]
 pub(crate) struct UpstreamRow {

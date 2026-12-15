@@ -1419,3 +1419,89 @@ async fn debezium_rebuilds_analyze_unchanged(ctx: &TrustifyContext) -> anyhow::R
 
     Ok(())
 }
+
+/// The advisories `GET /api/v3/vulnerability/{id}` lists, by identifier, as returned.
+async fn vulnerability_advisories(app: &impl CallService, id: &str) -> Vec<Value> {
+    let details: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/vulnerability/{id}"))
+                .to_request(),
+        )
+        .await;
+    details["advisories"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Verifies that a CVE lists, as related advisories only, the Lightwell records that explicitly
+/// name it, with no SBOM ingested: CVE-2026-18401 lists the 00005 record and not 00006;
+/// CVE-2026-68498 lists 00006 and not 00005. Each related record keeps its own advisory UUID and
+/// carries no score, package or SBOM for the CVE, next to the CVE's direct advisories.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn cve_lists_lightwell_records_naming_it(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given the Jackson upstream records and both Lightwell records, and no SBOM
+    ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
+    ingest(
+        ctx,
+        JACKSON,
+        &[
+            "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
+            "advisories/RHLW-2026-18cc190ee66fb1ed.json",
+        ],
+    )
+    .await?;
+    let app = caller(ctx).await?;
+    let b00005 = "RHLW-2026-7dcb1a44e2edeb0e";
+    let b00006 = "RHLW-2026-18cc190ee66fb1ed";
+
+    // The advisory UUID of each record, from Advisory search
+    let mut uuids = BTreeMap::new();
+    for record in [b00005, b00006] {
+        let list: Value = app
+            .call_and_read_body_json(
+                TestRequest::get()
+                    .uri(&format!("/api/v3/advisory?q={record}"))
+                    .to_request(),
+            )
+            .await;
+        uuids.insert(record, list["items"][0]["uuid"].clone());
+    }
+
+    for (cve, listed, not_listed, named) in [
+        ("CVE-2026-18401", b00005, b00006, 4),
+        (JACKSON_FIFTH, b00006, b00005, 1),
+    ] {
+        // When the CVE is read
+        let advisories = vulnerability_advisories(&app, cve).await;
+        let identifiers = advisories
+            .iter()
+            .filter_map(|advisory| advisory["identifier"].as_str())
+            .collect::<Vec<_>>();
+
+        // Then it lists the record naming it, once, and not the other one
+        assert_eq!(
+            identifiers.iter().filter(|id| **id == listed).count(),
+            1,
+            "{cve}: {identifiers:?}"
+        );
+        assert!(!identifiers.contains(&not_listed), "{cve}: {identifiers:?}");
+        // And keeps its direct advisories
+        assert!(identifiers.contains(&cve), "{cve}: {identifiers:?}");
+
+        // And the record is a related advisory only, linked by its own advisory UUID
+        let related = advisories
+            .iter()
+            .find(|advisory| advisory["identifier"] == listed)
+            .unwrap_or_else(|| panic!("{cve}: {listed} missing"));
+        assert_eq!(related["uuid"], uuids[listed], "{cve}");
+        assert_eq!(related["scores"], Value::Array(vec![]), "{cve}");
+        assert_eq!(related["sboms"], Value::Array(vec![]), "{cve}");
+        assert_eq!(related["purls"], serde_json::json!({}), "{cve}");
+        assert_eq!(related["number_of_vulnerabilities"], named, "{cve}");
+    }
+
+    Ok(())
+}
