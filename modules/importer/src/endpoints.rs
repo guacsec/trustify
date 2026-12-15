@@ -155,6 +155,7 @@ async fn read(
         (status = 201, description = "Updated the importer configuration"),
         (status = 409, description = "The importer could not be found"),
         (status = 412, description = "The provided if-match header did not match the stored revision"),
+        (status = 415, description = "The request is missing a supported JSON Content-Type"),
     )
 )]
 #[put("/v3/importer/{name}")]
