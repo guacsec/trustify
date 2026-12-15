@@ -145,7 +145,7 @@ impl Extractor for DigestExtractor {
 
     /// Look up SBOM checksums by value, then compare normalized algorithms.
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,

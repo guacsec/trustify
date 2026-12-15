@@ -727,7 +727,7 @@ impl Extractor for PurlExtractor {
     }
 
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
@@ -1211,7 +1211,7 @@ enum Scope {
     Advisory(Uuid),
 }
 
-/// The statement of [`match_batch`] and [`PurlExtractor::advisory_matches`], `None`
+/// The statement of [`match_batch`] and [`PurlExtractor::match_advisory`], `None`
 /// without sources.
 ///
 /// 1. `candidate`: evaluate each rule on the stated inputs. During SBOM extraction many rows

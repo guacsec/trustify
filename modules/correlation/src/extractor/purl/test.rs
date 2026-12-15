@@ -1982,7 +1982,7 @@ fn source_of<'a>(sources: &[(Source<'a>, Candidates)], index: i32) -> Result<Sou
         .ok_or(Error::CandidateSource(index))
 }
 
-/// The matched rows of an advisory, as [`PurlExtractor::advisory_matches`] reads them.
+/// The matched rows of an advisory, as [`PurlExtractor::match_advisory`] reads them.
 async fn advisory_rows<'a>(
     advisory_id: Uuid,
     sources: &[(Source<'a>, Candidates)],
@@ -2123,9 +2123,11 @@ async fn versionless_purl_matches_nothing(ctx: &TrustifyContext) -> anyhow::Resu
     let tx = ctx.db.begin().await?;
     let matches = PurlExtractor
         .match_advisory(Uuid::parse_str(&advisory.id)?, &tx)
+        .await?
+        .try_collect::<Vec<_>>()
         .await?;
 
-    assert_eq!(matches, vec![]);
+    assert!(matches.is_empty());
     Ok(())
 }
 
@@ -2223,8 +2225,13 @@ async fn advisory_rows_group_per_node(ctx: &TrustifyContext) -> anyhow::Result<(
             .len()
             > 1
     );
+    let matches = PurlExtractor
+        .match_advisory(advisory_id, &tx)
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
     assert_eq!(
-        sorted_matches(PurlExtractor.match_advisory(advisory_id, &tx).await?),
+        sorted_matches(matches.into_iter().flatten().collect()),
         at_once
     );
     Ok(())
@@ -2247,7 +2254,7 @@ impl Extractor for FailAfterAdvisoryWrite {
         Ok(Vec::new())
     }
 
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
@@ -2255,7 +2262,7 @@ impl Extractor for FailAfterAdvisoryWrite {
         use futures_util::StreamExt;
         use sea_orm::PaginatorTrait;
 
-        let groups = PurlExtractor.advisory_matches(advisory_id, tx).await?;
+        let groups = PurlExtractor.match_advisory(advisory_id, tx).await?;
         Ok(Box::pin(groups.take(2).chain(futures_util::stream::once(
             async move {
                 let count = correlation_evidence::Entity::find()
@@ -2344,14 +2351,14 @@ impl Extractor for DeleteSbomBetweenBatches {
         Ok(Vec::new())
     }
 
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         use sea_orm::PaginatorTrait;
 
-        let groups = PurlExtractor.advisory_matches(advisory_id, tx).await?;
+        let groups = PurlExtractor.match_advisory(advisory_id, tx).await?;
         Ok(Box::pin(futures_util::stream::try_unfold(
             (groups, Vec::new()),
             move |(mut groups, mut seen)| async move {

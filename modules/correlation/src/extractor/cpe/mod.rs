@@ -185,7 +185,7 @@ struct IdentifierRow {
     assertion: AssertionRow,
 }
 
-/// A match of an SBOM node, for [`Extractor::advisory_matches`].
+/// A match of an SBOM node, for [`Extractor::match_advisory`].
 #[derive(FromQueryResult)]
 struct NodeRow {
     sbom_id: Uuid,
@@ -348,7 +348,7 @@ WHERE {MATCH_CONDITION}
     /// Both directions must produce the same matches (and so the same evidence IDs), which is why
     /// they share `MATCH_CONDITION`.
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
