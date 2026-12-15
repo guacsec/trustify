@@ -543,3 +543,82 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
         "timestamp": time::OffsetDateTime::now_utc().unix_timestamp(),
     }))
 }
+
+/// Populate a disposable external PostgreSQL database once for both replay binaries.
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "seeds the disposable advisory fan-out benchmark database"]
+async fn seed_advisory_fanout(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ensure!(
+        matches!(
+            env::var("EXTERNAL_TEST_DB_BOOTSTRAP").as_deref(),
+            Ok("true")
+        ),
+        "use a fresh disposable external benchmark database"
+    );
+    let workload = Workload::from_env()?;
+    ensure!(workload.advisory_pairs == 1, "fan-out uses one advisory");
+    let documents = Documents::generate(&workload).await?;
+    ingest(ctx, &documents.sboms).await?;
+    ctx.ingest_read(documents.advisories[1].as_slice()).await?;
+    Ok(())
+}
+
+/// Replay the same advisory from the same database with one worker. Run the
+/// test binary under an OS RSS measurement so fixture ingestion is excluded.
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "measures high fan-out advisory extraction in a seeded disposable database"]
+async fn replay_advisory_fanout(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ensure!(
+        env::var_os("EXTERNAL_TEST_DB").is_some()
+            && env::var_os("EXTERNAL_TEST_DB_BOOTSTRAP").is_none(),
+        "attach to the seeded disposable database without bootstrapping"
+    );
+    let workload = Workload::from_env()?;
+    let tx = ctx.db.begin().await?;
+    let advisory_id: Uuid = tx
+        .query_one_raw(sql(
+            "SELECT id FROM advisory WHERE identifier = 'BENCH-OSV-00000'",
+            [],
+        ))
+        .await?
+        .context("missing benchmark advisory")?
+        .try_get_by_index(0)?;
+    let config = WorkerConfig {
+        work_mem: Some(bytesize::ByteSize::mib(256)),
+        match_batch: 10_000,
+        ..Default::default()
+    };
+    config.apply(&tx).await?;
+    let start = Instant::now();
+    let evidence = Extractors::default()
+        .with_match_batch(config.match_batch)
+        .extract_for_advisory(advisory_id, &tx)
+        .await?;
+    let elapsed = start.elapsed();
+    let evidence_ids: String = tx
+        .query_one_raw(sql(
+            "SELECT sum(hashtextextended(id::text, 0)::numeric)::text \
+             FROM correlation_evidence WHERE advisory_id = $1",
+            [advisory_id.into()],
+        ))
+        .await?
+        .context("missing benchmark evidence")?
+        .try_get_by_index(0)?;
+    tx.rollback().await?;
+    ensure!(
+        evidence == workload.verdicts(),
+        "expected {} evidence rows, got {evidence}",
+        workload.verdicts()
+    );
+    write_result(&json!({
+        "scenario": "advisory_fanout",
+        "workload": workload,
+        "workers": config.workers.get(),
+        "match_batch": config.match_batch,
+        "seconds": elapsed.as_secs_f64(),
+        "evidence": evidence,
+        "evidence_ids": evidence_ids,
+    }))
+}
