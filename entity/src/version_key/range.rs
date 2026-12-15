@@ -94,6 +94,12 @@ pub fn semver_prefix_limit(scheme: VersionScheme, wildcard: &str) -> Option<Stri
     Some(format!("{}-0", prefix.next_release()?))
 }
 
+/// Earliest release of a numeric SemVer prefix used by inferred range rules.
+pub fn semver_prefix_start(scheme: VersionScheme, value: &str) -> Option<String> {
+    let prefix = SemverPrefix::parse(value)?;
+    (has_semver_bounds(scheme) && !prefix.wildcard).then(|| prefix.first_release())
+}
+
 /// An abbreviated bound names a release series. The comparator determines which
 /// edge of that series to use.
 fn semver_bound(

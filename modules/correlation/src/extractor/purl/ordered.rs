@@ -1,6 +1,6 @@
 //! Ordered input keys for PURL evidence extraction. Persisted versions stay in their original
 //! form. Advisory extraction stages keys for observed versions before expanding matches to nodes.
-use super::{advisory_versions, ids_param};
+use super::{MatchRow, advisory_versions, ids_param};
 use crate::error::Error;
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, FromQueryResult,
@@ -9,15 +9,79 @@ use sea_orm::{
         SelectStatement, SimpleExpr,
     },
 };
+use std::cmp::Ordering;
 use trustify_common::db::sql;
 use trustify_entity::{
     base_purl, purl_status,
     version_key::{
-        MavenKeyDomain, OrderedVersionKey, VersionKey, encode_package_version, package_schemes,
+        MavenKeyDomain, OrderedVersionKey, VersionKey, encode, encode_package_version,
+        package_schemes,
+        range::{RangeKey, compile, semver_prefix_start},
     },
+    version_scheme::VersionScheme,
     versioned_purl,
 };
 use uuid::Uuid;
+
+/// Evaluate an inferred range whose bounds could not be taken from a stated projection.
+pub(super) fn inferred_contains(row: &MatchRow) -> Option<bool> {
+    let scheme = row.range_scheme;
+    let range = compile(
+        scheme,
+        row.range_low_version.as_deref(),
+        row.range_low_inclusive.unwrap_or(false),
+        row.range_high_version.as_deref(),
+        row.range_high_inclusive.unwrap_or(false),
+    )
+    .ok()?;
+    let input = || {
+        encode(scheme, &row.sbom_version).ok().or_else(|| {
+            // A VLS interpreted with npm can refer to an abbreviated release in a PURL.
+            if scheme != VersionScheme::Npm {
+                return None;
+            }
+            encode(scheme, &semver_prefix_start(scheme, &row.sbom_version)?).ok()
+        })
+    };
+    match range {
+        RangeKey::All => Some(true),
+        RangeKey::Empty => Some(false),
+        RangeKey::Exact(versions) => match input()? {
+            VersionKey::EqualityOnly(key) => {
+                Some(versions.iter().any(|version| version == key.value()))
+            }
+            VersionKey::Ordered(_) => None,
+        },
+        RangeKey::Interval {
+            lower,
+            upper,
+            low_inclusive,
+            high_inclusive,
+            ..
+        } => {
+            let VersionKey::Ordered(input) = input()? else {
+                return None;
+            };
+            let lower = lower
+                .as_ref()
+                .map(|key| input.compare(key))
+                .transpose()
+                .ok()?;
+            let upper = upper
+                .as_ref()
+                .map(|key| input.compare(key))
+                .transpose()
+                .ok()?;
+            Some(
+                lower.is_none_or(|ord| {
+                    ord == Ordering::Greater || (low_inclusive && ord == Ordering::Equal)
+                }) && upper.is_none_or(|ord| {
+                    ord == Ordering::Less || (high_inclusive && ord == Ordering::Equal)
+                }),
+            )
+        }
+    }
+}
 
 pub(super) fn keys(package_type: &str, version: &str) -> Vec<OrderedVersionKey> {
     package_schemes(package_type)
@@ -103,7 +167,7 @@ struct ObservedVersion {
     projected: bool,
 }
 
-/// Stage only versions of packages with ordered assertions in this advisory. The same observed
+/// Stage only versions of packages with non-generic ranges in this advisory. The same observed
 /// version lookup used for matching avoids reading versions that have no SBOM references.
 pub(super) async fn stage_advisory_keys(
     advisory: Uuid,
@@ -112,8 +176,8 @@ pub(super) async fn stage_advisory_keys(
     let packages = tx
         .query_all_raw(sql(
             "SELECT DISTINCT s.base_purl_id FROM purl_status s
-         JOIN purl_ordered_range p ON p.purl_status_id = s.id
-         WHERE s.advisory_id = $1 AND p.scheme <> 'generic'",
+         JOIN version_range r ON r.id = s.version_range_id
+         WHERE s.advisory_id = $1 AND r.version_scheme_id <> 'generic'",
             [advisory.into()],
         ))
         .await?
@@ -232,14 +296,14 @@ pub(super) async fn stage_advisory_keys(
 
 /// Keep the same set of observed versions for packages whose keys were staged. A concurrent
 /// SBOM ingest will schedule its own extraction for versions added after the cursor opened.
-pub(super) fn staged_or_legacy(advisory: Uuid) -> SimpleExpr {
+pub(super) fn staged_or_generic(advisory: Uuid) -> SimpleExpr {
     Expr::cust_with_expr(
         "EXISTS (SELECT 1 FROM pg_temp.correlation_advisory_version_keys k
                  WHERE k.id = versions.id AND k.scheme = '')
          OR NOT EXISTS (SELECT 1 FROM purl_status s
-                        JOIN purl_ordered_range p ON p.purl_status_id = s.id
+                        JOIN version_range r ON r.id = s.version_range_id
                         WHERE s.advisory_id = $1 AND s.base_purl_id = packages.base_purl_id
-                          AND p.scheme <> 'generic')",
+                          AND r.version_scheme_id <> 'generic')",
         Expr::val(advisory),
     )
 }

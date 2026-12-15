@@ -940,6 +940,88 @@ async fn cve_zero_start(
 }
 
 #[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::git_sha1(
+    "git",
+    "0123456789ABCDEF0123456789ABCDEF01234567",
+    "0123456789abcdef0123456789abcdef01234567"
+)]
+#[case::git_sha256(
+    "git",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)]
+#[case::generic_exact(
+    "generic",
+    "0123456789abcdef0123456789abcdef01234567",
+    "0123456789abcdef0123456789abcdef01234567"
+)]
+#[test_log::test(actix_web::test)]
+async fn commit_hash_matches_an_exact_claim(
+    ctx: &TrustifyContext,
+    #[case] scheme: &str,
+    #[case] stated_hash: &str,
+    #[case] observed_hash: &str,
+) -> anyhow::Result<()> {
+    let package = "pkg:golang/example.org/hash-fixture";
+    let mut advisory: serde_json::Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes(
+            "scenarios/S25_cve_package_url/cve/CVE-2026-2950.json",
+        )
+        .await?,
+    )?;
+    advisory["containers"]["cna"]["affected"] = json!([{
+        "vendor": "example", "product": "hash-fixture", "packageURL": package,
+        "defaultStatus": "unaffected",
+        "versions": [
+            {"version": stated_hash, "status": "affected", "versionType": scheme},
+            {"version": "1.0.0", "lessThan": "2.0.0", "status": "affected", "versionType": "semver"}
+        ],
+    }]);
+    let advisory_id = Uuid::parse_str(&ctx.ingest_json(advisory).await?.id)?;
+    let other_hash = format!("f{}", &observed_hash[1..]);
+    let sbom = ctx
+        .ingest_json(json!({
+            "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+            "metadata": {"component": {"type": "application", "name": "root", "bom-ref": "root"}},
+            "components": [
+                {"type": "library", "name": "hash-fixture", "bom-ref": "exact",
+                 "purl": format!("{package}@{observed_hash}")},
+                {"type": "library", "name": "hash-fixture", "bom-ref": "other-hash",
+                 "purl": format!("{package}@{other_hash}")},
+                {"type": "library", "name": "hash-fixture", "bom-ref": "ordered",
+                 "purl": format!("{package}@v1.5.0")}
+            ]
+        }))
+        .await?;
+    let sbom_id = Uuid::parse_str(&sbom.id)?;
+    extract_for_sbom(ctx, sbom_id).await?;
+    let evidence = load_evidence(ctx, sbom_id).await?;
+    let actual = evidence
+        .iter()
+        .map(|row| (row.0.as_str(), row.3))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        actual,
+        [
+            ("exact", AssertionStatus::Affected),
+            ("ordered", AssertionStatus::Affected)
+        ],
+    );
+    let exact = evidence[0].5.as_ref().expect("exact claim evidence");
+    assert_eq!(exact.ranges.len(), 1);
+    assert_eq!(exact.ranges[0].scheme, scheme);
+
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    assert_eq!(load_evidence(ctx, sbom_id).await?, evidence);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
 #[test(actix_web::test)]
 async fn cve_abbreviated_semver_lower_bound(ctx: &TrustifyContext) -> anyhow::Result<()> {
     let package = "pkg:maven/org.example/short-bound-fixture";
@@ -1068,7 +1150,7 @@ async fn plain_match(ctx: &TrustifyContext) -> anyhow::Result<()> {
 #[test_context(TrustifyContext)]
 #[rstest::rstest]
 #[case::sbom_against_advisory(true, &["before"])]
-#[case::advisory_against_sbom(false, &[])]
+#[case::advisory_against_sbom(false, &["before"])]
 #[test_log::test(actix_web::test)]
 async fn newly_ingested_ordered_range(
     ctx: &TrustifyContext,
@@ -1107,6 +1189,15 @@ async fn newly_ingested_ordered_range(
     )).await?;
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].try_get::<String>("", "scheme")?, "semver");
+
+    ctx.db
+        .execute_unprepared(
+            "CREATE OR REPLACE FUNCTION public.version_matches(version_p text, range_p public.version_range)
+             RETURNS boolean LANGUAGE plpgsql AS $$
+             BEGIN RAISE EXCEPTION 'correlation must match using version keys'; END;
+             $$",
+        )
+        .await?;
 
     if sbom_driven {
         extract_for_sbom(ctx, sbom_id).await?;
@@ -2749,10 +2840,9 @@ async fn advisory_rows<'a>(
     tx: &DatabaseTransaction,
 ) -> anyhow::Result<Vec<(NodeRef, Source<'a>, PurlStatusRow)>> {
     let staged = ordered::stage_advisory_keys(advisory_id, tx).await?;
-    let (query, values) =
-        purl_status_matches(&Scope::Advisory(advisory_id, staged), sources, false)
-            .ok_or_else(|| anyhow::anyhow!("no statement"))?
-            .build(PostgresQueryBuilder);
+    let (query, values) = purl_status_matches(&Scope::Advisory(advisory_id, staged), sources, true)
+        .ok_or_else(|| anyhow::anyhow!("no statement"))?
+        .build(PostgresQueryBuilder);
     let stated = load_stated(
         Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId)).eq(advisory_id),
         tx,
@@ -2774,7 +2864,7 @@ async fn advisory_rows<'a>(
         let source = source_of(sources, row.matched.source)?;
         Ok(row
             .matched
-            .into_rows(&stated, Arc::new(row.sbom_qualifiers))
+            .into_rows(source, &stated, Arc::new(row.sbom_qualifiers))
             .into_iter()
             .map(|status| (node.clone(), source, status))
             .collect::<Vec<_>>())

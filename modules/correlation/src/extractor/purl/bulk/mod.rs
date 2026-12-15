@@ -209,6 +209,7 @@ pub(super) fn matches(
         .expr_as(Expr::cust("version_range.id"), Alias::new("range_id"))
         .expr_as(status, Alias::new("slug"))
         .column((Alias::new("stated"), Alias::new("status_ids")))
+        .expr_as(Expr::val(false), Alias::new("unevaluable"))
         .column((Alias::new("candidate"), Alias::new("range_scheme")))
         .columns(bounds.map(|name| (Alias::new("candidate"), Alias::new(name))))
         .expr_as(Expr::cust("hits.version_id"), Alias::new("versioned_purl_id"))

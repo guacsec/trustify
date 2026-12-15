@@ -271,7 +271,11 @@ async fn compose_package_first_evidence(#[case] name: &str) -> anyhow::Result<()
     )?;
     let stated = go_status_changes(&projected, &baseline, &inputs, PLAIN, "affected", "semver")?;
     assert_eq!(replaced, stated, "{name} has unpaired evidence changes");
-    println!("{name} replaced_go_defaults={}", replaced.len());
+    println!(
+        "{name} replaced_go_defaults={} suppressed_go_defaults={}",
+        replaced.len(),
+        baseline.difference(&projected).count() - replaced.len(),
+    );
     if env::var_os("TRUSTIFY_CORRELATION_BENCH_EXPLAIN").is_some() {
         run_with_plan(Mode::PackageFirst, &inputs, &tx, true).await?;
     }
@@ -290,6 +294,9 @@ fn go_status_changes(
     let mut changes = BTreeSet::new();
     for (component, entry) in from.difference(to) {
         let evidence: serde_json::Value = serde_json::from_str(entry)?;
+        if extractor == DEFAULT && unevaluable_go_default(&inputs[*component], &evidence) {
+            continue;
+        }
         let matched = &evidence["matched_value"];
         let package: Purl = matched["identifier"]
             .as_str()

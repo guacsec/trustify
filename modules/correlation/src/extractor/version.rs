@@ -41,7 +41,6 @@ struct KeyCandidate {
     sbom_id: Uuid,
     node_id: String,
     range_id: Uuid,
-    version: String,
     exact_value: Option<String>,
     order_key: Option<Vec<String>>,
     maven_domain: Option<i16>,
@@ -62,7 +61,6 @@ impl VersionCandidate {
             sbom_id: self.sbom_id,
             node_id: self.node_id,
             range_id: self.range_id,
-            version: self.version,
             exact_value,
             order_key,
             maven_domain,
@@ -150,7 +148,7 @@ WHERE p.version IS NOT NULL
         r#"
 SELECT c.sbom_id, c.node_id, c.range_id
 FROM jsonb_to_recordset($1::jsonb) AS c(
-    sbom_id uuid, node_id text, range_id uuid, version text, exact_value text,
+    sbom_id uuid, node_id text, range_id uuid, exact_value text,
     order_key text[], maven_domain smallint
 )
 JOIN version_range vr ON vr.id = c.range_id
@@ -158,15 +156,11 @@ LEFT JOIN version_range_key k ON k.version_range_id = vr.id
 WHERE CASE k.state
     WHEN 'all' THEN true
     WHEN 'empty' THEN false
-    WHEN 'exact' THEN CASE WHEN c.exact_value IS NOT NULL
-                           THEN c.exact_value = ANY(k.exact_versions)
-                           ELSE version_matches(c.version, vr) END
+    WHEN 'exact' THEN c.exact_value = ANY(k.exact_versions)
     WHEN 'interval' THEN CASE WHEN c.order_key IS NOT NULL AND
                   (k.maven_domain = c.maven_domain OR k.maven_domain = 1 OR c.maven_domain = 1)
          THEN coalesce(k.affected_range, public.version_key_range(k.lower_key, k.upper_key, k.bounds))
-                  @> c.order_key
-         ELSE version_matches(c.version, vr) END
-    ELSE version_matches(c.version, vr)
+                  @> c.order_key END
 END
 "#,
         [keys.into()],
