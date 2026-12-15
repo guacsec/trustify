@@ -45,16 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - windows-2025
-          - ubuntu-24.04
-          - macos-26
-        include:
-          - os: windows-2025
-            install: |
-              git config --system core.longpaths true
-              echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Append
-              vcpkg install openssl:x64-windows-static-md
+        os: ${{ fromJSON(github.event_name == 'merge_group' && '["ubuntu-24.04"]' || '["windows-2025", "ubuntu-24.04", "macos-26"]') }}
 
     steps:
       - uses: actions/checkout@v7
@@ -74,8 +65,11 @@ jobs:
           key: ${{ runner.os }}-theseus-postgresql-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Install dependencies
-        if: matrix.install != ''
-        run: ${{ matrix.install }}
+        if: runner.os == 'Windows'
+        run: |
+          git config --system core.longpaths true
+          echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Append
+          vcpkg install openssl:x64-windows-static-md
 
       - uses: ./.github/actions/setup-console
 
