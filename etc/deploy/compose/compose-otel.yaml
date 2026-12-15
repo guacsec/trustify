@@ -49,5 +49,6 @@ services:
       - './config-collector.yaml:/otel-collector-config.yaml:z'
     ports:
       - "4317:4317"
+      - "4318:4318"
       - "8888:8888"
     depends_on: [tempo]
