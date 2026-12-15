@@ -1,86 +1,159 @@
-# lightwell_pep440_local_version_pypdf2 — `+rhlw` local version sorts above its base
+# lightwell_pep440_local_version_pypdf2 — PyPI local version `+rhlw.1` and an upstream record with no fix
+
+One `pypdf2` Lightwell advisory on base `3.0.1` fixes CVE-2023-36464 in `3.0.1+rhlw.1`. PEP 440 orders a local version above its base. Upstream gives no fixed version for `PyPDF2` (the GHSA range is `[2.2.0, 3.0.1]` with `last_affected`; the fix shipped in the renamed `pypdf` package), so `upstream_fixed` is empty and the Lightwell build is the only remediation.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-One Lightwell advisory on base `3.0.1`, vendored verbatim. PyPI ecosystem, so ordering is **PEP 440**,
-not Maven: a local version (`+rhlw.1`) sorts immediately **above** the release it qualifies and **below**
-the next release.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-821eaab8409c2a61` | 3.0.1 | `0` | `3.0.1+rhlw.1` | CVE-2023-36464 |
+| `RHLW-2026-821eaab8409c2a61` | `3.0.1` | `3.0.1+rhlw.1` | CVE-2023-36464 | — |
 
-Upstream (CVE-2023-36464 / GHSA-4vvm-4w3v-6mr8, vendored as `advisories/CVE-2023-36464.cve.json` + `advisories/GHSA-4vvm-4w3v-6mr8.json`):
+Upstream advisories (decide affected / not affected):
 
-| Coordinate | affected | fixed |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2023-36464 | `pypi/pypdf2` | `[2.2.0, 3.0.1]` | — | `advisories/CVE-2023-36464.cve.json`, `advisories/GHSA-4vvm-4w3v-6mr8.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
 |---|---|---|
-| `pkg:pypi/pypdf2` (**this scenario**) | `[2.2.0, 3.0.1]` (`last_affected`) | **none — no `fixed` event** |
-| `pkg:pypi/pypdf` (different distribution) | `[3.1.0, 3.9.0)` | `3.9.0` |
+| CVE-2023-36464 | 6.2 medium (3.1) | CVE-2023-36464: 6.2 medium (3.1)<br>GHSA-4vvm-4w3v-6mr8: 6.2 medium (3.1) |
 
-> **`pypdf2` has no upstream fix.** The GHSA closes the `PyPDF2` range with `last_affected: 3.0.1`, not
-> with a `fixed` event, and the CVE record says simply `PyPDF2: >= 2.2.0`. The `3.9.0` in that same GHSA
-> belongs to `pypdf` — the renamed successor distribution, a different package that a `pypdf2` consumer
-> cannot reach by a version bump. So `upstream_fixed` is `[]` on **every** component here, and the
-> Lightwell backport `3.0.1+rhlw.1` is the only remediation that exists for this package.
+Version ordering for `pypi/pypdf2` (PEP 440): `2.0.0` < `3.0.0` < `3.0.1` < `3.0.1+rhlw.1` < `3.0.2`.
 
-PEP 440 ordering (the whole scenario depends on it):
+## SBOMs
 
-```
-2.0.0 < 2.2.0 < 3.0.0 < 3.0.1 < 3.0.1+rhlw.1 < 3.0.2
-```
-
-Two consequences of the local-version rule:
-
-- `3.0.1+rhlw.1 > 3.0.1`, and `3.0.1` is the upstream `last_affected`, so the backport build falls
-  **outside** the upstream affected range. Unlike the Maven `rhlw` cases (`lightwell_CLARIFICATION.md` §4),
-  upstream raises **no false positive** against this build — PEP 440 local ordering happens to agree.
-- `3.0.1+rhlw.1 < 3.0.2`, so a consumer on `3.0.2` is past the LW interval and gets no LW verdict.
-
-Package: `pypdf2`. Ecosystem: `Red Hat Lightwell:PyPI`.
-
-SBOMs — one component per file, CDX only:
-
-| SBOM file | Component | Purpose | Version boundary |
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| `sbom_2_0_0.cdx.json` | `pypdf2@2.0.0` | Below the upstream `introduced` bound — LW-only match | `2.0.0 < 2.2.0`, outside upstream; inside `[0, fixed)` |
-| `sbom_3_0_0.cdx.json` | `pypdf2@3.0.0` | Inside both the upstream range and the LW interval | affected by both feeds |
-| `sbom_3_0_1.cdx.json` | `pypdf2@3.0.1` | LW base **and** the upstream `last_affected` bound | on base; last upstream-affected version |
-| `sbom_3_0_1_rhlw_1.cdx.json` | `pypdf2@3.0.1+rhlw.1` | PEP 440 local version — the backport | sorts above `3.0.1`, so above `last_affected` too |
-| `sbom_3_0_2.cdx.json` | `pypdf2@3.0.2` | Above the local version | `3.0.1+rhlw.1 < 3.0.2`; outside every range |
+| `sbom_2_0_0.cdx.json` | `pypdf2-2_0_0` | `pkg:pypi/pypdf2@2.0.0` | Below the upstream range `[2.2.0, 3.0.1]`: not affected |
+| `sbom_3_0_0.cdx.json` | `pypdf2-3_0_0` | `pkg:pypi/pypdf2@3.0.0` | Affected by upstream, not a base: no remediation at all |
+| `sbom_3_0_1.cdx.json` | `pypdf2-3_0_1` | `pkg:pypi/pypdf2@3.0.1` | Base: `3.0.1+rhlw.1` is the only fix |
+| `sbom_3_0_1_rhlw_1.cdx.json` | `pypdf2-3_0_1_rhlw_1` | `pkg:pypi/pypdf2@3.0.1+rhlw.1` | Build: Applied |
+| `sbom_3_0_2.cdx.json` | `pypdf2-3_0_2` | `pkg:pypi/pypdf2@3.0.2` | Above `last_affected` `3.0.1`: not affected |
 
-## Expected — Remediation report + Vulnerabilities tab
+## Expected — per component
 
- - Validated via `GET /sbom/{uuid}/advisory` (`SbomStatus.fixed_versions` → `fixed_in`) and `POST /purl/recommend` (`remediations[].data.fixed`).
- - **Remediation report is backport-only** — the component version must equal a `backport_base_version` (or be an `rhlw` build on one), and a CVE earns a row only if that base's advisory documents it (Rule 3).
- - **Vulnerabilities tab** consolidates both feeds. Here the upstream side contributes nothing, so `upstream_fixed` is always `[]`.
- - **Visuals:** **blue chip** = `Applied`; **blue border** = LW fix on the component's own base; **green border** = cross-branch LW fix.
+| Version | LW base | Remediation report | Vulnerabilities |
+|---|---|---|---|
+| `2.0.0` | — | `none` | <ul><li>`CVE-2023-36464` `fixed` (Not affected (upstream))</li></ul> |
+| `3.0.0` | — | `none` | <ul><li>`CVE-2023-36464` `affected` → `lw_fixed: []` + `upstream_fixed: []`</li></ul> |
+| `3.0.1` | `3.0.1` | `3.0.1+rhlw.1` fixes CVE-2023-36464 (`recommended`) | <ul><li>`CVE-2023-36464` `affected` → `lw_fixed: [3.0.1+rhlw.1]` + `upstream_fixed: []`</li></ul> |
+| `3.0.1+rhlw.1` | `3.0.1` | `Applied` (`applied`) | <ul><li>`CVE-2023-36464` `fixed` (Applied)</li></ul> |
+| `3.0.2` | — | `none` | <ul><li>`CVE-2023-36464` `fixed` (Not affected (upstream))</li></ul> |
 
-| Package name | Version | CVE ID (remediated by backport) | LW base | LW fixed | Expected outcome |
-|---|---|---|---|---|---|
-| `pypdf2` | `2.0.0` | — (none remediable by backport) | — (no matching base) | — (cross-branch only) |<ul><li>**Remediation report:** `none` — `2.0.0` is not a `backport_base_version`, so `CVE-2023-36464` gets **no backport row** despite being `affected`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-36464` `affected` → `lw_fixed: [3.0.1+rhlw.1]` + `upstream_fixed: []` — **green border** (cross-branch — base `3.0.1`) — **LW-only**: upstream does not range over `2.0.0`</li></ul> — per `expected-remediation.json#sbom_2_0_0.cdx.json`</li></ul>|
-| `pypdf2` | `3.0.0` | — (none remediable by backport) | — (no matching base) | — (cross-branch only) |<ul><li>**Remediation report:** `none` — `3.0.0` is not a `backport_base_version`, so `CVE-2023-36464` gets **no backport row** despite being `affected`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-36464` `affected` → `lw_fixed: [3.0.1+rhlw.1]` + `upstream_fixed: []` — **green border** (cross-branch — base `3.0.1`)</li></ul> — per `expected-remediation.json#sbom_3_0_0.cdx.json`</li></ul>|
-| `pypdf2` | `3.0.1` | • `CVE-2023-36464` | `3.0.1` | `3.0.1+rhlw.1` |<ul><li>**Remediation report:** `3.0.1+rhlw.1` (`status: recommended`) **blue border** for `CVE-2023-36464` (own base `3.0.1`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-36464` `affected` → `lw_fixed: [3.0.1+rhlw.1]` + `upstream_fixed: []` — **blue border** (own base `3.0.1`)</li></ul> — per `expected-remediation.json#sbom_3_0_1.cdx.json`</li></ul>|
-| `pypdf2` | `3.0.1+rhlw.1` | • `CVE-2023-36464` | `3.0.1` | — |<ul><li>**Remediation report:** `Applied` (`status: applied`) **blue chip** for `CVE-2023-36464` — highest build on base `3.0.1`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-36464` `fixed` → `display: Applied` **blue chip**, `lw_fixed: []` + `upstream_fixed: []` — and no upstream false positive, since `3.0.1+rhlw.1` sorts above the `last_affected` bound `3.0.1`</li></ul> — per `expected-remediation.json#sbom_3_0_1_rhlw_1.cdx.json`</li></ul>|
-| `pypdf2` | `3.0.2` | — (none remediable by backport) | — (no matching base) | — |<ul><li>**Remediation report:** `none` — nothing affected at `3.0.2`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-36464` `fixed` → `display: Not affected (upstream)`, `lw_fixed: []`, `upstream_fixed: []` — past `last_affected` and past the LW interval; note this is **not** an upstream fix, only the end of the documented range</li></ul> — per `expected-remediation.json#sbom_3_0_2.cdx.json`</li></ul>|
+## Expected — UI pages
+
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_2_0_0.cdx.json` | 0 (0) |
+| `sbom_3_0_0.cdx.json` | 1 (1 medium) |
+| `sbom_3_0_1.cdx.json` | 1 (1 medium) |
+| `sbom_3_0_1_rhlw_1.cdx.json` | 0 (0) |
+| `sbom_3_0_2.cdx.json` | 0 (0) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_2_0_0.cdx.json` | `2.0.0` | 0 (0) | 0 |
+| `sbom_3_0_0.cdx.json` | `3.0.0` | 1 (1 medium) | 0 |
+| `sbom_3_0_1.cdx.json` | `3.0.1` | 1 (1 medium) | 1 |
+| `sbom_3_0_1_rhlw_1.cdx.json` | `3.0.1+rhlw.1` | 0 (0) | 0 |
+| `sbom_3_0_2.cdx.json` | `3.0.2` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_2_0_0.cdx.json` | 0 | — | | | | | | |
+| `sbom_3_0_0.cdx.json` | 1 (1 medium) | CVE-2023-36464 | 6.2 medium (3.1, GHSA-4vvm-4w3v-6mr8) | GHSA-4vvm-4w3v-6mr8 | — | 1 | 0 | `3.0.0`: vendor —, upstream — |
+| `sbom_3_0_1.cdx.json` | 1 (1 medium) | CVE-2023-36464 | 6.2 medium (3.1, GHSA-4vvm-4w3v-6mr8) | GHSA-4vvm-4w3v-6mr8 | RHLW-2026-821eaab8409c2a61 | 1 | 1 | `3.0.1`: vendor `3.0.1+rhlw.1`, upstream — |
+| `sbom_3_0_1_rhlw_1.cdx.json` | 0 | — | | | | | | |
+| `sbom_3_0_2.cdx.json` | 0 | — | | | | | | |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:pypi/pypdf2@2.0.0` | 0 (0) | 0 |
+| `pkg:pypi/pypdf2@3.0.0` | 1 (1 medium) | 0 |
+| `pkg:pypi/pypdf2@3.0.1` | 1 (1 medium) | 1 |
+| `pkg:pypi/pypdf2@3.0.1+rhlw.1` | 0 (0) | 0 |
+| `pkg:pypi/pypdf2@3.0.2` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:pypi/pypdf2@2.0.0` | none affected | | | |
+| `pkg:pypi/pypdf2@3.0.0` | CVE-2023-36464 | 6.2 medium | — | — |
+| `pkg:pypi/pypdf2@3.0.1` | CVE-2023-36464 | 6.2 medium | `3.0.1+rhlw.1` | — |
+| `pkg:pypi/pypdf2@3.0.1+rhlw.1` | none affected | | | |
+| `pkg:pypi/pypdf2@3.0.2` | none affected | | | |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2023-36464 | 6.2 medium | CVE-2023-36464 (CVE record), GHSA-4vvm-4w3v-6mr8 (OSV) | RHLW-2026-821eaab8409c2a61 | `sbom_3_0_0.cdx.json` affected<br>`sbom_3_0_1.cdx.json` affected<br>`sbom_3_0_1_rhlw_1.cdx.json` fixed |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_2_0_0.cdx.json` | 0 | 0 |
+| `sbom_3_0_0.cdx.json` | 0 | 0 |
+| `sbom_3_0_1.cdx.json` | 1 | 1 |
+| `sbom_3_0_1_rhlw_1.cdx.json` | 1 | 1 |
+| `sbom_3_0_2.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `3.0.1` | `3.0.1+rhlw.1` | `RHLW-2026-821eaab8409c2a61` | CVE-2023-36464 | `sbom_3_0_1.cdx.json` |
+| `3.0.1+rhlw.1` | Applied | `RHLW-2026-821eaab8409c2a61` | CVE-2023-36464 | `sbom_3_0_1_rhlw_1.cdx.json` |
 
 ## Cases
 
-- **C-1 — Below the upstream range, LW-only:** `pypdf2@2.0.0` is below upstream `introduced: 2.2.0`, so upstream does not consider it affected. The LW advisory uses `introduced: "0"`, so `2.0.0` still falls inside `[0, 3.0.1+rhlw.1)` and reports `affected` with `lw_fixed: [3.0.1+rhlw.1]`. **Remediation report:** `none` — `2.0.0` is not a `backport_base_version`. This is the `§5` cross-branch shape, and the only row in the scenario where the two feeds disagree.
+- **C-1 — Only remediation is Lightwell:** `3.0.1` → `lw_fixed: [3.0.1+rhlw.1]`, `upstream_fixed: []`; Remediations = 1 on the Packages tab and the Package list.
+- **C-2 — No remediation:** `3.0.0` is affected, but has no Lightwell build (not a base) and no upstream fix, so Remediations = 0 and the report is `none`.
+- **C-3 — Local version:** `3.0.1+rhlw.1` is matched to base `3.0.1` by its string and is Applied.
 
-- **C-2 — Affected by both feeds, still no backport:** `pypdf2@3.0.0` sits inside the upstream range `[2.2.0, 3.0.1]` *and* the LW interval. Both agree it is vulnerable, yet the **Remediation report** is still `none`: `3.0.0` is not the LW base, and the report is backport-only. The tab offers `3.0.1+rhlw.1` as a green-border candidate; nothing upstream can be offered because no upstream fix exists.
+## Notes and open questions
 
-- **C-3 — Base and `last_affected` coincide:** `pypdf2@3.0.1` is simultaneously the LW `backport_base_version` and the upstream `last_affected` bound. `last_affected` is **inclusive**, so `3.0.1` is affected (contrast with a `fixed` bound, which would be exclusive and make it clean). **Remediation report:** `3.0.1+rhlw.1` **blue border**.
-
-- **C-4 — Local version applied, and no upstream false positive:** `pypdf2@3.0.1+rhlw.1` carries the backport → `Applied` **blue chip**. Worth contrasting with the Maven scenarios: there, an `rhlw` build stays inside the upstream range and upstream keeps reporting it (`§4`). Here PEP 440 puts `3.0.1+rhlw.1` above `3.0.1 = last_affected`, so upstream drops it too. Both feeds agree the build is clean — for different reasons.
-
-- **C-5 — Above the local version:** `pypdf2@3.0.2` is past `3.0.1+rhlw.1`, so it is outside the LW interval, and past `last_affected: 3.0.1`, so outside the upstream range. No verdict from either feed and no remediation. The `display` is `Not affected (upstream)` rather than `Fixed (upstream)`: the range simply ended, and no upstream release ever fixed `pypdf2`.
-
-## Notes on the expectation fields
-
-- `upstream_fixed` is `[]` in every row — not an omission. The matching coordinate (`pkg:pypi/pypdf2`) has no `fixed` event anywhere in the upstream data. A previous revision of this file claimed `upstream_fixed: ["3.0.2"]`; no advisory states that, and PyPDF2 `3.0.2` was never released.
-- `remediated_cves` / `unremediated_cves` scope the report row per CVE (Rule 3), as in `lightwell_jackson_databind`. With a single CVE the distinction is small, but it keeps the shape uniform across scenarios.
-- `display: Not affected (upstream)` is used where other scenarios use `Fixed (upstream)`, because there is no upstream fix to point at.
+- `2.0.0` and `3.0.2` lie outside the upstream range, so CVE-2023-36464 is `fixed` (Not affected (upstream)) for them. The CVE record names products `pypdf` / `PyPDF2` only in free text, so it does not match the `pypdf2` package; the GHSA alone decides.
 
 ## References
-- LW advisory: [`RHLW-2026-821eaab8409c2a61`](https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-821eaab8409c2a61.json)
-- Upstream: `advisories/CVE-2023-36464.cve.json` (cvelistV5) + `advisories/GHSA-4vvm-4w3v-6mr8.json` (GHSA OSV record)
-- Rules: `../expected_results.md` §7; clarifications: `../lightwell_CLARIFICATION.md` §4 (upstream disagreement), §5 (cross-branch)
+- LW advisories: `advisories/RHLW-2026-821eaab8409c2a61.json`
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2023-36464.cve.json`, `advisories/GHSA-4vvm-4w3v-6mr8.json`
+- SBOMs: `sbom_2_0_0.cdx.json`, `sbom_3_0_0.cdx.json`, `sbom_3_0_1.cdx.json`, `sbom_3_0_1_rhlw_1.cdx.json`, `sbom_3_0_2.cdx.json`
+- Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)

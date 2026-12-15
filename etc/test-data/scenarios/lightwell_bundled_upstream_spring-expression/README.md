@@ -1,66 +1,183 @@
-# lightwell_bundled_upstream_spring-expression — N upstream IDs collapse to one verdict, losslessly
+# lightwell_bundled_upstream_spring-expression — one advisory bundling three upstream CVEs, plus upstream CVEs Lightwell does not fix
+
+One `org.springframework:spring-expression` Lightwell advisory on base `5.3.18` fixes three CVEs at once (CVE-2023-20861, CVE-2023-20863, CVE-2024-38808) in `5.3.18.rhlw-00010`. Two more upstream CVEs are named by no RHLW advisory: CVE-2022-22950 (fixed upstream before `5.3.17`) and CVE-2026-41852 (affects every version here). They must follow upstream on every page, even on the Lightwell build.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-Lightwell advisories on base(s), vendored verbatim. 1 advisory(ies) with `introduced: "0"` (`[0, fixed)`) where applicable.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-25544e781d50b856` | 5.3.18 | `0` | `5.3.18.rhlw-00010` | CVE-2024-38808, CVE-2023-20863, CVE-2023-20861, GHSA-9cmq-m9j5-mvww, GHSA-wxqc-pxw9-g2p8, GHSA-564r-hj7v-mcr5 |
+| `RHLW-2026-25544e781d50b856` | `5.3.18` | `5.3.18.rhlw-00010` | CVE-2024-38808, CVE-2023-20863, CVE-2023-20861 | — |
 
-Upstream CVE/GHSA advisories (vendored as `CVE-*.cve.json` + `GHSA-*.json` in `advisories/`):
+Upstream advisories (decide affected / not affected):
 
-| CVE | affected | fixed | Upstream advisory files |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2022-22950 | `maven/org.springframework/spring-expression` | `[5.3.0, 5.3.17)`, `[0, 5.2.20.RELEASE)` | `5.2.20.RELEASE`, `5.3.17` | `advisories/CVE-2022-22950.cve.json`, `advisories/GHSA-558x-2xjg-6232.json` |
+| CVE-2023-20861 | `maven/org.springframework/spring-expression` | `[6.0.0, 6.0.7)`, `[5.3.0, 5.3.26)`, `[0, 5.2.23.RELEASE)` | `5.2.23.RELEASE`, `5.3.26`, `6.0.7` | `advisories/CVE-2023-20861.cve.json`, `advisories/GHSA-564r-hj7v-mcr5.json` |
+| CVE-2023-20863 | `maven/org.springframework/spring-expression` | `[6.0.0, 6.0.8)`, `[5.3.0, 5.3.27)`, `[0, 5.2.24.RELEASE)` | `5.2.24.RELEASE`, `5.3.27`, `6.0.8` | `advisories/CVE-2023-20863.cve.json`, `advisories/GHSA-wxqc-pxw9-g2p8.json` |
+| CVE-2024-38808 | `maven/org.springframework/spring-expression` | `[0, 5.3.39)` | `5.3.39` | `advisories/CVE-2024-38808.cve.json`, `advisories/GHSA-9cmq-m9j5-mvww.json` |
+| CVE-2026-41852 | `maven/org.springframework/spring-expression` | `[7.0.0, 7.0.8)`, `[6.2.0, 6.2.19)`, `[6.1.0, 6.1.21]`, `[0, 5.3.39]` | `6.2.19`, `7.0.8` | `advisories/CVE-2026-41852.cve.json`, `advisories/GHSA-9f52-rjqv-25qv.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
+|---|---|---|
+| CVE-2022-22950 | none → unknown | GHSA-558x-2xjg-6232: 6.5 medium (3.1) |
+| CVE-2023-20861 | none → unknown | GHSA-564r-hj7v-mcr5: 6.5 medium (3.1) |
+| CVE-2023-20863 | 6.5 medium (3.1) | CVE-2023-20863: 6.5 medium (3.1)<br>GHSA-wxqc-pxw9-g2p8: 7.5 high (3.1) |
+| CVE-2024-38808 | 4.3 medium (3.1) | CVE-2024-38808: 4.3 medium (3.1)<br>GHSA-9cmq-m9j5-mvww: 4.3 medium (3.1), 5.1 medium (4.0) |
+| CVE-2026-41852 | 3.7 low (3.1) | CVE-2026-41852: 3.7 low (3.1)<br>GHSA-9f52-rjqv-25qv: 3.7 low (3.1) |
+
+Version ordering for `maven/org.springframework/spring-expression` (Maven): `5.3.17` < `5.3.18` < `5.3.18.rhlw-00010` < `5.3.19`.
+
+## SBOMs
+
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| CVE-2023-20861 | 6.0.0 | 5.2.23.RELEASE, 5.3.26, 6.0.7 | `advisories/CVE-2023-20861.cve.json` + `advisories/GHSA-564r-hj7v-mcr5.json` |
-| CVE-2023-20863 | 6.0.0 | 5.2.24.RELEASE, 5.3.27, 6.0.8 | `advisories/CVE-2023-20863.cve.json` + `advisories/GHSA-wxqc-pxw9-g2p8.json` |
-| CVE-2024-38808 | 0 | 5.3.39 | `advisories/CVE-2024-38808.cve.json` + `advisories/GHSA-9cmq-m9j5-mvww.json` |
-| CVE-2022-22950 *(not in any RHLW)* | 5.3.0 | 5.2.20.RELEASE, 5.3.17 | `advisories/CVE-2022-22950.cve.json` + `advisories/GHSA-558x-2xjg-6232.json` |
-| CVE-2026-41852 *(not in any RHLW)* | 0 (5.x `last_affected: 5.3.39`) | 6.2.19, 7.0.8 | `advisories/CVE-2026-41852.cve.json` + `advisories/GHSA-9f52-rjqv-25qv.json` |
+| `sbom_5_3_17.cdx.json` | `spring-expression-5_3_17` | `pkg:maven/org.springframework/spring-expression@5.3.17` | Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_5_3_18.cdx.json` | `spring-expression-5_3_18` | `pkg:maven/org.springframework/spring-expression@5.3.18` | The base: one report row, `5.3.18.rhlw-00010` for the 3 bundled CVEs; CVE-2026-41852 stays unremediated |
+| `sbom_5_3_18_rhlw_00010.cdx.json` | `spring-expression-5_3_18_rhlw_00010` | `pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010` | The build: 3 CVEs Applied; CVE-2026-41852 still affected by upstream |
+| `sbom_5_3_19.cdx.json` | `spring-expression-5_3_19` | `pkg:maven/org.springframework/spring-expression@5.3.19` | Above the base, not a base: 4 CVEs affected by upstream, no Lightwell build |
 
-Version ordering: `5.3.17` < `5.3.18` < `5.3.18.rhlw-00010` < `5.3.19`.
+## Expected — per component
 
-Package: `org.springframework/spring-expression`. Ecosystem: `Red Hat Lightwell:Maven`.
-
-SBOMs — one component per file (one-to-one mapping), CDX only:
-
-| SBOM file | Component | Purpose | Version boundary |
+| Version | LW base | Remediation report | Vulnerabilities |
 |---|---|---|---|
-| `sbom_5_3_17.cdx.json` | `spring-expression-5_3_17` | Not on LW base — no LW remediation | No LW remediation |
-| `sbom_5_3_18.cdx.json` | `spring-expression-5_3_18` | On base — needs fix | Affected |
-| `sbom_5_3_18_rhlw_00010.cdx.json` | `spring-expression-5_3_18_rhlw_00010` | Final rhlw — Applied | All fixed |
-| `sbom_5_3_19.cdx.json` | `spring-expression-5_3_19` | Not on LW base — no LW remediation | No LW remediation |
+| `5.3.17` | — | `none` | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: []` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
+| `5.3.18` | `5.3.18` | `5.3.18.rhlw-00010` fixes CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 (`recommended`) | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
+| `5.3.18.rhlw-00010` | `5.3.18` | `Applied` (`applied`) | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `fixed` (Applied)</li><li>`CVE-2023-20863` `fixed` (Applied)</li><li>`CVE-2024-38808` `fixed` (Applied)</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
+| `5.3.19` | — | `none` | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: []` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
 
-## Expected — Remediation report + Vulnerabilities tab
+## Expected — UI pages
 
- - Validated via `GET /sbom/{uuid}/advisory` (`SbomStatus.fixed_versions` → `fixed_in`) and `POST /purl/recommend` (`remediations[].data.fixed`).
- - **Remediation report is backport-only** — package version must equal `backport_base_version`; `rhlw` already-installed may upgrade to higher `rhlw` on same base (Rule 2).
- - **Vulnerabilities tab** adds visuals: **blue chip** = `Applied`, **blue border** = on base, **green border** = `rhlw` needing higher `rhlw` / cross-branch.
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
 
-| Package name | Version | CVE ID | LW base | LW fixed | Expected outcome |
-|---|---|---|---|---|---|
-| `org.springframework/spring-expression` | `5.3.17` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-20861` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2022-22950` `fixed` (Fixed (upstream)) → `upstream_fixed: []`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]` — **not fixed by Lightwell**</li></ul></li></ul>|
-| `org.springframework/spring-expression` | `5.3.18` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `5.3.18` | `5.3.18.rhlw-00010` |<ul><li>**Remediation report:** `5.3.18.rhlw-00010` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-20861` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2022-22950` `fixed` (Fixed (upstream)) → `upstream_fixed: []`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]` — **not fixed by Lightwell**</li></ul></li></ul>|
-| `org.springframework/spring-expression` | `5.3.18.rhlw-00010` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `5.3.18` | `—` |<ul><li>**Remediation report:** `Applied` (`status: applied`, `lw_fixed: []`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-20861` `fixed` → `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `fixed` → `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `fixed` → `upstream_fixed: [5.3.39]`</li><li>`CVE-2022-22950` `fixed` (Fixed (upstream)) → `upstream_fixed: []`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]` — **not fixed by Lightwell**</li></ul></li></ul>|
-| `org.springframework/spring-expression` | `5.3.19` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2023-20861` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: []` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2022-22950` `fixed` (Fixed (upstream)) → `upstream_fixed: []`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]` — **not fixed by Lightwell**</li></ul></li></ul>|
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
 
-## Upstream CVEs not fixed by Lightwell
+Full values are under `pages` in `expected-remediation.json`.
 
-Two upstream records for `spring-expression` are named by **no** RHLW advisory (searched all of lightwell-osv `5ed9e38`, withdrawn advisories included). They are vendored so that the advisory files are no longer one-to-one with the RHLW `upstream[]` list:
+### SBOM list (vulnerabilities column)
 
-- **`CVE-2026-41852`** (GHSA-9f52-rjqv-25qv): the 5.x line is affected up to `last_affected: 5.3.39`, with no 5.x fix. It is `affected` on **every** SBOM version with `lw_fixed: []`, **including `5.3.18.rhlw-00010`**. The LW build fixes its three CVEs, but this one stays. So `GET /sbom/{id}/advisory` and `GET /purl/{purl}` must still return it for the LW build, and `POST /purl/recommend` must not offer an LW version for it. `upstream_fixed` lists the fix bounds of the other lines (`6.2.19`, `7.0.8`).
-- **`CVE-2022-22950`** (GHSA-558x-2xjg-6232): affected `[5.3.0, 5.3.17)`. Every SBOM version is at or above `5.3.17`, so it is `fixed` (`Fixed (upstream)`) everywhere. This is a boundary check that an unrelated, already-fixed CVE does not show up as affected or get an LW suggestion.
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_5_3_17.cdx.json` | 4 (1 high, 2 medium, 1 low) |
+| `sbom_5_3_18.cdx.json` | 4 (1 high, 2 medium, 1 low) |
+| `sbom_5_3_18_rhlw_00010.cdx.json` | 1 (1 low) |
+| `sbom_5_3_19.cdx.json` | 4 (1 high, 2 medium, 1 low) |
 
-The remediation report does not change: `5.3.18` is still `recommended` → `5.3.18.rhlw-00010`, and the LW build is still `applied`. `CVE-2026-41852` stays unremediated after the upgrade.
+### SBOM details — Packages tab
 
-The Rust correlation test `lightwell_bundled_upstream_spring_expression` ingests only the RHLW file, so these additions do not affect it.
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_5_3_17.cdx.json` | `5.3.17` | 4 (2 medium, 1 low, 1 unknown) | 4 |
+| `sbom_5_3_18.cdx.json` | `5.3.18` | 4 (2 medium, 1 low, 1 unknown) | 4 |
+| `sbom_5_3_18_rhlw_00010.cdx.json` | `5.3.18.rhlw-00010` | 1 (1 low) | 1 |
+| `sbom_5_3_19.cdx.json` | `5.3.19` | 4 (2 medium, 1 low, 1 unknown) | 4 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_5_3_17.cdx.json` | 4 (1 high, 2 medium, 1 low) | CVE-2023-20861 | 6.5 medium (3.1, GHSA-564r-hj7v-mcr5) | GHSA-564r-hj7v-mcr5 | — | 1 | 1 | `5.3.17`: vendor —, upstream `5.2.23.RELEASE`, `5.3.26`, `6.0.7` |
+|  |  | CVE-2023-20863 | 7.5 high (3.1, GHSA-wxqc-pxw9-g2p8) | GHSA-wxqc-pxw9-g2p8 | — | 1 | 1 | `5.3.17`: vendor —, upstream `5.2.24.RELEASE`, `5.3.27`, `6.0.8` |
+|  |  | CVE-2024-38808 | 4.3 medium (3.1, GHSA-9cmq-m9j5-mvww) | GHSA-9cmq-m9j5-mvww | — | 1 | 1 | `5.3.17`: vendor —, upstream `5.3.39` |
+|  |  | CVE-2026-41852 | 3.7 low (3.1, GHSA-9f52-rjqv-25qv) | GHSA-9f52-rjqv-25qv | — | 1 | 1 | `5.3.17`: vendor —, upstream `6.2.19`, `7.0.8` |
+| `sbom_5_3_18.cdx.json` | 4 (1 high, 2 medium, 1 low) | CVE-2023-20861 | 6.5 medium (3.1, GHSA-564r-hj7v-mcr5) | GHSA-564r-hj7v-mcr5 | RHLW-2026-25544e781d50b856 | 1 | 1 | `5.3.18`: vendor `5.3.18.rhlw-00010`, upstream `5.2.23.RELEASE`, `5.3.26`, `6.0.7` |
+|  |  | CVE-2023-20863 | 7.5 high (3.1, GHSA-wxqc-pxw9-g2p8) | GHSA-wxqc-pxw9-g2p8 | RHLW-2026-25544e781d50b856 | 1 | 1 | `5.3.18`: vendor `5.3.18.rhlw-00010`, upstream `5.2.24.RELEASE`, `5.3.27`, `6.0.8` |
+|  |  | CVE-2024-38808 | 4.3 medium (3.1, GHSA-9cmq-m9j5-mvww) | GHSA-9cmq-m9j5-mvww | RHLW-2026-25544e781d50b856 | 1 | 1 | `5.3.18`: vendor `5.3.18.rhlw-00010`, upstream `5.3.39` |
+|  |  | CVE-2026-41852 | 3.7 low (3.1, GHSA-9f52-rjqv-25qv) | GHSA-9f52-rjqv-25qv | — | 1 | 1 | `5.3.18`: vendor —, upstream `6.2.19`, `7.0.8` |
+| `sbom_5_3_18_rhlw_00010.cdx.json` | 1 (1 low) | CVE-2026-41852 | 3.7 low (3.1, GHSA-9f52-rjqv-25qv) | GHSA-9f52-rjqv-25qv | — | 1 | 1 | `5.3.18.rhlw-00010`: vendor —, upstream `6.2.19`, `7.0.8` |
+| `sbom_5_3_19.cdx.json` | 4 (1 high, 2 medium, 1 low) | CVE-2023-20861 | 6.5 medium (3.1, GHSA-564r-hj7v-mcr5) | GHSA-564r-hj7v-mcr5 | — | 1 | 1 | `5.3.19`: vendor —, upstream `5.2.23.RELEASE`, `5.3.26`, `6.0.7` |
+|  |  | CVE-2023-20863 | 7.5 high (3.1, GHSA-wxqc-pxw9-g2p8) | GHSA-wxqc-pxw9-g2p8 | — | 1 | 1 | `5.3.19`: vendor —, upstream `5.2.24.RELEASE`, `5.3.27`, `6.0.8` |
+|  |  | CVE-2024-38808 | 4.3 medium (3.1, GHSA-9cmq-m9j5-mvww) | GHSA-9cmq-m9j5-mvww | — | 1 | 1 | `5.3.19`: vendor —, upstream `5.3.39` |
+|  |  | CVE-2026-41852 | 3.7 low (3.1, GHSA-9f52-rjqv-25qv) | GHSA-9f52-rjqv-25qv | — | 1 | 1 | `5.3.19`: vendor —, upstream `6.2.19`, `7.0.8` |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/org.springframework/spring-expression@5.3.17` | 4 (2 medium, 1 low, 1 unknown) | 4 |
+| `pkg:maven/org.springframework/spring-expression@5.3.18` | 4 (2 medium, 1 low, 1 unknown) | 4 |
+| `pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010` | 1 (1 low) | 1 |
+| `pkg:maven/org.springframework/spring-expression@5.3.19` | 4 (2 medium, 1 low, 1 unknown) | 4 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:maven/org.springframework/spring-expression@5.3.17` | CVE-2023-20861 | unknown | — | `5.2.23.RELEASE`, `5.3.26`, `6.0.7` |
+|  | CVE-2023-20863 | 6.5 medium | — | `5.2.24.RELEASE`, `5.3.27`, `6.0.8` |
+|  | CVE-2024-38808 | 4.3 medium | — | `5.3.39` |
+|  | CVE-2026-41852 | 3.7 low | — | `6.2.19`, `7.0.8` |
+| `pkg:maven/org.springframework/spring-expression@5.3.18` | CVE-2023-20861 | unknown | `5.3.18.rhlw-00010` | `5.2.23.RELEASE`, `5.3.26`, `6.0.7` |
+|  | CVE-2023-20863 | 6.5 medium | `5.3.18.rhlw-00010` | `5.2.24.RELEASE`, `5.3.27`, `6.0.8` |
+|  | CVE-2024-38808 | 4.3 medium | `5.3.18.rhlw-00010` | `5.3.39` |
+|  | CVE-2026-41852 | 3.7 low | — | `6.2.19`, `7.0.8` |
+| `pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010` | CVE-2026-41852 | 3.7 low | — | `6.2.19`, `7.0.8` |
+| `pkg:maven/org.springframework/spring-expression@5.3.19` | CVE-2023-20861 | unknown | — | `5.2.23.RELEASE`, `5.3.26`, `6.0.7` |
+|  | CVE-2023-20863 | 6.5 medium | — | `5.2.24.RELEASE`, `5.3.27`, `6.0.8` |
+|  | CVE-2024-38808 | 4.3 medium | — | `5.3.39` |
+|  | CVE-2026-41852 | 3.7 low | — | `6.2.19`, `7.0.8` |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2022-22950 | unknown | CVE-2022-22950 (CVE record), GHSA-558x-2xjg-6232 (OSV) | — | — |
+| CVE-2023-20861 | unknown | CVE-2023-20861 (CVE record), GHSA-564r-hj7v-mcr5 (OSV) | RHLW-2026-25544e781d50b856 | `sbom_5_3_17.cdx.json` affected<br>`sbom_5_3_18.cdx.json` affected<br>`sbom_5_3_18_rhlw_00010.cdx.json` fixed<br>`sbom_5_3_19.cdx.json` affected |
+| CVE-2023-20863 | 6.5 medium | CVE-2023-20863 (CVE record), GHSA-wxqc-pxw9-g2p8 (OSV) | RHLW-2026-25544e781d50b856 | `sbom_5_3_17.cdx.json` affected<br>`sbom_5_3_18.cdx.json` affected<br>`sbom_5_3_18_rhlw_00010.cdx.json` fixed<br>`sbom_5_3_19.cdx.json` affected |
+| CVE-2024-38808 | 4.3 medium | CVE-2024-38808 (CVE record), GHSA-9cmq-m9j5-mvww (OSV) | RHLW-2026-25544e781d50b856 | `sbom_5_3_17.cdx.json` affected<br>`sbom_5_3_18.cdx.json` affected<br>`sbom_5_3_18_rhlw_00010.cdx.json` fixed<br>`sbom_5_3_19.cdx.json` affected |
+| CVE-2026-41852 | 3.7 low | CVE-2026-41852 (CVE record), GHSA-9f52-rjqv-25qv (OSV) | — | `sbom_5_3_17.cdx.json` affected<br>`sbom_5_3_18.cdx.json` affected<br>`sbom_5_3_18_rhlw_00010.cdx.json` affected<br>`sbom_5_3_19.cdx.json` affected |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_5_3_17.cdx.json` | 0 | 0 |
+| `sbom_5_3_18.cdx.json` | 1 | 3 |
+| `sbom_5_3_18_rhlw_00010.cdx.json` | 1 | 3 |
+| `sbom_5_3_19.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `5.3.18` | `5.3.18.rhlw-00010` | `RHLW-2026-25544e781d50b856` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `sbom_5_3_18.cdx.json` |
+| `5.3.18.rhlw-00010` | Applied | `RHLW-2026-25544e781d50b856` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `sbom_5_3_18_rhlw_00010.cdx.json` |
 
 ## Cases
 
-- **C-1 — spring-expression-5_3_17@5.3.17:** Not on LW base — no LW remediation — No LW remediation.
-- **C-2 — spring-expression-5_3_18@5.3.18:** On base — needs fix — Affected.
-- **C-3 — spring-expression-5_3_18_rhlw_00010@5.3.18.rhlw-00010:** Final rhlw — Applied — All fixed.
-- **C-4 — spring-expression-5_3_19@5.3.19:** Not on LW base — no LW remediation — No LW remediation.
+- **C-1 — Bundled advisory:** `5.3.18` → one report row, `5.3.18.rhlw-00010` with CVE-2023-20861, CVE-2023-20863, CVE-2024-38808, all under advisory `RHLW-2026-25544e781d50b856`.
+- **C-2 — Suppress only what the build carries:** on `5.3.18.rhlw-00010` the three bundled CVEs are `fixed` (Applied), but CVE-2026-41852 stays `affected` with `upstream_fixed: [6.2.19, 7.0.8]`. The SBOM still counts 1 vulnerability (low).
+- **C-3 — Upstream-only CVEs:** CVE-2022-22950 is `fixed` (Fixed (upstream)) for every version; CVE-2026-41852 is `affected` everywhere with `lw_fixed: []`.
+- **C-4 — Not a base:** `5.3.17` and `5.3.19` get no Lightwell build, so their report is `none` and package details show only upstream fixes.
+
+## Notes and open questions
+
+- `modules/correlation/src/service/test.rs::lightwell_bundled_upstream_spring_expression` still asserts that the RHLW advisory gives `5.3.18` an **Affected** verdict under its own id. Lightwell never states affected, so that test encodes the old behaviour. It reads only this scenario's advisory and `sbom_5_3_18.cdx.json`, which are unchanged; see `tools/WORKFLOW.md` §6 item 9.
+- Upstream fix lists span several branches (`5.2.x`, `5.3.x`, `6.0.x`), and `upstream_fixed` lists them all.
 
 ## References
-- LW Advisories: `advisories/RHLW-2026-25544e781d50b856.json`
-- Upstream CVE/GHSA: advisories/CVE-2022-22950.cve.json, advisories/CVE-2026-41852.cve.json, advisories/GHSA-558x-2xjg-6232.json, advisories/GHSA-9f52-rjqv-25qv.json, advisories/CVE-2023-20861.cve.json, advisories/CVE-2023-20863.cve.json, advisories/CVE-2024-38808.cve.json, advisories/GHSA-564r-hj7v-mcr5.json, advisories/GHSA-9cmq-m9j5-mvww.json, advisories/GHSA-wxqc-pxw9-g2p8.json
+- LW advisories: `advisories/RHLW-2026-25544e781d50b856.json`
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2022-22950.cve.json`, `advisories/CVE-2023-20861.cve.json`, `advisories/CVE-2023-20863.cve.json`, `advisories/CVE-2024-38808.cve.json`, `advisories/CVE-2026-41852.cve.json`, `advisories/GHSA-558x-2xjg-6232.json`, `advisories/GHSA-564r-hj7v-mcr5.json`, `advisories/GHSA-9cmq-m9j5-mvww.json`, `advisories/GHSA-9f52-rjqv-25qv.json`, `advisories/GHSA-wxqc-pxw9-g2p8.json`
+- SBOMs: `sbom_5_3_17.cdx.json`, `sbom_5_3_18.cdx.json`, `sbom_5_3_18_rhlw_00010.cdx.json`, `sbom_5_3_19.cdx.json`
+- Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)

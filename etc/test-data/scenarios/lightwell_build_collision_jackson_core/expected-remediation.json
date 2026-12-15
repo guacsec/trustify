@@ -1,4 +1,5 @@
 {
+  "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2026-18401.cve.json",
     "advisories/CVE-2026-68494.cve.json",
@@ -17,15 +18,20 @@
       "jackson-core-2.17.2": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2",
         "remediation_report": {
-          "status": "none"
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-18401",
+            "CVE-2026-68494",
+            "CVE-2026-68498",
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ]
         },
         "vulnerabilities": {
           "CVE-2026-18401": {
             "status": "affected",
-            "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.6",
               "2.21.1"
@@ -33,21 +39,24 @@
           },
           "CVE-2026-68494": {
             "status": "affected",
-            "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.8",
               "2.21.4"
             ]
           },
+          "CVE-2026-68498": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "2.18.10",
+              "2.21.6",
+              "2.22.2"
+            ]
+          },
           "CVE-2026-89407": {
             "status": "affected",
-            "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.11",
               "2.21.7",
@@ -56,25 +65,11 @@
           },
           "CVE-2026-89425": {
             "status": "affected",
-            "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
-            ],
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.11",
               "2.21.7",
               "2.22.3"
-            ]
-          },
-          "CVE-2026-68498": {
-            "status": "affected",
-            "lw_fixed": [
-              "2.17.3.rhlw-00006"
-            ],
-            "upstream_fixed": [
-              "2.18.10",
-              "2.21.6",
-              "2.22.2"
             ]
           }
         }
@@ -85,14 +80,51 @@
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3",
         "remediation_report": {
           "status": "recommended",
-          "fixed_version": "2.17.3.rhlw-00006"
+          "fixed_version": "2.17.3.rhlw-00006",
+          "remediated_cves": [
+            "CVE-2026-18401",
+            "CVE-2026-68494",
+            "CVE-2026-68498",
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ],
+          "unremediated_cves": [],
+          "recommendations": [
+            {
+              "version": "2.17.3.rhlw-00005",
+              "fixes": [
+                "CVE-2026-18401",
+                "CVE-2026-68494",
+                "CVE-2026-89407",
+                "CVE-2026-89425"
+              ],
+              "carries": [
+                "CVE-2026-18401",
+                "CVE-2026-68494",
+                "CVE-2026-89407",
+                "CVE-2026-89425"
+              ]
+            },
+            {
+              "version": "2.17.3.rhlw-00006",
+              "fixes": [
+                "CVE-2026-68498"
+              ],
+              "carries": [
+                "CVE-2026-18401",
+                "CVE-2026-68494",
+                "CVE-2026-68498",
+                "CVE-2026-89407",
+                "CVE-2026-89425"
+              ]
+            }
+          ]
         },
         "vulnerabilities": {
           "CVE-2026-18401": {
             "status": "affected",
             "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
+              "2.17.3.rhlw-00005"
             ],
             "upstream_fixed": [
               "2.18.6",
@@ -102,36 +134,11 @@
           "CVE-2026-68494": {
             "status": "affected",
             "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
+              "2.17.3.rhlw-00005"
             ],
             "upstream_fixed": [
               "2.18.8",
               "2.21.4"
-            ]
-          },
-          "CVE-2026-89407": {
-            "status": "affected",
-            "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
-            ],
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ]
-          },
-          "CVE-2026-89425": {
-            "status": "affected",
-            "lw_fixed": [
-              "2.17.3.rhlw-00005",
-              "2.17.3.rhlw-00006"
-            ],
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
             ]
           },
           "CVE-2026-68498": {
@@ -143,6 +150,28 @@
               "2.18.10",
               "2.21.6",
               "2.22.2"
+            ]
+          },
+          "CVE-2026-89407": {
+            "status": "affected",
+            "lw_fixed": [
+              "2.17.3.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.18.11",
+              "2.21.7",
+              "2.22.3"
+            ]
+          },
+          "CVE-2026-89425": {
+            "status": "affected",
+            "lw_fixed": [
+              "2.17.3.rhlw-00005"
+            ],
+            "upstream_fixed": [
+              "2.18.11",
+              "2.21.7",
+              "2.22.3"
             ]
           }
         }
@@ -153,50 +182,35 @@
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
         "remediation_report": {
           "status": "recommended",
-          "fixed_version": "2.17.3.rhlw-00006"
+          "fixed_version": "2.17.3.rhlw-00006",
+          "remediated_cves": [
+            "CVE-2026-68498"
+          ],
+          "unremediated_cves": [],
+          "recommendations": [
+            {
+              "version": "2.17.3.rhlw-00006",
+              "fixes": [
+                "CVE-2026-68498"
+              ],
+              "carries": [
+                "CVE-2026-68498"
+              ]
+            }
+          ]
         },
         "vulnerabilities": {
           "CVE-2026-18401": {
             "status": "fixed",
-            "lw_fixed": [
-              "2.17.3.rhlw-00006"
-            ],
-            "upstream_fixed": [
-              "2.18.6",
-              "2.21.1"
-            ]
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
           },
           "CVE-2026-68494": {
             "status": "fixed",
-            "lw_fixed": [
-              "2.17.3.rhlw-00006"
-            ],
-            "upstream_fixed": [
-              "2.18.8",
-              "2.21.4"
-            ]
-          },
-          "CVE-2026-89407": {
-            "status": "fixed",
-            "lw_fixed": [
-              "2.17.3.rhlw-00006"
-            ],
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ]
-          },
-          "CVE-2026-89425": {
-            "status": "fixed",
-            "lw_fixed": [
-              "2.17.3.rhlw-00006"
-            ],
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ]
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
           },
           "CVE-2026-68498": {
             "status": "affected",
@@ -208,6 +222,18 @@
               "2.21.6",
               "2.22.2"
             ]
+          },
+          "CVE-2026-89407": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-89425": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
           }
         }
       }
@@ -216,56 +242,46 @@
       "jackson-core-2.17.3-rhlw-00006": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
         "remediation_report": {
-          "status": "applied"
+          "status": "applied",
+          "remediated_cves": [
+            "CVE-2026-18401",
+            "CVE-2026-68494",
+            "CVE-2026-68498",
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ],
+          "unremediated_cves": []
         },
         "vulnerabilities": {
           "CVE-2026-18401": {
             "status": "fixed",
             "lw_fixed": [],
-            "display": "Applied",
-            "upstream_fixed": [
-              "2.18.6",
-              "2.21.1"
-            ]
+            "upstream_fixed": [],
+            "display": "Applied"
           },
           "CVE-2026-68494": {
             "status": "fixed",
             "lw_fixed": [],
-            "display": "Applied",
-            "upstream_fixed": [
-              "2.18.8",
-              "2.21.4"
-            ]
-          },
-          "CVE-2026-89407": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "display": "Applied",
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ]
-          },
-          "CVE-2026-89425": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "display": "Applied",
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ]
+            "upstream_fixed": [],
+            "display": "Applied"
           },
           "CVE-2026-68498": {
             "status": "fixed",
             "lw_fixed": [],
-            "display": "Applied",
-            "upstream_fixed": [
-              "2.18.10",
-              "2.21.6",
-              "2.22.2"
-            ]
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-89407": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-89425": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
           }
         }
       }
@@ -274,51 +290,59 @@
       "jackson-core-2.18.0": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0",
         "remediation_report": {
-          "status": "none"
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-18401",
+            "CVE-2026-68494",
+            "CVE-2026-68498",
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ]
         },
         "vulnerabilities": {
           "CVE-2026-18401": {
             "status": "affected",
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.6",
               "2.21.1"
-            ],
-            "lw_fixed": []
+            ]
           },
           "CVE-2026-68494": {
             "status": "affected",
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.8",
               "2.21.4"
-            ],
-            "lw_fixed": []
-          },
-          "CVE-2026-89407": {
-            "status": "affected",
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ],
-            "lw_fixed": []
-          },
-          "CVE-2026-89425": {
-            "status": "affected",
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ],
-            "lw_fixed": []
+            ]
           },
           "CVE-2026-68498": {
             "status": "affected",
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.10",
               "2.21.6",
               "2.22.2"
-            ],
-            "lw_fixed": []
+            ]
+          },
+          "CVE-2026-89407": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "2.18.11",
+              "2.21.7",
+              "2.22.3"
+            ]
+          },
+          "CVE-2026-89425": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "2.18.11",
+              "2.21.7",
+              "2.22.3"
+            ]
           }
         }
       }
@@ -327,7 +351,12 @@
       "jackson-core-2.18.10": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10",
         "remediation_report": {
-          "status": "none"
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ]
         },
         "vulnerabilities": {
           "CVE-2026-18401": {
@@ -342,29 +371,29 @@
             "upstream_fixed": [],
             "display": "Fixed (upstream)"
           },
-          "CVE-2026-89407": {
-            "status": "affected",
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ],
-            "lw_fixed": []
-          },
-          "CVE-2026-89425": {
-            "status": "affected",
-            "upstream_fixed": [
-              "2.18.11",
-              "2.21.7",
-              "2.22.3"
-            ],
-            "lw_fixed": []
-          },
           "CVE-2026-68498": {
             "status": "fixed",
             "lw_fixed": [],
             "upstream_fixed": [],
             "display": "Fixed (upstream)"
+          },
+          "CVE-2026-89407": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "2.18.11",
+              "2.21.7",
+              "2.22.3"
+            ]
+          },
+          "CVE-2026-89425": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "2.18.11",
+              "2.21.7",
+              "2.22.3"
+            ]
           }
         }
       }
@@ -373,7 +402,12 @@
       "jackson-core-2.22.2": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2",
         "remediation_report": {
-          "status": "none"
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ]
         },
         "vulnerabilities": {
           "CVE-2026-18401": {
@@ -388,26 +422,1850 @@
             "upstream_fixed": [],
             "display": "Fixed (upstream)"
           },
+          "CVE-2026-68498": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
           "CVE-2026-89407": {
             "status": "affected",
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.11",
               "2.21.7",
               "2.22.3"
-            ],
-            "lw_fixed": []
+            ]
           },
           "CVE-2026-89425": {
             "status": "affected",
+            "lw_fixed": [],
             "upstream_fixed": [
               "2.18.11",
               "2.21.7",
               "2.22.3"
-            ],
-            "lw_fixed": []
+            ]
           }
         }
       }
+    }
+  },
+  "scores": {
+    "CVE-2026-18401": {
+      "base_score": {
+        "score": 6.9,
+        "severity": "medium",
+        "version": "4.0",
+        "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N"
+      },
+      "by_advisory": {
+        "CVE-2026-18401": [
+          {
+            "score": 6.9,
+            "version": "4.0",
+            "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+            "severity": "medium"
+          }
+        ],
+        "GHSA-72hv-8253-57qq": [
+          {
+            "score": 6.9,
+            "version": "4.0",
+            "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    "CVE-2026-68494": {
+      "base_score": {
+        "score": 8.7,
+        "severity": "high",
+        "version": "4.0",
+        "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"
+      },
+      "by_advisory": {
+        "CVE-2026-68494": [
+          {
+            "score": 8.7,
+            "version": "4.0",
+            "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+            "severity": "high"
+          }
+        ],
+        "GHSA-r7wm-3cxj-wff9": [
+          {
+            "score": 8.7,
+            "version": "4.0",
+            "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    "CVE-2026-68498": {
+      "base_score": {
+        "score": 7.5,
+        "severity": "high",
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "by_advisory": {
+        "CVE-2026-68498": [
+          {
+            "score": 7.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    "CVE-2026-89407": {
+      "base_score": {
+        "score": 7.5,
+        "severity": "high",
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "by_advisory": {
+        "CVE-2026-89407": [
+          {
+            "score": 7.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "high"
+          }
+        ],
+        "GHSA-p6pp-m3f8-5c89": [
+          {
+            "score": 7.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    "CVE-2026-89425": {
+      "base_score": {
+        "score": 7.5,
+        "severity": "high",
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "by_advisory": {
+        "CVE-2026-89425": [
+          {
+            "score": 7.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "high"
+          }
+        ],
+        "GHSA-7hhh-6rmp-j9qf": [
+          {
+            "score": 7.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "high"
+          }
+        ]
+      }
+    }
+  },
+  "pages": {
+    "sbom_list": {
+      "sbom_2_17_2.cdx.json": {
+        "critical": 0,
+        "high": 4,
+        "medium": 1,
+        "low": 0,
+        "none": 0,
+        "unknown": 0,
+        "total": 5
+      },
+      "sbom_2_17_3.cdx.json": {
+        "critical": 0,
+        "high": 4,
+        "medium": 1,
+        "low": 0,
+        "none": 0,
+        "unknown": 0,
+        "total": 5
+      },
+      "sbom_2_17_3_rhlw_00005.cdx.json": {
+        "critical": 0,
+        "high": 1,
+        "medium": 0,
+        "low": 0,
+        "none": 0,
+        "unknown": 0,
+        "total": 1
+      },
+      "sbom_2_17_3_rhlw_00006.cdx.json": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "none": 0,
+        "unknown": 0,
+        "total": 0
+      },
+      "sbom_2_18_0.cdx.json": {
+        "critical": 0,
+        "high": 4,
+        "medium": 1,
+        "low": 0,
+        "none": 0,
+        "unknown": 0,
+        "total": 5
+      },
+      "sbom_2_18_10.cdx.json": {
+        "critical": 0,
+        "high": 2,
+        "medium": 0,
+        "low": 0,
+        "none": 0,
+        "unknown": 0,
+        "total": 2
+      },
+      "sbom_2_22_2.cdx.json": {
+        "critical": 0,
+        "high": 2,
+        "medium": 0,
+        "low": 0,
+        "none": 0,
+        "unknown": 0,
+        "total": 2
+      }
+    },
+    "sbom_packages": {
+      "sbom_2_17_2.cdx.json": {
+        "jackson-core-2.17.2": {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 4,
+            "medium": 1,
+            "low": 0,
+            "none": 0,
+            "unknown": 0,
+            "total": 5
+          },
+          "remediations": 5
+        }
+      },
+      "sbom_2_17_3.cdx.json": {
+        "jackson-core-2.17.3": {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 4,
+            "medium": 1,
+            "low": 0,
+            "none": 0,
+            "unknown": 0,
+            "total": 5
+          },
+          "remediations": 5
+        }
+      },
+      "sbom_2_17_3_rhlw_00005.cdx.json": {
+        "jackson-core-2.17.3-rhlw-00005": {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 1,
+            "medium": 0,
+            "low": 0,
+            "none": 0,
+            "unknown": 0,
+            "total": 1
+          },
+          "remediations": 1
+        }
+      },
+      "sbom_2_17_3_rhlw_00006.cdx.json": {
+        "jackson-core-2.17.3-rhlw-00006": {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "none": 0,
+            "unknown": 0,
+            "total": 0
+          },
+          "remediations": 0
+        }
+      },
+      "sbom_2_18_0.cdx.json": {
+        "jackson-core-2.18.0": {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 4,
+            "medium": 1,
+            "low": 0,
+            "none": 0,
+            "unknown": 0,
+            "total": 5
+          },
+          "remediations": 5
+        }
+      },
+      "sbom_2_18_10.cdx.json": {
+        "jackson-core-2.18.10": {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 2,
+            "medium": 0,
+            "low": 0,
+            "none": 0,
+            "unknown": 0,
+            "total": 2
+          },
+          "remediations": 2
+        }
+      },
+      "sbom_2_22_2.cdx.json": {
+        "jackson-core-2.22.2": {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 2,
+            "medium": 0,
+            "low": 0,
+            "none": 0,
+            "unknown": 0,
+            "total": 2
+          },
+          "remediations": 2
+        }
+      }
+    },
+    "sbom_vulnerabilities": {
+      "sbom_2_17_2.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 4,
+          "medium": 1,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 5
+        },
+        "rows": [
+          {
+            "id": "CVE-2026-18401",
+            "severity": "medium",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18401",
+            "sources": [
+              "CVE-2026-18401",
+              "GHSA-72hv-8253-57qq"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.2": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.6",
+                  "2.21.1"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-68494",
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "CVE-2026-68494",
+            "sources": [
+              "CVE-2026-68494",
+              "GHSA-r7wm-3cxj-wff9"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.2": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.8",
+                  "2.21.4"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-68498",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "CVE-2026-68498",
+            "sources": [
+              "CVE-2026-68498"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.2": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.10",
+                  "2.21.6",
+                  "2.22.2"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89407",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-p6pp-m3f8-5c89",
+            "sources": [
+              "GHSA-p6pp-m3f8-5c89"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.2": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89425",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-7hhh-6rmp-j9qf",
+            "sources": [
+              "GHSA-7hhh-6rmp-j9qf"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.2": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_2_17_3.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 4,
+          "medium": 1,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 5
+        },
+        "rows": [
+          {
+            "id": "CVE-2026-18401",
+            "severity": "medium",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18401",
+            "sources": [
+              "CVE-2026-18401",
+              "GHSA-72hv-8253-57qq"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-7dcb1a44e2edeb0e"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.3": {
+                "vendor": [
+                  "2.17.3.rhlw-00005"
+                ],
+                "upstream": [
+                  "2.18.6",
+                  "2.21.1"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-68494",
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "CVE-2026-68494",
+            "sources": [
+              "CVE-2026-68494",
+              "GHSA-r7wm-3cxj-wff9"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-7dcb1a44e2edeb0e"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.3": {
+                "vendor": [
+                  "2.17.3.rhlw-00005"
+                ],
+                "upstream": [
+                  "2.18.8",
+                  "2.21.4"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-68498",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "CVE-2026-68498",
+            "sources": [
+              "CVE-2026-68498"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-18cc190ee66fb1ed"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.3": {
+                "vendor": [
+                  "2.17.3.rhlw-00006"
+                ],
+                "upstream": [
+                  "2.18.10",
+                  "2.21.6",
+                  "2.22.2"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89407",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-p6pp-m3f8-5c89",
+            "sources": [
+              "GHSA-p6pp-m3f8-5c89"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-7dcb1a44e2edeb0e"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.3": {
+                "vendor": [
+                  "2.17.3.rhlw-00005"
+                ],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89425",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-7hhh-6rmp-j9qf",
+            "sources": [
+              "GHSA-7hhh-6rmp-j9qf"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-7dcb1a44e2edeb0e"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.3": {
+                "vendor": [
+                  "2.17.3.rhlw-00005"
+                ],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_2_17_3_rhlw_00005.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 1,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 1
+        },
+        "rows": [
+          {
+            "id": "CVE-2026-68498",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "CVE-2026-68498",
+            "sources": [
+              "CVE-2026-68498"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-18cc190ee66fb1ed"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.17.3-rhlw-00005": {
+                "vendor": [
+                  "2.17.3.rhlw-00006"
+                ],
+                "upstream": [
+                  "2.18.10",
+                  "2.21.6",
+                  "2.22.2"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_2_17_3_rhlw_00006.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 0
+        },
+        "rows": []
+      },
+      "sbom_2_18_0.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 4,
+          "medium": 1,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 5
+        },
+        "rows": [
+          {
+            "id": "CVE-2026-18401",
+            "severity": "medium",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18401",
+            "sources": [
+              "CVE-2026-18401",
+              "GHSA-72hv-8253-57qq"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.18.0": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.6",
+                  "2.21.1"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-68494",
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "CVE-2026-68494",
+            "sources": [
+              "CVE-2026-68494",
+              "GHSA-r7wm-3cxj-wff9"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.18.0": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.8",
+                  "2.21.4"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-68498",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "CVE-2026-68498",
+            "sources": [
+              "CVE-2026-68498"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.18.0": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.10",
+                  "2.21.6",
+                  "2.22.2"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89407",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-p6pp-m3f8-5c89",
+            "sources": [
+              "GHSA-p6pp-m3f8-5c89"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.18.0": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89425",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-7hhh-6rmp-j9qf",
+            "sources": [
+              "GHSA-7hhh-6rmp-j9qf"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.18.0": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_2_18_10.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 2,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 2
+        },
+        "rows": [
+          {
+            "id": "CVE-2026-89407",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-p6pp-m3f8-5c89",
+            "sources": [
+              "GHSA-p6pp-m3f8-5c89"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.18.10": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89425",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-7hhh-6rmp-j9qf",
+            "sources": [
+              "GHSA-7hhh-6rmp-j9qf"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.18.10": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_2_22_2.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 2,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 2
+        },
+        "rows": [
+          {
+            "id": "CVE-2026-89407",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-p6pp-m3f8-5c89",
+            "sources": [
+              "GHSA-p6pp-m3f8-5c89"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.22.2": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-89425",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-7hhh-6rmp-j9qf",
+            "sources": [
+              "GHSA-7hhh-6rmp-j9qf"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "jackson-core-2.22.2": {
+                "vendor": [],
+                "upstream": [
+                  "2.18.11",
+                  "2.21.7",
+                  "2.22.3"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "package_list": {
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 4,
+          "medium": 1,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 5
+        },
+        "remediations": 5
+      },
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 4,
+          "medium": 1,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 5
+        },
+        "remediations": 5
+      },
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 1,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 1
+        },
+        "remediations": 1
+      },
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 0
+        },
+        "remediations": 0
+      },
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 4,
+          "medium": 1,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 5
+        },
+        "remediations": 5
+      },
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 2,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 2
+        },
+        "remediations": 2
+      },
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 2,
+          "medium": 0,
+          "low": 0,
+          "none": 0,
+          "unknown": 0,
+          "total": 2
+        },
+        "remediations": 2
+      }
+    },
+    "package_details": {
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2": [
+        {
+          "id": "CVE-2026-18401",
+          "severity": "medium",
+          "score": 6.9,
+          "vendor": [],
+          "upstream": [
+            "2.18.6",
+            "2.21.1"
+          ]
+        },
+        {
+          "id": "CVE-2026-68494",
+          "severity": "high",
+          "score": 8.7,
+          "vendor": [],
+          "upstream": [
+            "2.18.8",
+            "2.21.4"
+          ]
+        },
+        {
+          "id": "CVE-2026-68498",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.10",
+            "2.21.6",
+            "2.22.2"
+          ]
+        },
+        {
+          "id": "CVE-2026-89407",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        },
+        {
+          "id": "CVE-2026-89425",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3": [
+        {
+          "id": "CVE-2026-18401",
+          "severity": "medium",
+          "score": 6.9,
+          "vendor": [
+            "2.17.3.rhlw-00005"
+          ],
+          "upstream": [
+            "2.18.6",
+            "2.21.1"
+          ]
+        },
+        {
+          "id": "CVE-2026-68494",
+          "severity": "high",
+          "score": 8.7,
+          "vendor": [
+            "2.17.3.rhlw-00005"
+          ],
+          "upstream": [
+            "2.18.8",
+            "2.21.4"
+          ]
+        },
+        {
+          "id": "CVE-2026-68498",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [
+            "2.17.3.rhlw-00006"
+          ],
+          "upstream": [
+            "2.18.10",
+            "2.21.6",
+            "2.22.2"
+          ]
+        },
+        {
+          "id": "CVE-2026-89407",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [
+            "2.17.3.rhlw-00005"
+          ],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        },
+        {
+          "id": "CVE-2026-89425",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [
+            "2.17.3.rhlw-00005"
+          ],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005": [
+        {
+          "id": "CVE-2026-68498",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [
+            "2.17.3.rhlw-00006"
+          ],
+          "upstream": [
+            "2.18.10",
+            "2.21.6",
+            "2.22.2"
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006": [],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0": [
+        {
+          "id": "CVE-2026-18401",
+          "severity": "medium",
+          "score": 6.9,
+          "vendor": [],
+          "upstream": [
+            "2.18.6",
+            "2.21.1"
+          ]
+        },
+        {
+          "id": "CVE-2026-68494",
+          "severity": "high",
+          "score": 8.7,
+          "vendor": [],
+          "upstream": [
+            "2.18.8",
+            "2.21.4"
+          ]
+        },
+        {
+          "id": "CVE-2026-68498",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.10",
+            "2.21.6",
+            "2.22.2"
+          ]
+        },
+        {
+          "id": "CVE-2026-89407",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        },
+        {
+          "id": "CVE-2026-89425",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10": [
+        {
+          "id": "CVE-2026-89407",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        },
+        {
+          "id": "CVE-2026-89425",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2": [
+        {
+          "id": "CVE-2026-89407",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        },
+        {
+          "id": "CVE-2026-89425",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "2.18.11",
+            "2.21.7",
+            "2.22.3"
+          ]
+        }
+      ]
+    },
+    "vulnerability_details": {
+      "CVE-2026-18401": {
+        "base_score": {
+          "score": 6.9,
+          "severity": "medium",
+          "version": "4.0"
+        },
+        "severity": "medium",
+        "scores": [
+          {
+            "advisory": "CVE-2026-18401",
+            "score": 6.9,
+            "version": "4.0",
+            "severity": "medium"
+          },
+          {
+            "advisory": "GHSA-72hv-8253-57qq",
+            "score": 6.9,
+            "version": "4.0",
+            "severity": "medium"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2026-18401",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-72hv-8253-57qq",
+              "type": "osv"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-7dcb1a44e2edeb0e"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_2_17_2.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.2"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.3"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00005.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00005"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00006.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00006"
+            ]
+          },
+          {
+            "sbom": "sbom_2_18_0.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.18.0"
+            ]
+          }
+        ]
+      },
+      "CVE-2026-68494": {
+        "base_score": {
+          "score": 8.7,
+          "severity": "high",
+          "version": "4.0"
+        },
+        "severity": "high",
+        "scores": [
+          {
+            "advisory": "CVE-2026-68494",
+            "score": 8.7,
+            "version": "4.0",
+            "severity": "high"
+          },
+          {
+            "advisory": "GHSA-r7wm-3cxj-wff9",
+            "score": 8.7,
+            "version": "4.0",
+            "severity": "high"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2026-68494",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-r7wm-3cxj-wff9",
+              "type": "osv"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-7dcb1a44e2edeb0e"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_2_17_2.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.2"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.3"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00005.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00005"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00006.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00006"
+            ]
+          },
+          {
+            "sbom": "sbom_2_18_0.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.18.0"
+            ]
+          }
+        ]
+      },
+      "CVE-2026-68498": {
+        "base_score": {
+          "score": 7.5,
+          "severity": "high",
+          "version": "3.1"
+        },
+        "severity": "high",
+        "scores": [
+          {
+            "advisory": "CVE-2026-68498",
+            "score": 7.5,
+            "version": "3.1",
+            "severity": "high"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2026-68498",
+              "type": "cve"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-18cc190ee66fb1ed"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_2_17_2.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.2"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.3"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00005.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00005"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00006.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00006"
+            ]
+          },
+          {
+            "sbom": "sbom_2_18_0.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.18.0"
+            ]
+          }
+        ]
+      },
+      "CVE-2026-89407": {
+        "base_score": {
+          "score": 7.5,
+          "severity": "high",
+          "version": "3.1"
+        },
+        "severity": "high",
+        "scores": [
+          {
+            "advisory": "CVE-2026-89407",
+            "score": 7.5,
+            "version": "3.1",
+            "severity": "high"
+          },
+          {
+            "advisory": "GHSA-p6pp-m3f8-5c89",
+            "score": 7.5,
+            "version": "3.1",
+            "severity": "high"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2026-89407",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-p6pp-m3f8-5c89",
+              "type": "osv"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-7dcb1a44e2edeb0e"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_2_17_2.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.2"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.3"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00005.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00005"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00006.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00006"
+            ]
+          },
+          {
+            "sbom": "sbom_2_18_0.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.18.0"
+            ]
+          },
+          {
+            "sbom": "sbom_2_18_10.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.18.10"
+            ]
+          },
+          {
+            "sbom": "sbom_2_22_2.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.22.2"
+            ]
+          }
+        ]
+      },
+      "CVE-2026-89425": {
+        "base_score": {
+          "score": 7.5,
+          "severity": "high",
+          "version": "3.1"
+        },
+        "severity": "high",
+        "scores": [
+          {
+            "advisory": "CVE-2026-89425",
+            "score": 7.5,
+            "version": "3.1",
+            "severity": "high"
+          },
+          {
+            "advisory": "GHSA-7hhh-6rmp-j9qf",
+            "score": 7.5,
+            "version": "3.1",
+            "severity": "high"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2026-89425",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-7hhh-6rmp-j9qf",
+              "type": "osv"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-7dcb1a44e2edeb0e"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_2_17_2.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.2"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.17.3"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00005.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00005"
+            ]
+          },
+          {
+            "sbom": "sbom_2_17_3_rhlw_00006.cdx.json",
+            "status": "fixed",
+            "components": [
+              "jackson-core-2.17.3-rhlw-00006"
+            ]
+          },
+          {
+            "sbom": "sbom_2_18_0.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.18.0"
+            ]
+          },
+          {
+            "sbom": "sbom_2_18_10.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.18.10"
+            ]
+          },
+          {
+            "sbom": "sbom_2_22_2.cdx.json",
+            "status": "affected",
+            "components": [
+              "jackson-core-2.22.2"
+            ]
+          }
+        ]
+      }
+    },
+    "recommend": {
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2": [],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3": [
+        {
+          "package": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+          "vulnerabilities": [
+            {
+              "id": "CVE-2026-18401",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-68494",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89407",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89425",
+              "status": "Fixed"
+            }
+          ]
+        },
+        {
+          "package": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "vulnerabilities": [
+            {
+              "id": "CVE-2026-18401",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-68494",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-68498",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89407",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89425",
+              "status": "Fixed"
+            }
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005": [
+        {
+          "package": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "vulnerabilities": [
+            {
+              "id": "CVE-2026-18401",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-68494",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-68498",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89407",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89425",
+              "status": "Fixed"
+            }
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006": [
+        {
+          "package": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "vulnerabilities": [
+            {
+              "id": "CVE-2026-18401",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-68494",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-68498",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89407",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2026-89425",
+              "status": "Fixed"
+            }
+          ]
+        }
+      ],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0": [],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10": [],
+      "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2": []
+    },
+    "remediation_report": {
+      "impact_summary": {
+        "sboms_with_recommendations": 3,
+        "addressable_packages": 3
+      },
+      "sboms": {
+        "sbom_2_17_2.cdx.json": {
+          "addressable_packages": 0,
+          "vulnerability_count": 0
+        },
+        "sbom_2_17_3.cdx.json": {
+          "addressable_packages": 1,
+          "vulnerability_count": 5
+        },
+        "sbom_2_17_3_rhlw_00005.cdx.json": {
+          "addressable_packages": 1,
+          "vulnerability_count": 5
+        },
+        "sbom_2_17_3_rhlw_00006.cdx.json": {
+          "addressable_packages": 1,
+          "vulnerability_count": 5
+        },
+        "sbom_2_18_0.cdx.json": {
+          "addressable_packages": 0,
+          "vulnerability_count": 0
+        },
+        "sbom_2_18_10.cdx.json": {
+          "addressable_packages": 0,
+          "vulnerability_count": 0
+        },
+        "sbom_2_22_2.cdx.json": {
+          "addressable_packages": 0,
+          "vulnerability_count": 0
+        }
+      },
+      "packages": [
+        {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3",
+          "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+          "advisory_id": "RHLW-2026-7dcb1a44e2edeb0e",
+          "vulnerabilities": [
+            "CVE-2026-18401",
+            "CVE-2026-68494",
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ],
+          "found_in": [
+            "sbom_2_17_3.cdx.json"
+          ],
+          "applied": false
+        },
+        {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3",
+          "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "advisory_id": "RHLW-2026-18cc190ee66fb1ed",
+          "vulnerabilities": [
+            "CVE-2026-68498"
+          ],
+          "found_in": [
+            "sbom_2_17_3.cdx.json"
+          ],
+          "applied": false
+        },
+        {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+          "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+          "advisory_id": "RHLW-2026-7dcb1a44e2edeb0e",
+          "vulnerabilities": [
+            "CVE-2026-18401",
+            "CVE-2026-68494",
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ],
+          "found_in": [
+            "sbom_2_17_3_rhlw_00005.cdx.json"
+          ],
+          "applied": true
+        },
+        {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
+          "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "advisory_id": "RHLW-2026-18cc190ee66fb1ed",
+          "vulnerabilities": [
+            "CVE-2026-68498"
+          ],
+          "found_in": [
+            "sbom_2_17_3_rhlw_00005.cdx.json"
+          ],
+          "applied": false
+        },
+        {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "advisory_id": "RHLW-2026-7dcb1a44e2edeb0e",
+          "vulnerabilities": [
+            "CVE-2026-18401",
+            "CVE-2026-68494",
+            "CVE-2026-89407",
+            "CVE-2026-89425"
+          ],
+          "found_in": [
+            "sbom_2_17_3_rhlw_00006.cdx.json"
+          ],
+          "applied": true
+        },
+        {
+          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
+          "advisory_id": "RHLW-2026-18cc190ee66fb1ed",
+          "vulnerabilities": [
+            "CVE-2026-68498"
+          ],
+          "found_in": [
+            "sbom_2_17_3_rhlw_00006.cdx.json"
+          ],
+          "applied": true
+        }
+      ]
     }
   }
 }

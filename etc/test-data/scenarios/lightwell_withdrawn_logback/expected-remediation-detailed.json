@@ -1,0 +1,244 @@
+{
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     base_score points at the CVE record's entry ({advisory, version}). Where one advisory has two scores of the same version the vector is kept on those entries (see callouts). (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = that build's recommend entry CVEs that are affected here). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "policy": "remediation-only",
+  "advisories": [
+    "advisories/CVE-2026-104721.cve.json",
+    "advisories/CVE-2026-10532.cve.json",
+    "advisories/CVE-2026-19880.cve.json",
+    "advisories/GHSA-jhq6-gfmj-v8fx.json",
+    "advisories/RHLW-2026-4f8afe0cda7c5f03.json",
+    "advisories/RHLW-2026-96d3ee80fb77c7d0.json"
+  ],
+  "withdrawn": {
+    "advisories": ["RHLW-2026-96d3ee80fb77c7d0"],
+    "cves_without_live_lightwell": ["CVE-2026-10532"],
+    "versions_never_recommended": ["1.5.16.rhlw-00002"],
+    "note": "A withdrawn advisory is absent — no base, no build, no CVE credit, not listed under Related Advisories. These versions must never appear as a fixed_version, in lw_fixed or as a recommended_purl."
+  },
+  "inputs": {
+    "lightwell_advisories": [
+      {
+        "id": "RHLW-2026-96d3ee80fb77c7d0",
+        "file": "advisories/RHLW-2026-96d3ee80fb77c7d0.json",
+        "purl": "pkg:maven/ch.qos.logback/logback-classic",
+        "backport_base_version": "1.5.16",
+        "remediated_version": "1.5.16.rhlw-00002",
+        "cves": ["CVE-2026-10532"],
+        "withdrawn": "2026-11-25T16:26:16Z"
+      },
+      {
+        "id": "RHLW-2026-4f8afe0cda7c5f03",
+        "file": "advisories/RHLW-2026-4f8afe0cda7c5f03.json",
+        "purl": "pkg:maven/ch.qos.logback/logback-classic",
+        "backport_base_version": "1.5.16",
+        "remediated_version": "1.5.16.rhlw-00003",
+        "cves": ["CVE-2026-104721","CVE-2026-19880"]
+      }
+    ],
+    "upstream": [
+      {"cve":"CVE-2026-104721","files":["advisories/CVE-2026-104721.cve.json"]},
+      {
+        "cve": "CVE-2026-10532",
+        "files": ["advisories/CVE-2026-10532.cve.json","advisories/GHSA-jhq6-gfmj-v8fx.json"]
+      },
+      {"cve":"CVE-2026-19880","files":["advisories/CVE-2026-19880.cve.json"]}
+    ],
+    "note": "Input data read from the advisory files, kept so the JSON is self-contained. Not an expectation."
+  },
+  "version_order": {
+    "pkg:maven/ch.qos.logback/logback-classic": {
+      "scheme": "maven",
+      "ascending": ["1.5.15","1.5.16","1.5.16.rhlw-00002","1.5.16.rhlw-00003","1.5.17"]
+    }
+  },
+  "sboms": {
+    "sbom_1_5_15.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "logback-classic-1_5_15": {"package":"pkg:maven/ch.qos.logback/logback-classic","version":"1.5.15"}
+      }
+    },
+    "sbom_1_5_16.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "logback-classic-1_5_16": {"package":"pkg:maven/ch.qos.logback/logback-classic","version":"1.5.16"}
+      }
+    },
+    "sbom_1_5_16_rhlw_00002.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "logback-classic-1_5_16_rhlw_00002": {"package":"pkg:maven/ch.qos.logback/logback-classic","version":"1.5.16.rhlw-00002"}
+      }
+    },
+    "sbom_1_5_16_rhlw_00003.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "logback-classic-1_5_16_rhlw_00003": {"package":"pkg:maven/ch.qos.logback/logback-classic","version":"1.5.16.rhlw-00003"}
+      }
+    },
+    "sbom_1_5_17.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "logback-classic-1_5_17": {"package":"pkg:maven/ch.qos.logback/logback-classic","version":"1.5.17"}
+      }
+    }
+  },
+  "packages": {
+    "pkg:maven/ch.qos.logback/logback-classic": {
+      "1.5.15": {
+        "purpose": "No upstream statement: not affected, nothing to remediate",
+        "vulnerabilities": {"CVE-2026-104721":{"status":"fixed","display":"Not affected"},"CVE-2026-19880":{"status":"fixed","display":"Not affected"}},
+        "absent_cves": ["CVE-2026-10532"],
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": []
+      },
+      "1.5.16": {
+        "purpose": "Base, but nothing is affected: report `none`, no Lightwell build offered",
+        "vulnerabilities": {"CVE-2026-104721":{"status":"fixed","display":"Not affected"},"CVE-2026-19880":{"status":"fixed","display":"Not affected"}},
+        "absent_cves": ["CVE-2026-10532"],
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": []
+      },
+      "1.5.16.rhlw-00002": {
+        "purpose": "Build of the withdrawn advisory: no credit, never offered as a fix; not affected (no upstream statement)",
+        "vulnerabilities": {"CVE-2026-104721":{"status":"fixed","display":"Not affected"},"CVE-2026-19880":{"status":"fixed","display":"Not affected"}},
+        "absent_cves": ["CVE-2026-10532"],
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": []
+      },
+      "1.5.16.rhlw-00003": {
+        "purpose": "Live build: CVE-2026-104721 and CVE-2026-19880 Applied; report `applied`",
+        "vulnerabilities": {"CVE-2026-104721":{"status":"fixed","display":"Applied"},"CVE-2026-19880":{"status":"fixed","display":"Applied"}},
+        "absent_cves": ["CVE-2026-10532"],
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": [{"version":"1.5.16.rhlw-00003","Fixed":["CVE-2026-104721","CVE-2026-19880"]}]
+      },
+      "1.5.17": {
+        "purpose": "No upstream statement: not affected",
+        "vulnerabilities": {"CVE-2026-104721":{"status":"fixed","display":"Not affected"},"CVE-2026-19880":{"status":"fixed","display":"Not affected"}},
+        "absent_cves": ["CVE-2026-10532"],
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": []
+      }
+    }
+  },
+  "vulnerabilities": {
+    "CVE-2026-104721": {
+      "scores": {
+        "base_score": {"advisory":"CVE-2026-104721","version":"4.0"},
+        "by_advisory": {"CVE-2026-104721":[{"score":6.3,"version":"4.0","severity":"medium"}]}
+      },
+      "severity": "medium",
+      "related_advisories": {"upstream":[{"id":"CVE-2026-104721","type":"cve"}],"remediation":["RHLW-2026-4f8afe0cda7c5f03"]},
+      "related_sboms": [{"sbom":"sbom_1_5_16_rhlw_00003.cdx.json","status":"fixed","components":["logback-classic-1_5_16_rhlw_00003"]}]
+    },
+    "CVE-2026-10532": {
+      "scores": {
+        "base_score": {"advisory":"CVE-2026-10532","version":"4.0"},
+        "by_advisory": {
+          "CVE-2026-10532": [{"score":6.3,"version":"4.0","severity":"medium"}],
+          "GHSA-jhq6-gfmj-v8fx": [{"score":6.3,"version":"4.0","severity":"medium"}]
+        }
+      },
+      "severity": "medium",
+      "related_advisories": {
+        "upstream": [{"id":"CVE-2026-10532","type":"cve"},{"id":"GHSA-jhq6-gfmj-v8fx","type":"osv"}],
+        "remediation": [],
+        "withdrawn_not_listed": ["RHLW-2026-96d3ee80fb77c7d0"]
+      },
+      "related_sboms": []
+    },
+    "CVE-2026-19880": {
+      "scores": {
+        "base_score": {"advisory":"CVE-2026-19880","version":"4.0"},
+        "by_advisory": {"CVE-2026-19880":[{"score":6.3,"version":"4.0","severity":"medium"}]}
+      },
+      "severity": "medium",
+      "related_advisories": {"upstream":[{"id":"CVE-2026-19880","type":"cve"}],"remediation":["RHLW-2026-4f8afe0cda7c5f03"]},
+      "related_sboms": [{"sbom":"sbom_1_5_16_rhlw_00003.cdx.json","status":"fixed","components":["logback-classic-1_5_16_rhlw_00003"]}]
+    }
+  },
+  "remediation_report": {
+    "impact_summary": {"sboms_with_recommendations":1,"addressable_packages":1},
+    "rows": [
+      {
+        "package": "pkg:maven/ch.qos.logback/logback-classic",
+        "version": "1.5.16.rhlw-00003",
+        "recommended": "1.5.16.rhlw-00003",
+        "status": "applied",
+        "advisory_id": "RHLW-2026-4f8afe0cda7c5f03",
+        "vulnerabilities": ["CVE-2026-104721","CVE-2026-19880"],
+        "found_in": ["sbom_1_5_16_rhlw_00003.cdx.json"]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "lightwell-never-makes-a-package-affected",
+      "title": "Lightwell never makes a package affected",
+      "text": "the RHLW advisories are the only documents naming `logback-classic`, so CVE-2026-104721 and CVE-2026-19880 are `fixed` (Not affected) on `1.5.15`, `1.5.16`, `1.5.16.rhlw-00002` and `1.5.17`. The SBOM list, Packages tab, Vulnerabilities tab and Package list all count 0. Trustify today marks them affected through the RHLW statements; that is the defect this scenario catches.",
+      "covers": ["1.5.15","1.5.16","1.5.16.rhlw-00002","1.5.17"]
+    },
+    {
+      "id": "nothing-to-recommend",
+      "title": "Nothing to recommend",
+      "text": "with nothing affected, `1.5.16` gets report `none`, `/purl/recommend` returns nothing and the remediation report has no recommended row.",
+      "covers": ["1.5.16"]
+    },
+    {
+      "id": "live-build-carries-its-own-cves-only",
+      "title": "Live build carries its own CVEs only",
+      "text": "`1.5.16.rhlw-00003` → CVE-2026-104721 and CVE-2026-19880 `fixed` (Applied); report `applied`. CVE-2026-10532 from the withdrawn `00002` is not credited to `00003` (cumulative credit counts active advisories only).",
+      "covers": ["1.5.16.rhlw-00003"]
+    },
+    {
+      "id": "withdrawn-advisory-is-absent",
+      "title": "Withdrawn advisory is absent",
+      "text": "`1.5.16.rhlw-00002` must never appear as a `fixed_version`, in `lw_fixed` or as a `recommended_purl`; `RHLW-2026-96d3ee80fb77c7d0` is not listed under Related Advisories. CVE-2026-10532 is in `absent_cves` everywhere (its upstream records cover `logback-core` only).",
+      "covers": ["1.5.16.rhlw-00002"]
+    }
+  ],
+  "notes": [
+    "`GHSA-jhq6-gfmj-v8fx` and the CVE record for CVE-2026-10532 cover `logback-core` (`packageName: \"logback-core\"` without a `collectionURL`, so Trustify does not match it either).",
+    "Withdrawn advisories must carry the `withdrawn` field in their JSON. `RHLW-2026-96d3ee80fb77c7d0.json` does.",
+    "The CVE records' CVSS scores are still ingested (the CVE id is the vulnerability), so the vulnerability details pages show `base_score` 6.3 medium even though no SBOM is related as affected."
+  ],
+  "callouts": [
+    {
+      "kind": "case-covers-derived",
+      "text": "case 1 \"Lightwell never makes a package affected\": covers taken from the versions named in its text (1.5.15, 1.5.16, 1.5.16.rhlw-00002, 1.5.17)."
+    },
+    {
+      "kind": "case-no-assertions",
+      "text": "case 1 \"Lightwell never makes a package affected\": no assertions; its prose rules are not machine-checked yet."
+    },
+    {"kind":"case-covers-derived","text":"case 2 \"Nothing to recommend\": covers taken from the versions named in its text (1.5.16)."},
+    {"kind":"case-no-assertions","text":"case 2 \"Nothing to recommend\": no assertions; its prose rules are not machine-checked yet."},
+    {
+      "kind": "case-covers-derived",
+      "text": "case 3 \"Live build carries its own CVEs only\": covers taken from the versions named in its text (1.5.16.rhlw-00003)."
+    },
+    {
+      "kind": "case-no-assertions",
+      "text": "case 3 \"Live build carries its own CVEs only\": no assertions; its prose rules are not machine-checked yet."
+    },
+    {
+      "kind": "case-covers-derived",
+      "text": "case 4 \"Withdrawn advisory is absent\": covers taken from the versions named in its text (1.5.16.rhlw-00002)."
+    },
+    {
+      "kind": "case-no-assertions",
+      "text": "case 4 \"Withdrawn advisory is absent\": no assertions; its prose rules are not machine-checked yet."
+    }
+  ]
+}

@@ -1,80 +1,205 @@
-# lightwell_suffix_final_netty-all — `.Final-rhlw-N` builds
+# lightwell_suffix_final_netty-all — `.Final` versions with `.Final-rhlw-N` builds
 
-Netty bases end in `.Final`, and their builds append `-rhlw-NNNNN` (`4.1.31.Final-rhlw-00001`). This is the `.Final-rhlw-N` suffix shape (37 advisories in lightwell-osv). Maven treats `Final` as a release qualifier, so `4.1.31.Final < 4.1.31.Final-rhlw-00001 < 4.1.32.Final`. Seven bases, one with `introduced: 0`, all fixing `CVE-2019-16869`. A second upstream CVE (`CVE-2014-0193`, 4.0 line only) is fixed by no LW advisory.
+`io.netty:netty-all` advisories for CVE-2019-16869 use `.Final` bases, and builds take the form `4.1.13.Final-rhlw-00001`. CVE-2014-0193 has no Lightwell advisory and is fixed upstream in `4.0.19.Final`.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-Lightwell advisories for `io.netty/netty-all`, vendored verbatim from `lightwell-osv` commit `5ed9e38` (2026-12-10). Ecosystem: `Red Hat Lightwell:Maven`.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-c0e5ce9a117d1cee` | 4.1.13.Final | `0` | `4.1.13.Final-rhlw-00001` | CVE-2019-16869 |
-| `RHLW-2026-0a637e8dd13a87bc` | 4.1.17.Final | `4.1.17.Final` | `4.1.17.Final-rhlw-00001` | CVE-2019-16869 |
-| `RHLW-2026-9d1279bf91f4f273` | 4.1.19.Final | `4.1.19.Final` | `4.1.19.Final-rhlw-00001` | CVE-2019-16869 |
-| `RHLW-2026-ebebc485721c8b42` | 4.1.23.Final | `4.1.23.Final` | `4.1.23.Final-rhlw-00001` | CVE-2019-16869 |
-| `RHLW-2026-8853b50737e596b9` | 4.1.25.Final | `4.1.25.Final` | `4.1.25.Final-rhlw-00001` | CVE-2019-16869 |
-| `RHLW-2026-65acca1347c95073` | 4.1.29.Final | `4.1.29.Final` | `4.1.29.Final-rhlw-00001` | CVE-2019-16869 |
-| `RHLW-2026-59cc77c727f4f36d` | 4.1.31.Final | `4.1.31.Final` | `4.1.31.Final-rhlw-00001` | CVE-2019-16869 |
+| `RHLW-2026-c0e5ce9a117d1cee` | `4.1.13.Final` | `4.1.13.Final-rhlw-00001` | CVE-2019-16869 | — |
+| `RHLW-2026-0a637e8dd13a87bc` | `4.1.17.Final` | `4.1.17.Final-rhlw-00001` | CVE-2019-16869 | — |
+| `RHLW-2026-9d1279bf91f4f273` | `4.1.19.Final` | `4.1.19.Final-rhlw-00001` | CVE-2019-16869 | — |
+| `RHLW-2026-ebebc485721c8b42` | `4.1.23.Final` | `4.1.23.Final-rhlw-00001` | CVE-2019-16869 | — |
+| `RHLW-2026-8853b50737e596b9` | `4.1.25.Final` | `4.1.25.Final-rhlw-00001` | CVE-2019-16869 | — |
+| `RHLW-2026-65acca1347c95073` | `4.1.29.Final` | `4.1.29.Final-rhlw-00001` | CVE-2019-16869 | — |
+| `RHLW-2026-59cc77c727f4f36d` | `4.1.31.Final` | `4.1.31.Final-rhlw-00001` | CVE-2019-16869 | — |
 
-Upstream CVE/GHSA advisories (vendored as `CVE-*.cve.json` from cvelistV5 + `GHSA-*.json` from github/advisory-database):
+Upstream advisories (decide affected / not affected):
 
-| CVE | upstream fix bounds for `netty-all` | Upstream advisory files |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2014-0193 | `maven/io.netty/netty-all` | `[4.0.0.Alpha1, 4.0.19.Final)` | `4.0.19.Final` | `advisories/CVE-2014-0193.cve.json`, `advisories/GHSA-7vpq-g998-qpv7.json` |
+| CVE-2019-16869 | `maven/io.netty/netty-all` | `[4.0.0.Beta1, 4.1.42.Final)` | `4.1.42.Final` | `advisories/CVE-2019-16869.cve.json`, `advisories/GHSA-p979-4mfw-53vg.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
 |---|---|---|
-| CVE-2014-0193 | `4.0.19.Final` | `advisories/CVE-2014-0193.cve.json`, `advisories/GHSA-7vpq-g998-qpv7.json` |
-| CVE-2019-16869 | `4.1.42.Final` | `advisories/CVE-2019-16869.cve.json`, `advisories/GHSA-p979-4mfw-53vg.json` |
+| CVE-2014-0193 | none → unknown | no scores |
+| CVE-2019-16869 | none → unknown | GHSA-p979-4mfw-53vg: 7.5 high (3.1) |
 
-Version ordering (Maven): `4.0.18.Final` < `4.0.19.Final` < `4.1.12.Final` < `4.1.13.Final` < `4.1.13.Final-rhlw-00001` < `4.1.17.Final` < `4.1.18.Final` < `4.1.31.Final` < `4.1.31.Final-rhlw-00001` < `4.1.32.Final` < `4.1.42.Final`.
+Version ordering for `maven/io.netty/netty-all` (Maven): `4.0.18.Final` < `4.1.12.Final` < `4.1.13.Final` < `4.1.13.Final-rhlw-00001` < `4.1.17.Final` < `4.1.17.Final-rhlw-00001` < `4.1.18.Final` < `4.1.19.Final` < `4.1.19.Final-rhlw-00001` < `4.1.23.Final` < `4.1.23.Final-rhlw-00001` < `4.1.25.Final` < `4.1.25.Final-rhlw-00001` < `4.1.29.Final` < `4.1.29.Final-rhlw-00001` < `4.1.31.Final` < `4.1.31.Final-rhlw-00001` < `4.1.42.Final`.
 
+## SBOMs
 
-SBOMs — one component per file, CDX only:
-
-| SBOM file | Component | Purpose |
-|---|---|---|
-| `sbom_4_0_18_final.cdx.json` | `netty-all-4_0_18_final` | 4.0 line — `CVE-2014-0193` affected with **no** LW fix; `CVE-2019-16869` upgrade via `4.1.13.Final`'s `introduced: 0` range |
-| `sbom_4_1_12_final.cdx.json` | `netty-all-4_1_12_final` | Below every base — inside `4.1.13.Final`'s `introduced: 0` range → upgrade, report `none` |
-| `sbom_4_1_13_final.cdx.json` | `netty-all-4_1_13_final` | Base with `introduced: 0` — backport |
-| `sbom_4_1_13_final_rhlw_00001.cdx.json` | `netty-all-4_1_13_final_rhlw_00001` | `.Final-rhlw-` build — Applied |
-| `sbom_4_1_17_final.cdx.json` | `netty-all-4_1_17_final` | Base — backport |
-| `sbom_4_1_18_final.cdx.json` | `netty-all-4_1_18_final` | Between bases — upstream only |
-| `sbom_4_1_31_final.cdx.json` | `netty-all-4_1_31_final` | Highest base — backport |
-| `sbom_4_1_31_final_rhlw_00001.cdx.json` | `netty-all-4_1_31_final_rhlw_00001` | `.Final-rhlw-` build — Applied |
-| `sbom_4_1_42_final.cdx.json` | `netty-all-4_1_42_final` | Upstream fixed |
-
-## Expected — Remediation report + Vulnerabilities tab
-
- - Generated with `tools/lightwell-core.js` in the default `lw-range` mode (see `tools/README.md` and `lightwell_CLARIFICATION.md` §7), then hand-checked.
- - `lw_fixed`: an LW build is listed when the installed version **is** the advisory's base (backport, blue) or lies in its `[introduced, fixed)` range (upgrade, green); later builds on a base carry earlier fixes.
- - Remediation report is backport-only: `recommended` only when the installed version is on a base (or is a lower build on it).
-
-| Version | LW base | Remediation report | Vulnerabilities tab |
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| `4.0.18.Final` | — | `none` | <ul><li>`CVE-2014-0193` `affected` → `lw_fixed: []` + `upstream_fixed: [4.0.19.Final]`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.13.Final-rhlw-00001 🟢]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.12.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.13.Final-rhlw-00001 🟢]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.13.Final` | `4.1.13.Final` | `4.1.13.Final-rhlw-00001` (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.13.Final-rhlw-00001 🔵]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.13.Final-rhlw-00001` | `4.1.13.Final` | `Applied` (`applied`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.17.Final` | `4.1.17.Final` | `4.1.17.Final-rhlw-00001` (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.17.Final-rhlw-00001 🔵]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.18.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.31.Final` | `4.1.31.Final` | `4.1.31.Final-rhlw-00001` (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.31.Final-rhlw-00001 🔵]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.31.Final-rhlw-00001` | `4.1.31.Final` | `Applied` (`applied`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.42.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2019-16869` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li></ul> |
+| `sbom_4_0_18_final.cdx.json` | `netty-all-4_0_18_final` | `pkg:maven/io.netty/netty-all@4.0.18.Final` | Old line: both CVEs affected by upstream, no Lightwell build |
+| `sbom_4_1_12_final.cdx.json` | `netty-all-4_1_12_final` | `pkg:maven/io.netty/netty-all@4.1.12.Final` | Not a base: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_4_1_13_final.cdx.json` | `netty-all-4_1_13_final` | `pkg:maven/io.netty/netty-all@4.1.13.Final` | Base: `4.1.13.Final-rhlw-00001` |
+| `sbom_4_1_13_final_rhlw_00001.cdx.json` | `netty-all-4_1_13_final_rhlw_00001` | `pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001` | Build: Applied |
+| `sbom_4_1_17_final.cdx.json` | `netty-all-4_1_17_final` | `pkg:maven/io.netty/netty-all@4.1.17.Final` | Base: `4.1.17.Final-rhlw-00001` |
+| `sbom_4_1_18_final.cdx.json` | `netty-all-4_1_18_final` | `pkg:maven/io.netty/netty-all@4.1.18.Final` | Not a base: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_4_1_31_final.cdx.json` | `netty-all-4_1_31_final` | `pkg:maven/io.netty/netty-all@4.1.31.Final` | Base: `4.1.31.Final-rhlw-00001` |
+| `sbom_4_1_31_final_rhlw_00001.cdx.json` | `netty-all-4_1_31_final_rhlw_00001` | `pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001` | Build: Applied |
+| `sbom_4_1_42_final.cdx.json` | `netty-all-4_1_42_final` | `pkg:maven/io.netty/netty-all@4.1.42.Final` | Upstream fixed |
 
-🔵 backport (installed version is the advisory's base) · 🟢 upgrade (installed version inside the advisory's range)
+## Expected — per component
+
+| Version | LW base | Remediation report | Vulnerabilities |
+|---|---|---|---|
+| `4.0.18.Final` | — | `none` | <ul><li>`CVE-2014-0193` `affected` → `lw_fixed: []` + `upstream_fixed: [4.0.19.Final]`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
+| `4.1.12.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
+| `4.1.13.Final` | `4.1.13.Final` | `4.1.13.Final-rhlw-00001` fixes CVE-2019-16869 (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.13.Final-rhlw-00001]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
+| `4.1.13.Final-rhlw-00001` | `4.1.13.Final` | `Applied` (`applied`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Applied)</li></ul> |
+| `4.1.17.Final` | `4.1.17.Final` | `4.1.17.Final-rhlw-00001` fixes CVE-2019-16869 (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.17.Final-rhlw-00001]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
+| `4.1.18.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
+| `4.1.31.Final` | `4.1.31.Final` | `4.1.31.Final-rhlw-00001` fixes CVE-2019-16869 (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.31.Final-rhlw-00001]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
+| `4.1.31.Final-rhlw-00001` | `4.1.31.Final` | `Applied` (`applied`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Applied)</li></ul> |
+| `4.1.42.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Fixed (upstream))</li></ul> |
+
+## Expected — UI pages
+
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_4_0_18_final.cdx.json` | 2 (1 high, 1 unknown) |
+| `sbom_4_1_12_final.cdx.json` | 1 (1 high) |
+| `sbom_4_1_13_final.cdx.json` | 1 (1 high) |
+| `sbom_4_1_13_final_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_4_1_17_final.cdx.json` | 1 (1 high) |
+| `sbom_4_1_18_final.cdx.json` | 1 (1 high) |
+| `sbom_4_1_31_final.cdx.json` | 1 (1 high) |
+| `sbom_4_1_31_final_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_4_1_42_final.cdx.json` | 0 (0) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_4_0_18_final.cdx.json` | `4.0.18.Final` | 2 (2 unknown) | 2 |
+| `sbom_4_1_12_final.cdx.json` | `4.1.12.Final` | 1 (1 unknown) | 1 |
+| `sbom_4_1_13_final.cdx.json` | `4.1.13.Final` | 1 (1 unknown) | 1 |
+| `sbom_4_1_13_final_rhlw_00001.cdx.json` | `4.1.13.Final-rhlw-00001` | 0 (0) | 0 |
+| `sbom_4_1_17_final.cdx.json` | `4.1.17.Final` | 1 (1 unknown) | 1 |
+| `sbom_4_1_18_final.cdx.json` | `4.1.18.Final` | 1 (1 unknown) | 1 |
+| `sbom_4_1_31_final.cdx.json` | `4.1.31.Final` | 1 (1 unknown) | 1 |
+| `sbom_4_1_31_final_rhlw_00001.cdx.json` | `4.1.31.Final-rhlw-00001` | 0 (0) | 0 |
+| `sbom_4_1_42_final.cdx.json` | `4.1.42.Final` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_4_0_18_final.cdx.json` | 2 (1 high, 1 unknown) | CVE-2014-0193 | unknown | GHSA-7vpq-g998-qpv7 | — | 1 | 1 | `4.0.18.Final`: vendor —, upstream `4.0.19.Final` |
+|  |  | CVE-2019-16869 | 7.5 high (3.1, GHSA-p979-4mfw-53vg) | GHSA-p979-4mfw-53vg | — | 1 | 1 | `4.0.18.Final`: vendor —, upstream `4.1.42.Final` |
+| `sbom_4_1_12_final.cdx.json` | 1 (1 high) | CVE-2019-16869 | 7.5 high (3.1, GHSA-p979-4mfw-53vg) | GHSA-p979-4mfw-53vg | — | 1 | 1 | `4.1.12.Final`: vendor —, upstream `4.1.42.Final` |
+| `sbom_4_1_13_final.cdx.json` | 1 (1 high) | CVE-2019-16869 | 7.5 high (3.1, GHSA-p979-4mfw-53vg) | GHSA-p979-4mfw-53vg | RHLW-2026-c0e5ce9a117d1cee | 1 | 1 | `4.1.13.Final`: vendor `4.1.13.Final-rhlw-00001`, upstream `4.1.42.Final` |
+| `sbom_4_1_13_final_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_4_1_17_final.cdx.json` | 1 (1 high) | CVE-2019-16869 | 7.5 high (3.1, GHSA-p979-4mfw-53vg) | GHSA-p979-4mfw-53vg | RHLW-2026-0a637e8dd13a87bc | 1 | 1 | `4.1.17.Final`: vendor `4.1.17.Final-rhlw-00001`, upstream `4.1.42.Final` |
+| `sbom_4_1_18_final.cdx.json` | 1 (1 high) | CVE-2019-16869 | 7.5 high (3.1, GHSA-p979-4mfw-53vg) | GHSA-p979-4mfw-53vg | — | 1 | 1 | `4.1.18.Final`: vendor —, upstream `4.1.42.Final` |
+| `sbom_4_1_31_final.cdx.json` | 1 (1 high) | CVE-2019-16869 | 7.5 high (3.1, GHSA-p979-4mfw-53vg) | GHSA-p979-4mfw-53vg | RHLW-2026-59cc77c727f4f36d | 1 | 1 | `4.1.31.Final`: vendor `4.1.31.Final-rhlw-00001`, upstream `4.1.42.Final` |
+| `sbom_4_1_31_final_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_4_1_42_final.cdx.json` | 0 | — | | | | | | |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/io.netty/netty-all@4.0.18.Final` | 2 (2 unknown) | 2 |
+| `pkg:maven/io.netty/netty-all@4.1.12.Final` | 1 (1 unknown) | 1 |
+| `pkg:maven/io.netty/netty-all@4.1.13.Final` | 1 (1 unknown) | 1 |
+| `pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/io.netty/netty-all@4.1.17.Final` | 1 (1 unknown) | 1 |
+| `pkg:maven/io.netty/netty-all@4.1.18.Final` | 1 (1 unknown) | 1 |
+| `pkg:maven/io.netty/netty-all@4.1.31.Final` | 1 (1 unknown) | 1 |
+| `pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/io.netty/netty-all@4.1.42.Final` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:maven/io.netty/netty-all@4.0.18.Final` | CVE-2014-0193 | unknown | — | `4.0.19.Final` |
+|  | CVE-2019-16869 | unknown | — | `4.1.42.Final` |
+| `pkg:maven/io.netty/netty-all@4.1.12.Final` | CVE-2019-16869 | unknown | — | `4.1.42.Final` |
+| `pkg:maven/io.netty/netty-all@4.1.13.Final` | CVE-2019-16869 | unknown | `4.1.13.Final-rhlw-00001` | `4.1.42.Final` |
+| `pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001` | none affected | | | |
+| `pkg:maven/io.netty/netty-all@4.1.17.Final` | CVE-2019-16869 | unknown | `4.1.17.Final-rhlw-00001` | `4.1.42.Final` |
+| `pkg:maven/io.netty/netty-all@4.1.18.Final` | CVE-2019-16869 | unknown | — | `4.1.42.Final` |
+| `pkg:maven/io.netty/netty-all@4.1.31.Final` | CVE-2019-16869 | unknown | `4.1.31.Final-rhlw-00001` | `4.1.42.Final` |
+| `pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001` | none affected | | | |
+| `pkg:maven/io.netty/netty-all@4.1.42.Final` | none affected | | | |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2014-0193 | unknown | CVE-2014-0193 (CVE record), GHSA-7vpq-g998-qpv7 (OSV) | — | `sbom_4_0_18_final.cdx.json` affected |
+| CVE-2019-16869 | unknown | CVE-2019-16869 (CVE record), GHSA-p979-4mfw-53vg (OSV) | RHLW-2026-0a637e8dd13a87bc, RHLW-2026-59cc77c727f4f36d, RHLW-2026-65acca1347c95073, RHLW-2026-8853b50737e596b9, RHLW-2026-9d1279bf91f4f273, RHLW-2026-c0e5ce9a117d1cee, RHLW-2026-ebebc485721c8b42 | `sbom_4_0_18_final.cdx.json` affected<br>`sbom_4_1_12_final.cdx.json` affected<br>`sbom_4_1_13_final.cdx.json` affected<br>`sbom_4_1_13_final_rhlw_00001.cdx.json` fixed<br>`sbom_4_1_17_final.cdx.json` affected<br>`sbom_4_1_18_final.cdx.json` affected<br>`sbom_4_1_31_final.cdx.json` affected<br>`sbom_4_1_31_final_rhlw_00001.cdx.json` fixed |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **5** SBOMs with recommendations, **5** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_4_0_18_final.cdx.json` | 0 | 0 |
+| `sbom_4_1_12_final.cdx.json` | 0 | 0 |
+| `sbom_4_1_13_final.cdx.json` | 1 | 1 |
+| `sbom_4_1_13_final_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_4_1_17_final.cdx.json` | 1 | 1 |
+| `sbom_4_1_18_final.cdx.json` | 0 | 0 |
+| `sbom_4_1_31_final.cdx.json` | 1 | 1 |
+| `sbom_4_1_31_final_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_4_1_42_final.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `4.1.13.Final` | `4.1.13.Final-rhlw-00001` | `RHLW-2026-c0e5ce9a117d1cee` | CVE-2019-16869 | `sbom_4_1_13_final.cdx.json` |
+| `4.1.13.Final-rhlw-00001` | Applied | `RHLW-2026-c0e5ce9a117d1cee` | CVE-2019-16869 | `sbom_4_1_13_final_rhlw_00001.cdx.json` |
+| `4.1.17.Final` | `4.1.17.Final-rhlw-00001` | `RHLW-2026-0a637e8dd13a87bc` | CVE-2019-16869 | `sbom_4_1_17_final.cdx.json` |
+| `4.1.31.Final` | `4.1.31.Final-rhlw-00001` | `RHLW-2026-59cc77c727f4f36d` | CVE-2019-16869 | `sbom_4_1_31_final.cdx.json` |
+| `4.1.31.Final-rhlw-00001` | Applied | `RHLW-2026-59cc77c727f4f36d` | CVE-2019-16869 | `sbom_4_1_31_final_rhlw_00001.cdx.json` |
 
 ## Cases
 
-- **C-1 — Suffix detected:** `4.1.13.Final-rhlw-00001` and `4.1.31.Final-rhlw-00001` are builds on their bases (`Applied`, report `applied`).**
-- **C-2 — Backport:** each `.Final` base → report `recommended` with its build (blue).**
-- **C-3 — `introduced: 0`:** `4.1.12.Final` → `4.1.13.Final-rhlw-00001` as an upgrade (green).**
-- **C-4 — Gap:** `4.1.18.Final` → `affected`, `lw_fixed: []`.**
-- **C-5 — Upstream fixed:** `4.1.42.Final` → `Fixed (upstream)`.**
-- **C-6 — Not fixed by LW:** `4.0.18.Final` → `CVE-2014-0193` `affected`, `lw_fixed: []`, `upstream_fixed: [4.0.19.Final]`, next to `CVE-2019-16869` with `lw_fixed: [4.1.13.Final-rhlw-00001]` (green). Report `none`, `unremediated_cves` lists both. Every `4.1.x` version shows `CVE-2014-0193` as `Fixed (upstream)`.**
+- **C-1 — `.Final` suffix:** `4.1.13.Final` → `lw_fixed: [4.1.13.Final-rhlw-00001]`; the build is matched by its string.
+- **C-2 — Not a base:** `4.1.12.Final` and `4.1.18.Final` are next to bases but get no Lightwell build.
+- **C-3 — Upstream-only CVE:** CVE-2014-0193 is affected only on `4.0.18.Final`, with no Lightwell fix.
 
 ## Notes and open questions
 
-- **Upstream CVEs no RHLW advisory fixes** (searched all of lightwell-osv `5ed9e38`, withdrawn advisories included): `CVE-2014-0193` / `GHSA-7vpq-g998-qpv7` (`[4.0.0.Alpha1, 4.0.19.Final)`). Vendored from osv.dev's package listing (GHSA from github/advisory-database, CVE from cvelistV5), so the scenario is no longer one-to-one between RHLW `upstream[]` and the advisory files. These CVEs must always have `lw_fixed: []`. When affected, they stay in `unremediated_cves`, even on an LW build whose report is `applied`.
-- The GHSA record also lists `io.netty:netty` and `org.jboss.netty:netty` ranges (`last_affected`). They name other packages and must not affect `netty-all`.
-- Both CVE5 records (`CVE-2019-16869`, `CVE-2014-0193`) have `n/a` products, so the GHSA records are the only upstream bounds.
+- Other `netty-all` advisories in `advisories/` have no SBOM here; they are vendored so the whole package is loaded.
 
 ## References
 - LW advisories: `advisories/RHLW-2026-0a637e8dd13a87bc.json`, `advisories/RHLW-2026-59cc77c727f4f36d.json`, `advisories/RHLW-2026-65acca1347c95073.json`, `advisories/RHLW-2026-8853b50737e596b9.json`, `advisories/RHLW-2026-9d1279bf91f4f273.json`, `advisories/RHLW-2026-c0e5ce9a117d1cee.json`, `advisories/RHLW-2026-ebebc485721c8b42.json`
-- Upstream CVE/GHSA: `advisories/CVE-2014-0193.cve.json`, `advisories/CVE-2019-16869.cve.json`, `advisories/GHSA-7vpq-g998-qpv7.json`, `advisories/GHSA-p979-4mfw-53vg.json`
-- Source: `lightwell-osv` commit `5ed9e38` (2026-12-10)
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2014-0193.cve.json`, `advisories/CVE-2019-16869.cve.json`, `advisories/GHSA-7vpq-g998-qpv7.json`, `advisories/GHSA-p979-4mfw-53vg.json`
+- SBOMs: `sbom_4_0_18_final.cdx.json`, `sbom_4_1_12_final.cdx.json`, `sbom_4_1_13_final.cdx.json`, `sbom_4_1_13_final_rhlw_00001.cdx.json`, `sbom_4_1_17_final.cdx.json`, `sbom_4_1_18_final.cdx.json`, `sbom_4_1_31_final.cdx.json`, `sbom_4_1_31_final_rhlw_00001.cdx.json`, `sbom_4_1_42_final.cdx.json`
+- Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)
