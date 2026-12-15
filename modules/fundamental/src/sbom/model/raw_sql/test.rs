@@ -262,7 +262,12 @@ async fn severity_counts_use_package_scoped_status_lookups(
                 "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}",
                 batch_severity_counts_sql()
             ),
-            vec![vec![a, b].into()],
+            vec![
+                vec![a, b].into(),
+                Vec::<Uuid>::new().into(),
+                Vec::<String>::new().into(),
+                Vec::<String>::new().into(),
+            ],
         ))
         .await?
         .unwrap();

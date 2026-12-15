@@ -8288,7 +8288,10 @@ components:
             type: array
             items:
               type: string
-            description: Versions that fix this vulnerability, extracted from "fixed" advisory entries
+            description: |-
+              Versions that fix this vulnerability, extracted from "fixed" advisory entries, plus the
+              same-line Lightwell builds that fix it for the packages of this status. Packages with
+              different Lightwell fixes are listed in separate statuses.
           packages:
             type: array
             items:

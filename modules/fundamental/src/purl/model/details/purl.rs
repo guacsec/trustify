@@ -5,7 +5,7 @@ use crate::{
         LicenseInfo, LicenseRefMapping, license_filtering::license_text_coalesce,
         model::ScoredVector,
     },
-    legacy_context,
+    legacy_context, lightwell,
     purl::model::{
         BasePurlHead, PurlHead, VersionedPurlHead, details::version_range::VersionRange,
     },
@@ -110,6 +110,9 @@ impl PurlDetails {
             .all(tx)
             .await?;
 
+        let (purl_statuses, lightwell_fixes) =
+            resolve_lightwell(package.id, &package_version.version, purl_statuses, tx).await?;
+
         let product_statuses = get_product_statuses_for_purl(
             tx,
             qualified_package,
@@ -159,6 +162,7 @@ impl PurlDetails {
             advisories: PurlAdvisory::from_entities(
                 package.id,
                 purl_statuses,
+                &lightwell_fixes,
                 product_statuses,
                 tx,
             )
@@ -167,6 +171,49 @@ impl PurlDetails {
             licenses_ref_mapping: vec![],
         })
     }
+}
+
+/// Same-line Lightwell fixes for the statuses of one installed package version, by status id.
+pub type LightwellFixes = HashMap<Uuid, Vec<String>>;
+
+/// Apply Lightwell evidence to the statuses of one installed package version.
+///
+/// Statuses keyed on a Lightwell record are dropped: a record supplies remediation only. An
+/// affected status that the installed Lightwell build resolves is dropped too; an affected
+/// status that remains gets the same-line Lightwell builds that fix it.
+pub(crate) async fn resolve_lightwell<C: ConnectionTrait>(
+    base_purl_id: Uuid,
+    version: &str,
+    purl_statuses: Vec<purl_status::Model>,
+    tx: &C,
+) -> Result<(Vec<purl_status::Model>, LightwellFixes), Error> {
+    let purl_statuses: Vec<_> = purl_statuses
+        .into_iter()
+        .filter(|ps| !lightwell::is_record_key(&ps.vulnerability_id))
+        .collect();
+
+    let evidence = lightwell::Evidence::load(&[base_purl_id], tx).await?;
+    let mut fixes = LightwellFixes::new();
+    if !evidence.covers(base_purl_id) {
+        return Ok((purl_statuses, fixes));
+    }
+
+    let statuses = purl_statuses.load_one(status::Entity, tx).await?;
+    let mut remaining = Vec::with_capacity(purl_statuses.len());
+    for (purl_status, status) in purl_statuses.into_iter().zip(statuses) {
+        if status.is_some_and(|status| status.slug == "affected") {
+            match evidence.resolve(base_purl_id, version, &purl_status.vulnerability_id) {
+                lightwell::Resolution::Resolved => continue,
+                lightwell::Resolution::Remaining { fixes: found } if !found.is_empty() => {
+                    fixes.insert(purl_status.id, found);
+                }
+                lightwell::Resolution::Remaining { .. } => {}
+            }
+        }
+        remaining.push(purl_status);
+    }
+
+    Ok((remaining, fixes))
 }
 
 /// Build the two subqueries needed for CPE context filtering:
@@ -412,6 +459,7 @@ impl PurlAdvisory {
     pub async fn from_entities<C: ConnectionTrait>(
         base_purl_id: Uuid,
         purl_statuses: Vec<purl_status::Model>,
+        lightwell_fixes: &LightwellFixes,
         product_statuses: Vec<ProductStatusCatcher>,
         tx: &C,
     ) -> Result<Vec<Self>, Error> {
@@ -512,13 +560,18 @@ impl PurlAdvisory {
             });
 
             if let Some(advisory) = advisory {
-                let fv = applicable_fixed_versions(
+                let mut fv = applicable_fixed_versions(
                     &fix_versions_map,
                     status.advisory_id,
                     &status.vulnerability_id,
                     status.base_purl_id,
                     status.context_cpe_id,
                 );
+                if let Some(fixes) = lightwell_fixes.get(&status.id) {
+                    fv.extend(fixes.iter().cloned());
+                    fv.sort();
+                    fv.dedup();
+                }
 
                 let qualified_package_status =
                     PurlStatus::from_entity(&vulnerability, advisory, status, fv, tx).await?;

@@ -21,6 +21,7 @@ pub use error::Error;
 
 mod correlation;
 mod legacy_context;
+mod lightwell;
 mod sbom_group;
 #[cfg(test)]
 pub mod test;

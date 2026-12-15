@@ -2,7 +2,8 @@ use crate::{
     Error,
     advisory::model::AdvisoryHead,
     purl::model::{
-        BasePurlHead, PurlHead, VersionedPurlHead, summary::remediation::RemediationSummary,
+        BasePurlHead, PurlHead, VersionedPurlHead, details::purl::resolve_lightwell,
+        summary::remediation::RemediationSummary,
     },
     vulnerability::model::VulnerabilityHead,
 };
@@ -75,6 +76,11 @@ impl VersionedPurlDetails {
             ))
             .all(tx)
             .await?;
+
+        // This view has no fixed versions to attach Lightwell fixes to; it only drops Lightwell
+        // record statuses and findings that the installed Lightwell build resolves.
+        let (statuses, _) =
+            resolve_lightwell(package.id, &package_version.version, statuses, tx).await?;
 
         Ok(Self {
             head: VersionedPurlHead::from_entity(&package, package_version),
