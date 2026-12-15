@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797325175467,
+  "lastUpdate": 1797332246864,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26992,6 +26992,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "39d247a122297d1bfa41daf5abad6b1207ef7d94",
+          "message": "fix: preserve OIDC HTTP opt-in after dependency updates\n\nCarry forward the fixes from PR #3015. Preserve HTTP token requests for explicitly opted-in OIDC clients, and document and test the importer PUT response for unsupported content types.\n\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-15T09:39:26Z",
+          "tree_id": "a9c1df9bd384540abe17b0177bb3f0a631f2fa9b",
+          "url": "https://github.com/guacsec/trustify/commit/39d247a122297d1bfa41daf5abad6b1207ef7d94"
+        },
+        "date": 1797332243277,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
