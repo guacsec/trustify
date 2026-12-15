@@ -21,7 +21,7 @@ http = { workspace = true }
 log = { workspace = true }
 openssl = { workspace = true }
 opentelemetry = { workspace = true }
-opentelemetry-otlp = { workspace = true, features = ["grpc-tonic"] }
+opentelemetry-otlp = { workspace = true, features = ["grpc-tonic", "http-proto", "reqwest-blocking-client"] }
 opentelemetry_sdk = { workspace = true, features = ["metrics"] }
 opentelemetry-instrumentation-actix-web = { workspace = true, features = ["metrics"] }
 parking_lot = { workspace = true }
