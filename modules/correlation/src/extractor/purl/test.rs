@@ -2327,6 +2327,110 @@ async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::R
     Ok(())
 }
 
+struct DeleteSbomBetweenBatches(trustify_common::db::Database);
+
+#[async_trait::async_trait]
+impl Extractor for DeleteSbomBetweenBatches {
+    fn id(&self) -> &'static str {
+        "advisory-test-delete-sbom"
+    }
+
+    async fn sbom_identifiers(
+        &self,
+        _: Uuid,
+        _: Option<&[&str]>,
+        _: &DatabaseTransaction,
+    ) -> Result<Vec<NodeIdentifier>, Error> {
+        Ok(Vec::new())
+    }
+
+    async fn advisory_matches<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        use sea_orm::PaginatorTrait;
+
+        let groups = PurlExtractor.advisory_matches(advisory_id, tx).await?;
+        Ok(Box::pin(futures_util::stream::try_unfold(
+            (groups, Vec::new()),
+            move |(mut groups, mut seen)| async move {
+                // Both groups have been read from the cursor. The first is written
+                // and the second is in lookahead, before its SBOM can be locked.
+                if let [first, deleted] = seen.as_slice() {
+                    let count = correlation_evidence::Entity::find()
+                        .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+                        .filter(correlation_evidence::Column::SbomId.eq(*first))
+                        .count(tx)
+                        .await?;
+                    assert!(count > 0, "the first batch should have written evidence");
+                    let result = trustify_entity::sbom::Entity::delete_by_id(*deleted)
+                        .exec(&self.0)
+                        .await?;
+                    assert_eq!(result.rows_affected, 1);
+                    return Ok(None);
+                }
+                while let Some(mut group) = groups.try_next().await? {
+                    if let Some(first) = group.first()
+                        && !seen.contains(&first.node.sbom_id)
+                    {
+                        seen.push(first.node.sbom_id);
+                        // Exercise an assertion that still reaches the writer when
+                        // the deleted node has no version or context data.
+                        for matched in &mut group {
+                            matched.assertion.context_id = None;
+                            matched.assertion.requires_context = false;
+                            matched.assertion.version_range_id = None;
+                        }
+                        return Ok(Some((group, (groups, seen))));
+                    }
+                }
+                Ok(None)
+            },
+        )))
+    }
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_extraction_skips_an_sbom_deleted_between_batches(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    use crate::service::{extraction, tuning::WorkerConfig};
+    use sea_orm::PaginatorTrait;
+    use trustify_common::db::ReadWrite;
+    use trustify_entity::sbom;
+
+    for document in [
+        S5_SBOM,
+        "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json",
+    ] {
+        ctx.ingest_document(document).await?;
+    }
+    let advisory_id = Uuid::parse_str(&ctx.ingest_document(S5_VEX).await?.id)?;
+    let extractors = Extractors::new(vec![Box::new(DeleteSbomBetweenBatches(ctx.db.clone()))])
+        .with_match_batch(1);
+    let config = WorkerConfig {
+        match_batch: 1,
+        ..Default::default()
+    };
+    let db = ReadWrite::new(ctx.db.clone());
+    assert!(extraction::run_step(&db, &extractors, &config).await?);
+    assert_eq!(sbom::Entity::find().count(&ctx.db).await?, 1);
+    assert!(
+        correlation_evidence::Entity::find()
+            .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+            .count(&ctx.db)
+            .await?
+            > 0,
+        "evidence from the first batch should survive"
+    );
+    let lag = extraction::lag(&ctx.db.begin().await?).await?;
+    assert_eq!(lag.pending_advisories, 0);
+    assert_eq!(lag.failed, 0);
+    Ok(())
+}
+
 /// A package can have multiple candidate ranges and a version can occur in multiple SBOMs.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
