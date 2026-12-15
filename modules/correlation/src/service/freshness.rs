@@ -112,17 +112,27 @@ pub async fn lock_revision(tx: &DatabaseTransaction) -> Result<i64, Error> {
     Ok(Revision::from_query_result(&row, "")?.revision)
 }
 
-/// Every ingestion and refresh writer locks the same document metadata in UUID order.
-pub async fn lock_sboms(tx: &DatabaseTransaction, ids: Vec<Uuid>) -> Result<(), Error> {
+/// Lock existing SBOMs and their extraction metadata in UUID order, returning the locked SBOM IDs.
+pub async fn lock_sboms(tx: &DatabaseTransaction, ids: Vec<Uuid>) -> Result<Vec<Uuid>, Error> {
     // Lock parents first, matching cascading deletion's order. Otherwise a deletion
     // could hold the parent while waiting for metadata and deadlock an evidence FK insert.
-    tx.query_all_raw(sql(
-        "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE",
-        vec![ids.clone().into()],
-    ))
-    .await?;
-    tx.query_all_raw(sql("SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR UPDATE", vec![ids.into()])).await?;
-    Ok(())
+    let locked = tx
+        .query_all_raw(sql(
+            "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE",
+            [ids.into()],
+        ))
+        .await?
+        .into_iter()
+        .map(|row| row.try_get_by_index(0))
+        .collect::<Result<Vec<Uuid>, _>>()?;
+    if !locked.is_empty() {
+        tx.query_all_raw(sql(
+            "SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR UPDATE",
+            [locked.clone().into()],
+        ))
+        .await?;
+    }
+    Ok(locked)
 }
 
 #[derive(FromQueryResult)]

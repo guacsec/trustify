@@ -633,22 +633,35 @@ async fn next_advisory_node(
 }
 
 async fn write_advisory_batch(
-    batch: Vec<NodeMatch>,
+    mut batch: Vec<NodeMatch>,
     last_locked: &mut Option<Uuid>,
     scoper: &mut Scoper,
     target: Target<'_>,
 ) -> Result<usize, Error> {
     // All cursors are merged in SBOM UUID order. Preserve parent-before-metadata
     // locking for each batch, and hold the locks until extraction commits.
+    let previously_locked = *last_locked;
     let mut sboms = batch
         .iter()
         .map(|matched| matched.node.sbom_id)
-        .filter(|id| last_locked.is_none_or(|locked| *id > locked))
+        .filter(|id| previously_locked.is_none_or(|locked| *id > locked))
         .collect::<Vec<_>>();
     sboms.dedup();
-    if let Some(&last) = sboms.last() {
-        lock_sboms(target.tx, sboms).await?;
+    let locked = if sboms.is_empty() {
+        Vec::new()
+    } else {
+        lock_sboms(target.tx, sboms).await?
+    };
+    if let Some(&last) = locked.last() {
         *last_locked = Some(last);
+    }
+    // The cursors can still see an SBOM deleted before this batch acquired its locks.
+    batch.retain(|matched| {
+        let id = matched.node.sbom_id;
+        previously_locked == Some(id) || locked.binary_search(&id).is_ok()
+    });
+    if batch.is_empty() {
+        return Ok(0);
     }
 
     let members = members(
