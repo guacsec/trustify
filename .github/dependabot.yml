@@ -19,3 +19,25 @@ updates:
       rust-dependencies:
         patterns:
           - "*"
+
+  - package-ecosystem: "github-actions"
+    target-branch: "release/0.7.z"
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "daily"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "cargo"
+    target-branch: "release/0.7.z"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    groups:
+      rust-dependencies:
+        patterns:
+          - "*"
