@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797316798091,
+  "lastUpdate": 1797325175467,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26963,6 +26963,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 6,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "49699333+dependabot[bot]@users.noreply.github.com",
+            "name": "dependabot[bot]",
+            "username": "dependabot[bot]"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": true,
+          "id": "edf62fadbc616415f01b2b876b4ee4f871dda8e0",
+          "message": "build(deps): bump taiki-e/install-action\n\nBumps the github-actions group with 1 update in the /.github/actions/setup-console directory: [taiki-e/install-action](https://github.com/taiki-e/install-action).\n\n\nUpdates `taiki-e/install-action` from 2.90.19 to 2.91.0\n- [Release notes](https://github.com/taiki-e/install-action/releases)\n- [Changelog](https://github.com/taiki-e/install-action/blob/main/CHANGELOG.md)\n- [Commits](https://github.com/taiki-e/install-action/compare/b1bff72f9b577aab3eca17ec2d85fb5926c2c457...6b1983e84476c97f6b18dcdbcd440e2c7b9cb579)\n\n---\nupdated-dependencies:\n- dependency-name: taiki-e/install-action\n  dependency-version: 2.91.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n  dependency-group: github-actions\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>",
+          "timestamp": "2026-12-15T07:54:42Z",
+          "tree_id": "f5009a026be31c929fa105abaa3044f6140d59ee",
+          "url": "https://github.com/guacsec/trustify/commit/edf62fadbc616415f01b2b876b4ee4f871dda8e0"
+        },
+        "date": 1797325172878,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
