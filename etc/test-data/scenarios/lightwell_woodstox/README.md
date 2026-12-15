@@ -1,75 +1,205 @@
-# lightwell_woodstox — woodstox-core across three remediated branches
+# lightwell_woodstox — three bases on two major lines for one CVE
+
+`com.fasterxml.woodstox:woodstox-core` has three Lightwell advisories for CVE-2022-40152, on bases `5.0.3`, `6.0.3` and `6.2.2`. Each base gets only its own build; every other version below the upstream fixes (`5.4.0`, `6.4.0`) gets upstream fixes only.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-Lightwell advisories on base(s), vendored verbatim. 1 advisory(ies) with `introduced: "0"` (`[0, fixed)`) where applicable.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-dd8ed0b211be109b` | 5.0.3 | `0` | `5.0.3.rhlw-00001` | CVE-2022-40152, GHSA-3f7h-mf4q-vrm4 |
-| `RHLW-2026-403d1e66c95ef9bb` | 6.0.3 | `6.0.3` | `6.0.3.rhlw-00001` | CVE-2022-40152, GHSA-3f7h-mf4q-vrm4 |
-| `RHLW-2026-36d9ed0bb47c794f` | 6.2.2 | `6.2.2` | `6.2.2.rhlw-00004` | CVE-2022-40152, GHSA-3f7h-mf4q-vrm4 |
+| `RHLW-2026-dd8ed0b211be109b` | `5.0.3` | `5.0.3.rhlw-00001` | CVE-2022-40152 | — |
+| `RHLW-2026-403d1e66c95ef9bb` | `6.0.3` | `6.0.3.rhlw-00001` | CVE-2022-40152 | — |
+| `RHLW-2026-36d9ed0bb47c794f` | `6.2.2` | `6.2.2.rhlw-00004` | CVE-2022-40152 | — |
 
-Upstream CVE/GHSA advisories (vendored as `CVE-*.cve.json` + `GHSA-*.json` in `advisories/`):
+Upstream advisories (decide affected / not affected):
 
-| CVE | affected | fixed | Upstream advisory files |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2022-40152 | `maven/com.fasterxml.woodstox/woodstox-core` | `[6.0.0, 6.4.0)`, `[0, 5.4.0)` | `5.4.0`, `6.4.0` | `advisories/CVE-2022-40152.cve.json`, `advisories/GHSA-3f7h-mf4q-vrm4.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
+|---|---|---|
+| CVE-2022-40152 | 6.5 medium (3.1) | CVE-2022-40152: 6.5 medium (3.1)<br>GHSA-3f7h-mf4q-vrm4: 6.5 medium (3.1) |
+
+Version ordering for `maven/com.fasterxml.woodstox/woodstox-core` (Maven): `5.0.2` < `5.0.3` < `5.0.3.rhlw-00001` < `6.0.2` < `6.0.3` < `6.0.3.rhlw-00001` < `6.1.0` < `6.2.2` < `6.2.2.rhlw-00004` < `6.4.0`.
+
+## SBOMs
+
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| CVE-2022-40152 (5.x) | <5.4.0 | 5.4.0 | `advisories/CVE-2022-40152.cve.json` |
-| CVE-2022-40152 (6.x) | <6.4.0 | 6.4.0 | `advisories/CVE-2022-40152.cve.json` |
-| GHSA-3f7h-mf4q-vrm4 (5.x) | `[0, 5.4.0)` | 5.4.0 | `advisories/GHSA-3f7h-mf4q-vrm4.json` |
-| GHSA-3f7h-mf4q-vrm4 (6.x) | `[6.0.0, 6.4.0)` | 6.4.0 | `advisories/GHSA-3f7h-mf4q-vrm4.json` |
+| `sbom_5_0_2.cdx.json` | `woodstox-core-5_0_2` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.2` | Below the `5.0.3` base: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_5_0_3.cdx.json` | `woodstox-core-5_0_3` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3` | Base: `5.0.3.rhlw-00001` |
+| `sbom_5_0_3_rhlw_00001.cdx.json` | `woodstox-core-5_0_3_rhlw_00001` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3.rhlw-00001` | Build: Applied |
+| `sbom_6_0_2.cdx.json` | `woodstox-core-6_0_2` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2` | Below the `6.0.3` base: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_6_0_3.cdx.json` | `woodstox-core-6_0_3` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3` | Base: `6.0.3.rhlw-00001` |
+| `sbom_6_0_3_rhlw_00001.cdx.json` | `woodstox-core-6_0_3_rhlw_00001` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3.rhlw-00001` | Build: Applied |
+| `sbom_6_1_0.cdx.json` | `woodstox-core-6_1_0` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.1.0` | Between bases: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_6_2_2.cdx.json` | `woodstox-core-6_2_2` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2` | Base: `6.2.2.rhlw-00004` |
+| `sbom_6_2_2_rhlw_00004.cdx.json` | `woodstox-core-6_2_2_rhlw_00004` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2.rhlw-00004` | Build: Applied |
+| `sbom_6_4_0.cdx.json` | `woodstox-core-6_4_0` | `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.4.0` | Upstream fixed |
 
-Version ordering: `5.0.2` < `5.0.3` < `5.0.3.rhlw-00001` < `6.0.2` < `6.0.3` < `6.0.3.rhlw-00001` < `6.1.0` < `6.2.2` < `6.2.2.rhlw-00004` < `6.4.0`.
+## Expected — per component
 
-Package: `com.fasterxml.woodstox/woodstox-core`. Ecosystem: `Red Hat Lightwell:Maven`.
-
-SBOMs — one component per file (one-to-one mapping), CDX only:
-
-| SBOM file | Component | Purpose | Version boundary |
+| Version | LW base | Remediation report | Vulnerabilities |
 |---|---|---|---|
-| `sbom_5_0_2.cdx.json` | `woodstox-core-5_0_2` | Not on LW base — no LW remediation | No LW remediation |
-| `sbom_5_0_3.cdx.json` | `woodstox-core-5_0_3` | On base — needs fix | Affected |
-| `sbom_5_0_3_rhlw_00001.cdx.json` | `woodstox-core-5_0_3_rhlw_00001` | Final rhlw — Applied | All fixed |
-| `sbom_6_0_2.cdx.json` | `woodstox-core-6_0_2` | Not on LW base — no LW remediation | No LW remediation |
-| `sbom_6_0_3.cdx.json` | `woodstox-core-6_0_3` | On base — needs fix | Affected |
-| `sbom_6_0_3_rhlw_00001.cdx.json` | `woodstox-core-6_0_3_rhlw_00001` | Final rhlw — Applied | All fixed |
-| `sbom_6_1_0.cdx.json` | `woodstox-core-6_1_0` | Not on LW base — no LW remediation | No LW remediation |
-| `sbom_6_2_2.cdx.json` | `woodstox-core-6_2_2` | On base — needs fix | Affected |
-| `sbom_6_2_2_rhlw_00004.cdx.json` | `woodstox-core-6_2_2_rhlw_00004` | Final rhlw — Applied | All fixed |
-| `sbom_6_4_0.cdx.json` | `woodstox-core-6_4_0` | Not on LW base — no LW remediation | No LW remediation |
+| `5.0.2` | — | `none` | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: []` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
+| `5.0.3` | `5.0.3` | `5.0.3.rhlw-00001` fixes CVE-2022-40152 (`recommended`) | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [5.0.3.rhlw-00001]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
+| `5.0.3.rhlw-00001` | `5.0.3` | `Applied` (`applied`) | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
+| `6.0.2` | — | `none` | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: []` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
+| `6.0.3` | `6.0.3` | `6.0.3.rhlw-00001` fixes CVE-2022-40152 (`recommended`) | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.0.3.rhlw-00001]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
+| `6.0.3.rhlw-00001` | `6.0.3` | `Applied` (`applied`) | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
+| `6.1.0` | — | `none` | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: []` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
+| `6.2.2` | `6.2.2` | `6.2.2.rhlw-00004` fixes CVE-2022-40152 (`recommended`) | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.2.2.rhlw-00004]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
+| `6.2.2.rhlw-00004` | `6.2.2` | `Applied` (`applied`) | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
+| `6.4.0` | — | `none` | <ul><li>`CVE-2022-40152` `fixed` (Fixed (upstream))</li></ul> |
 
-## Expected — Remediation report + Vulnerabilities tab
+## Expected — UI pages
 
- - Validated via `GET /sbom/{uuid}/advisory` (`SbomStatus.fixed_versions` → `fixed_in`) and `POST /purl/recommend` (`remediations[].data.fixed`).
- - **Remediation report is backport-only** — package version must equal `backport_base_version`; `rhlw` already-installed may upgrade to higher `rhlw` on same base (Rule 2).
- - **Vulnerabilities tab** adds visuals: **blue chip** = `Applied`, **blue border** = on base, **green border** = `rhlw` needing higher `rhlw` / cross-branch.
- - **Vulnerabilities tab `lw_fixed`/`upstream_fixed` = all fixes ≥ package version (no downgrade)** — lower versions can upgrade to highest, higher versions don't list lower-branch fixes.
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
 
-| Package name | Version | CVE ID | LW base | LW fixed | Expected outcome |
-|---|---|---|---|---|---|
-| `com.fasterxml.woodstox/woodstox-core` | `5.0.2` | CVE-2022-40152 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [5.0.3.rhlw-00001, 6.0.3.rhlw-00001, 6.2.2.rhlw-00004]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `5.0.3` | CVE-2022-40152 | `5.0.3` | `5.0.3.rhlw-00001` |<ul><li>**Remediation report:** `5.0.3.rhlw-00001` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [5.0.3.rhlw-00001, 6.0.3.rhlw-00001, 6.2.2.rhlw-00004]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `5.0.3.rhlw-00001` | CVE-2022-40152 | `5.0.3` | `—` |<ul><li>**Remediation report:** `Applied` (`status: applied`, `lw_fixed: []`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `fixed` → `lw_fixed: [6.0.3.rhlw-00001, 6.2.2.rhlw-00004]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `6.0.2` | CVE-2022-40152 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.0.3.rhlw-00001, 6.2.2.rhlw-00004]` + `upstream_fixed: [6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `6.0.3` | CVE-2022-40152 | `6.0.3` | `6.0.3.rhlw-00001` |<ul><li>**Remediation report:** `6.0.3.rhlw-00001` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.0.3.rhlw-00001, 6.2.2.rhlw-00004]` + `upstream_fixed: [6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `6.0.3.rhlw-00001` | CVE-2022-40152 | `6.0.3` | `—` |<ul><li>**Remediation report:** `Applied` (`status: applied`, `lw_fixed: []`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `fixed` → `lw_fixed: [ 6.2.2.rhlw-00004]` + `upstream_fixed: [6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `6.1.0` | CVE-2022-40152 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.2.2.rhlw-00004]` + `upstream_fixed: [6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `6.2.2` | CVE-2022-40152 | `6.2.2` | `6.2.2.rhlw-00004` |<ul><li>**Remediation report:** `6.2.2.rhlw-00004` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.2.2.rhlw-00004]` + `upstream_fixed: [6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `6.2.2.rhlw-00004` | CVE-2022-40152 | `6.2.2` | `—` |<ul><li>**Remediation report:** `Applied` (`status: applied`, `lw_fixed: []`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `fixed` → `lw_fixed: []` + `upstream_fixed: [6.4.0]`</li></ul></li></ul>|
-| `com.fasterxml.woodstox/woodstox-core` | `6.4.0` | CVE-2022-40152 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2022-40152` `fixed`</li></ul></li></ul>|
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_5_0_2.cdx.json` | 1 (1 medium) |
+| `sbom_5_0_3.cdx.json` | 1 (1 medium) |
+| `sbom_5_0_3_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_6_0_2.cdx.json` | 1 (1 medium) |
+| `sbom_6_0_3.cdx.json` | 1 (1 medium) |
+| `sbom_6_0_3_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_6_1_0.cdx.json` | 1 (1 medium) |
+| `sbom_6_2_2.cdx.json` | 1 (1 medium) |
+| `sbom_6_2_2_rhlw_00004.cdx.json` | 0 (0) |
+| `sbom_6_4_0.cdx.json` | 0 (0) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_5_0_2.cdx.json` | `5.0.2` | 1 (1 medium) | 1 |
+| `sbom_5_0_3.cdx.json` | `5.0.3` | 1 (1 medium) | 1 |
+| `sbom_5_0_3_rhlw_00001.cdx.json` | `5.0.3.rhlw-00001` | 0 (0) | 0 |
+| `sbom_6_0_2.cdx.json` | `6.0.2` | 1 (1 medium) | 1 |
+| `sbom_6_0_3.cdx.json` | `6.0.3` | 1 (1 medium) | 1 |
+| `sbom_6_0_3_rhlw_00001.cdx.json` | `6.0.3.rhlw-00001` | 0 (0) | 0 |
+| `sbom_6_1_0.cdx.json` | `6.1.0` | 1 (1 medium) | 1 |
+| `sbom_6_2_2.cdx.json` | `6.2.2` | 1 (1 medium) | 1 |
+| `sbom_6_2_2_rhlw_00004.cdx.json` | `6.2.2.rhlw-00004` | 0 (0) | 0 |
+| `sbom_6_4_0.cdx.json` | `6.4.0` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_5_0_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `5.0.2`: vendor —, upstream `5.4.0`, `6.4.0` |
+| `sbom_5_0_3.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-dd8ed0b211be109b | 1 | 1 | `5.0.3`: vendor `5.0.3.rhlw-00001`, upstream `5.4.0`, `6.4.0` |
+| `sbom_5_0_3_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_6_0_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `6.0.2`: vendor —, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_0_3.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-403d1e66c95ef9bb | 1 | 1 | `6.0.3`: vendor `6.0.3.rhlw-00001`, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_0_3_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_6_1_0.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `6.1.0`: vendor —, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_2_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-36d9ed0bb47c794f | 1 | 1 | `6.2.2`: vendor `6.2.2.rhlw-00004`, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_2_2_rhlw_00004.cdx.json` | 0 | — | | | | | | |
+| `sbom_6_4_0.cdx.json` | 0 | — | | | | | | |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.2` | 1 (1 medium) | 1 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3` | 1 (1 medium) | 1 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3.rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2` | 1 (1 medium) | 1 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3` | 1 (1 medium) | 1 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3.rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.1.0` | 1 (1 medium) | 1 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2` | 1 (1 medium) | 1 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2.rhlw-00004` | 0 (0) | 0 |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.4.0` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.2` | CVE-2022-40152 | 6.5 medium | — | `5.4.0`, `6.4.0` |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3` | CVE-2022-40152 | 6.5 medium | `5.0.3.rhlw-00001` | `5.4.0`, `6.4.0` |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3.rhlw-00001` | none affected | | | |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2` | CVE-2022-40152 | 6.5 medium | — | `5.4.0`, `6.4.0` |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3` | CVE-2022-40152 | 6.5 medium | `6.0.3.rhlw-00001` | `5.4.0`, `6.4.0` |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3.rhlw-00001` | none affected | | | |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.1.0` | CVE-2022-40152 | 6.5 medium | — | `5.4.0`, `6.4.0` |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2` | CVE-2022-40152 | 6.5 medium | `6.2.2.rhlw-00004` | `5.4.0`, `6.4.0` |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2.rhlw-00004` | none affected | | | |
+| `pkg:maven/com.fasterxml.woodstox/woodstox-core@6.4.0` | none affected | | | |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2022-40152 | 6.5 medium | CVE-2022-40152 (CVE record), GHSA-3f7h-mf4q-vrm4 (OSV) | RHLW-2026-36d9ed0bb47c794f, RHLW-2026-403d1e66c95ef9bb, RHLW-2026-dd8ed0b211be109b | `sbom_5_0_2.cdx.json` affected<br>`sbom_5_0_3.cdx.json` affected<br>`sbom_5_0_3_rhlw_00001.cdx.json` fixed<br>`sbom_6_0_2.cdx.json` affected<br>`sbom_6_0_3.cdx.json` affected<br>`sbom_6_0_3_rhlw_00001.cdx.json` fixed<br>`sbom_6_1_0.cdx.json` affected<br>`sbom_6_2_2.cdx.json` affected<br>`sbom_6_2_2_rhlw_00004.cdx.json` fixed |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **6** SBOMs with recommendations, **6** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_5_0_2.cdx.json` | 0 | 0 |
+| `sbom_5_0_3.cdx.json` | 1 | 1 |
+| `sbom_5_0_3_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_6_0_2.cdx.json` | 0 | 0 |
+| `sbom_6_0_3.cdx.json` | 1 | 1 |
+| `sbom_6_0_3_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_6_1_0.cdx.json` | 0 | 0 |
+| `sbom_6_2_2.cdx.json` | 1 | 1 |
+| `sbom_6_2_2_rhlw_00004.cdx.json` | 1 | 1 |
+| `sbom_6_4_0.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `5.0.3` | `5.0.3.rhlw-00001` | `RHLW-2026-dd8ed0b211be109b` | CVE-2022-40152 | `sbom_5_0_3.cdx.json` |
+| `5.0.3.rhlw-00001` | Applied | `RHLW-2026-dd8ed0b211be109b` | CVE-2022-40152 | `sbom_5_0_3_rhlw_00001.cdx.json` |
+| `6.0.3` | `6.0.3.rhlw-00001` | `RHLW-2026-403d1e66c95ef9bb` | CVE-2022-40152 | `sbom_6_0_3.cdx.json` |
+| `6.0.3.rhlw-00001` | Applied | `RHLW-2026-403d1e66c95ef9bb` | CVE-2022-40152 | `sbom_6_0_3_rhlw_00001.cdx.json` |
+| `6.2.2` | `6.2.2.rhlw-00004` | `RHLW-2026-36d9ed0bb47c794f` | CVE-2022-40152 | `sbom_6_2_2.cdx.json` |
+| `6.2.2.rhlw-00004` | Applied | `RHLW-2026-36d9ed0bb47c794f` | CVE-2022-40152 | `sbom_6_2_2_rhlw_00004.cdx.json` |
 
 ## Cases
 
-- **C-1 — woodstox-core-5_0_2@5.0.2:** Not on LW base — no LW remediation — No LW remediation.
-- **C-2 — woodstox-core-5_0_3@5.0.3:** On base — needs fix — Affected.
-- **C-3 — woodstox-core-5_0_3_rhlw_00001@5.0.3.rhlw-00001:** Final rhlw — Applied — All fixed.
-- **C-4 — woodstox-core-6_0_2@6.0.2:** Not on LW base — no LW remediation — No LW remediation.
-- **C-5 — woodstox-core-6_0_3@6.0.3:** On base — needs fix — Affected.
-- **C-6 — woodstox-core-6_0_3_rhlw_00001@6.0.3.rhlw-00001:** Final rhlw — Applied — All fixed.
-- **C-7 — woodstox-core-6_1_0@6.1.0:** Not on LW base — no LW remediation — No LW remediation.
-- **C-8 — woodstox-core-6_2_2@6.2.2:** On base — needs fix — Affected.
-- **C-9 — woodstox-core-6_2_2_rhlw_00004@6.2.2.rhlw-00004:** Final rhlw — Applied — All fixed.
-- **C-10 — woodstox-core-6_4_0@6.4.0:** Not on LW base — no LW remediation — No LW remediation.
+- **C-1 — Own base only:** `6.1.0` is not offered `6.2.2.rhlw-00004` (a different base), and `5.0.2` is not offered `5.0.3.rhlw-00001`.
+- **C-2 — Every upstream branch:** `upstream_fixed` is `[5.4.0, 6.4.0]` for every affected version, whichever branch it is on.
+- **C-3 — Upstream fixed:** `6.4.0` → `fixed` (Fixed (upstream)), nothing on any page.
+
+## Notes and open questions
+
+- This rewrite replaces the old `upstream_fixed` fixture values that disagreed with the GHSA data (every branch is listed; `upstream_bug.md` issue 1).
 
 ## References
-- LW Advisories: `advisories/RHLW-2026-dd8ed0b211be109b.json`, `advisories/RHLW-2026-403d1e66c95ef9bb.json`, `advisories/RHLW-2026-36d9ed0bb47c794f.json`
-- Upstream CVE/GHSA: advisories/CVE-2022-40152.cve.json, advisories/GHSA-3f7h-mf4q-vrm4.json
+- LW advisories: `advisories/RHLW-2026-36d9ed0bb47c794f.json`, `advisories/RHLW-2026-403d1e66c95ef9bb.json`, `advisories/RHLW-2026-dd8ed0b211be109b.json`
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2022-40152.cve.json`, `advisories/GHSA-3f7h-mf4q-vrm4.json`
+- SBOMs: `sbom_5_0_2.cdx.json`, `sbom_5_0_3.cdx.json`, `sbom_5_0_3_rhlw_00001.cdx.json`, `sbom_6_0_2.cdx.json`, `sbom_6_0_3.cdx.json`, `sbom_6_0_3_rhlw_00001.cdx.json`, `sbom_6_1_0.cdx.json`, `sbom_6_2_2.cdx.json`, `sbom_6_2_2_rhlw_00004.cdx.json`, `sbom_6_4_0.cdx.json`
+- Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)

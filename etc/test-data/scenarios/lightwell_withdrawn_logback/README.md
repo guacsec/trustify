@@ -1,86 +1,179 @@
-# lightwell_withdrawn_logback — a withdrawn advisory contributes nothing
+# lightwell_withdrawn_logback — withdrawn advisory replaced by a newer build on the same base; no upstream statement for the package
+
+Two `ch.qos.logback:logback-classic` Lightwell advisories share base `1.5.16`. `RHLW-2026-96d3ee80fb77c7d0` (`1.5.16.rhlw-00002`, CVE-2026-10532) is **withdrawn**; `RHLW-2026-4f8afe0cda7c5f03` (`1.5.16.rhlw-00003`, CVE-2026-104721 and CVE-2026-19880) is live. No upstream record states `logback-classic` affected: the CVE records for CVE-2026-104721 / CVE-2026-19880 name only `product: "Logback-classic"` (no `packageURL`, no Maven `collectionURL` + `packageName`), which Trustify cannot turn into a package, and osv.dev has no GHSA for `logback-classic`. Lightwell is remediation-only, so **no version is affected** and every SBOM counts 0. What Lightwell still contributes: `1.5.16.rhlw-00003` carries its two CVEs (Applied), and the withdrawn advisory gives nothing.
+
+> [!IMPORTANT]
+> **Trustify today correlates `logback-classic` to these CVEs through the Lightwell advisories. It must not: the package should not be correlated at all.**
+>
+> **Expected (this fixture, agreed 2026-12-15):** CVE-2026-104721 and CVE-2026-19880 are Not affected on `1.5.15`, `1.5.16`, `1.5.16.rhlw-00002` and `1.5.17`, and CVE-2026-10532 is absent. Every SBOM shows 0 vulnerabilities. Only `1.5.16.rhlw-00003` shows the two CVEs, as Applied.
+>
+> **Why:** nothing upstream ties these CVEs to a package. The CVE records name only `product: "Logback-classic"` / `modules: ["logback-classic"]` (no `packageURL`, no `collectionURL` + `packageName`, no CPE), and the only GHSAs (`GHSA-9mh8-hq67-v26g`, `GHSA-5f86-rhcp-cxm6`) are GitHub *unreviewed* advisories with no package.
+>
+> **Trustify today (checked on a local instance):** the OSV loader reads `RHLW-2026-4f8afe0cda7c5f03` like any OSV record. Its range `[0, 1.5.16.rhlw-00003)` on `pkg:maven/ch.qos.logback/logback-classic` marks `1.5.15`, `1.5.16` and `1.5.16.rhlw-00002` **affected**, linked to the CVEs through `upstream`. The **withdrawn** `RHLW-2026-96d3ee80fb77c7d0` still marks `1.5.16` affected by CVE-2026-10532.
+>
+> **Fix needed in Trustify:** RHLW advisories must not create affected statuses or correlations (remediation only), and withdrawn RHLW advisories must be ignored. Until then this scenario fails against live Trustify on the SBOM list, Vulnerabilities tab, Package list and package details. See `lightwell_CLARIFICATION.md` §10.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-Two Lightwell advisories on the **same base** `1.5.16` for `ch.qos.logback:logback-classic`, vendored
-verbatim. One is withdrawn and must be treated as if it were never published (Rule 6).
 
-| Advisory | state | base | introduced | fixed | upstream CVEs |
-|---|---|---|---|---|---|
-| `RHLW-2026-96d3ee80fb77c7d0` | **withdrawn** `2026-11-25T16:26:16Z` | 1.5.16 | `0` | `1.5.16.rhlw-00002` | CVE-2026-10532 |
-| `RHLW-2026-4f8afe0cda7c5f03` | active (published `2026-11-05`) | 1.5.16 | `0` | `1.5.16.rhlw-00003` | CVE-2026-104721, CVE-2026-19880 |
+Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
 
-> **The withdrawn advisory is absent, not merely superseded.** It contributes no interval, no base, no
-> build and no CVE. Concretely: `1.5.16.rhlw-00002` must never appear as a `fixed_version` or inside any
-> `lw_fixed`, and `CVE-2026-10532` must produce **no row at all**. `expected-remediation.json`
-> states this twice — once in the top-level `withdrawn` block, and once per component via `absent_cves`.
+Lightwell advisories (remediation only):
 
-Upstream records (vendored in `advisories/`):
-
-| CVE | targets | affected | fixed | files |
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| CVE-2026-104721 | `ch.qos.logback:logback-classic` | `[0.9.14, 1.6.5)` | 1.6.5 | `advisories/CVE-2026-104721.cve.json` (no GHSA — not in OSV) |
-| CVE-2026-19880 | `ch.qos.logback:logback-classic` | `[0.9.14, 1.6.3)` | 1.6.3 | `advisories/CVE-2026-19880.cve.json` (no GHSA — not in OSV) |
-| CVE-2026-10532 | **`ch.qos.logback:logback-core`** — a different artifact | `[0, 1.5.34)` | 1.5.34 | `advisories/CVE-2026-10532.cve.json` + `advisories/GHSA-jhq6-gfmj-v8fx.json` |
+| `RHLW-2026-96d3ee80fb77c7d0` | `1.5.16` | `1.5.16.rhlw-00002` | CVE-2026-10532 | **2026-11-25** (ignored) |
+| `RHLW-2026-4f8afe0cda7c5f03` | `1.5.16` | `1.5.16.rhlw-00003` | CVE-2026-104721, CVE-2026-19880 | — |
 
-> Note the second row: `CVE-2026-10532`'s own upstream record targets **`logback-core`**, not
-> `logback-classic`. So the withdrawn Lightwell advisory was the *only* thing linking that CVE to this
-> package. That makes the test sharp — if `withdrawn` were ignored, a row for it would appear with
-> `lw_fixed: [1.5.16.rhlw-00002]`; honouring `withdrawn` is the only way to get no row.
+Upstream advisories (decide affected / not affected):
 
-Maven ordering:
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2026-104721 | — | — | — | `advisories/CVE-2026-104721.cve.json` |
+| CVE-2026-10532 | — | — | — | `advisories/CVE-2026-10532.cve.json`, `advisories/GHSA-jhq6-gfmj-v8fx.json` |
+| CVE-2026-19880 | — | — | — | `advisories/CVE-2026-19880.cve.json` |
 
-```
-1.5.15 < 1.5.16 < 1.5.16.rhlw-00002 < 1.5.16.rhlw-00003 < 1.5.17 < 1.6.3 < 1.6.5
-```
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
 
-Package: `ch.qos.logback:logback-classic`. Ecosystem: `Red Hat Lightwell:Maven`.
+| CVE | base_score (CVE record) | Scores per advisory |
+|---|---|---|
+| CVE-2026-104721 | 6.3 medium (4.0) | CVE-2026-104721: 6.3 medium (4.0) |
+| CVE-2026-10532 | 6.3 medium (4.0) | CVE-2026-10532: 6.3 medium (4.0)<br>GHSA-jhq6-gfmj-v8fx: 6.3 medium (4.0) |
+| CVE-2026-19880 | 6.3 medium (4.0) | CVE-2026-19880: 6.3 medium (4.0) |
 
-SBOMs — one component per file, CDX only:
+Version ordering for `maven/ch.qos.logback/logback-classic` (Maven): `1.5.15` < `1.5.16` < `1.5.16.rhlw-00002` < `1.5.16.rhlw-00003` < `1.5.17`.
 
-| SBOM file | Component | Purpose | Version boundary |
+## SBOMs
+
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| `sbom_1_5_15.cdx.json` | `logback-classic@1.5.15` | Below the LW base | inside `[0, fixed)`, below base |
-| `sbom_1_5_16.cdx.json` | `logback-classic@1.5.16` | The LW base | on base |
-| `sbom_1_5_16_rhlw_00002.cdx.json` | `logback-classic@1.5.16.rhlw-00002` | **The withdrawn advisory's build** — installed, but no longer a documented fix | inside `[0, 1.5.16.rhlw-00003)` |
-| `sbom_1_5_16_rhlw_00003.cdx.json` | `logback-classic@1.5.16.rhlw-00003` | The active build — `Applied` | at the active fixed bound |
-| `sbom_1_5_17.cdx.json` | `logback-classic@1.5.17` | Above the LW line, still upstream-affected | past `[0, fixed)`, inside upstream |
+| `sbom_1_5_15.cdx.json` | `logback-classic-1_5_15` | `pkg:maven/ch.qos.logback/logback-classic@1.5.15` | No upstream statement: not affected, nothing to remediate |
+| `sbom_1_5_16.cdx.json` | `logback-classic-1_5_16` | `pkg:maven/ch.qos.logback/logback-classic@1.5.16` | Base, but nothing is affected: report `none`, no Lightwell build offered |
+| `sbom_1_5_16_rhlw_00002.cdx.json` | `logback-classic-1_5_16_rhlw_00002` | `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00002` | Build of the withdrawn advisory: no credit, never offered as a fix; not affected (no upstream statement) |
+| `sbom_1_5_16_rhlw_00003.cdx.json` | `logback-classic-1_5_16_rhlw_00003` | `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003` | Live build: CVE-2026-104721 and CVE-2026-19880 Applied; report `applied` |
+| `sbom_1_5_17.cdx.json` | `logback-classic-1_5_17` | `pkg:maven/ch.qos.logback/logback-classic@1.5.17` | No upstream statement: not affected |
 
-## Expected — Remediation report + Vulnerabilities tab
+## Expected — per component
 
- - Validated via `GET /sbom/{uuid}/advisory` (`SbomStatus.fixed_versions` → `fixed_in`) and `POST /purl/recommend` (`remediations[].data.fixed`).
- - **Remediation report is backport-only**, scoped per CVE to the advisories on the component's own base (Rule 3).
- - **The base is derived from the version string** by stripping the `rhlw` suffix, so `1.5.16.rhlw-00002` still maps to base `1.5.16` even though the advisory that produced it is withdrawn.
- - **Visuals:** **blue chip** = `Applied`; **blue border** = fix on the component's own base; **green border** = an `rhlw` build needing a higher `rhlw`.
+| Version | LW base | Remediation report | Vulnerabilities |
+|---|---|---|---|
+| `1.5.15` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
+| `1.5.16` | `1.5.16` | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
+| `1.5.16.rhlw-00002` | `1.5.16` | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
+| `1.5.16.rhlw-00003` | `1.5.16` | `Applied` (`applied`) | <ul><li>`CVE-2026-104721` `fixed` (Applied)</li><li>`CVE-2026-19880` `fixed` (Applied)</li></ul> absent: CVE-2026-10532 |
+| `1.5.17` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
 
-| Package name | Version | CVE ID (remediated by backport) | LW base | LW fixed | Expected outcome |
-|---|---|---|---|---|---|
-| `ch.qos.logback:logback-classic` | `1.5.15` | — (none remediable by backport) | — (no active advisory on `1.5.15`) | — |<ul><li>**Remediation report:** `none` — no **active** advisory has `backport_base_version` = `1.5.15`, so `CVE-2026-104721`, `CVE-2026-19880` get no backport row despite being `affected`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-104721` `affected` → `lw_fixed: [1.5.16.rhlw-00003]` + `upstream_fixed: [1.6.5]` — **green border** (installed `1.5.15` is not the LW base `1.5.16` — cross-branch)</li><li>`CVE-2026-19880` `affected` → `lw_fixed: [1.5.16.rhlw-00003]` + `upstream_fixed: [1.6.3]` — **green border** (installed `1.5.15` is not the LW base `1.5.16` — cross-branch)</li><li>`CVE-2026-10532` → **no row** (`absent_cves`) — its only link to this package was the withdrawn advisory</li></ul> — per `expected-remediation.json#sbom_1_5_15.cdx.json`</li></ul>|
-| `ch.qos.logback:logback-classic` | `1.5.16` | • `CVE-2026-104721`<br>• `CVE-2026-19880` | `1.5.16` | `1.5.16.rhlw-00003` |<ul><li>**Remediation report:** `1.5.16.rhlw-00003` (`status: recommended`) **blue border** (installed version is the base `1.5.16`) for `CVE-2026-104721`, `CVE-2026-19880` on base `1.5.16`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-104721` `affected` → `lw_fixed: [1.5.16.rhlw-00003]` + `upstream_fixed: [1.6.5]` — **blue border** (installed version *is* the LW base `1.5.16`)</li><li>`CVE-2026-19880` `affected` → `lw_fixed: [1.5.16.rhlw-00003]` + `upstream_fixed: [1.6.3]` — **blue border** (installed version *is* the LW base `1.5.16`)</li><li>`CVE-2026-10532` → **no row** (`absent_cves`) — its only link to this package was the withdrawn advisory</li></ul> — per `expected-remediation.json#sbom_1_5_16.cdx.json`</li></ul>|
-| `ch.qos.logback:logback-classic` | `1.5.16.rhlw-00002` | • `CVE-2026-104721`<br>• `CVE-2026-19880` | `1.5.16` | `1.5.16.rhlw-00003` |<ul><li>**Remediation report:** `1.5.16.rhlw-00003` (`status: recommended`) **green border** (installed `rhlw` needs a higher `rhlw`) for `CVE-2026-104721`, `CVE-2026-19880` on base `1.5.16`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-104721` `affected` → `lw_fixed: [1.5.16.rhlw-00003]` + `upstream_fixed: [1.6.5]` — **green border** (installed `rhlw` build needs a higher `rhlw` on base `1.5.16`)</li><li>`CVE-2026-19880` `affected` → `lw_fixed: [1.5.16.rhlw-00003]` + `upstream_fixed: [1.6.3]` — **green border** (installed `rhlw` build needs a higher `rhlw` on base `1.5.16`)</li><li>`CVE-2026-10532` → **no row** (`absent_cves`) — its only link to this package was the withdrawn advisory</li></ul> — per `expected-remediation.json#sbom_1_5_16_rhlw_00002.cdx.json`</li></ul>|
-| `ch.qos.logback:logback-classic` | `1.5.16.rhlw-00003` | • `CVE-2026-104721`<br>• `CVE-2026-19880` | `1.5.16` | — |<ul><li>**Remediation report:** `Applied` (`status: applied`) **blue chip** for `CVE-2026-104721`, `CVE-2026-19880` — highest **active** build on base `1.5.16`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-104721` `fixed` → `display: Applied` **blue chip**, `lw_fixed: []` + `upstream_fixed: [1.6.5]` (upstream still ranges over this build — §4)</li><li>`CVE-2026-19880` `fixed` → `display: Applied` **blue chip**, `lw_fixed: []` + `upstream_fixed: [1.6.3]` (upstream still ranges over this build — §4)</li><li>`CVE-2026-10532` → **no row** (`absent_cves`) — its only link to this package was the withdrawn advisory</li></ul> — per `expected-remediation.json#sbom_1_5_16_rhlw_00003.cdx.json`</li></ul>|
-| `ch.qos.logback:logback-classic` | `1.5.17` | — (none remediable by backport) | — (no active advisory on `1.5.17`) | — |<ul><li>**Remediation report:** `none` — no **active** advisory has `backport_base_version` = `1.5.17`, so `CVE-2026-104721`, `CVE-2026-19880` get no backport row despite being `affected`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-104721` `affected` → `lw_fixed: []` + `upstream_fixed: [1.6.5]` — no LW candidate, upstream upgrade only</li><li>`CVE-2026-19880` `affected` → `lw_fixed: []` + `upstream_fixed: [1.6.3]` — no LW candidate, upstream upgrade only</li><li>`CVE-2026-10532` → **no row** (`absent_cves`) — its only link to this package was the withdrawn advisory</li></ul> — per `expected-remediation.json#sbom_1_5_17.cdx.json`</li></ul>|
+## Expected — UI pages
+
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_1_5_15.cdx.json` | 0 (0) |
+| `sbom_1_5_16.cdx.json` | 0 (0) |
+| `sbom_1_5_16_rhlw_00002.cdx.json` | 0 (0) |
+| `sbom_1_5_16_rhlw_00003.cdx.json` | 0 (0) |
+| `sbom_1_5_17.cdx.json` | 0 (0) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_1_5_15.cdx.json` | `1.5.15` | 0 (0) | 0 |
+| `sbom_1_5_16.cdx.json` | `1.5.16` | 0 (0) | 0 |
+| `sbom_1_5_16_rhlw_00002.cdx.json` | `1.5.16.rhlw-00002` | 0 (0) | 0 |
+| `sbom_1_5_16_rhlw_00003.cdx.json` | `1.5.16.rhlw-00003` | 0 (0) | 0 |
+| `sbom_1_5_17.cdx.json` | `1.5.17` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_1_5_15.cdx.json` | 0 | — | | | | | | |
+| `sbom_1_5_16.cdx.json` | 0 | — | | | | | | |
+| `sbom_1_5_16_rhlw_00002.cdx.json` | 0 | — | | | | | | |
+| `sbom_1_5_16_rhlw_00003.cdx.json` | 0 | — | | | | | | |
+| `sbom_1_5_17.cdx.json` | 0 | — | | | | | | |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.15` | 0 (0) | 0 |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.16` | 0 (0) | 0 |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00002` | 0 (0) | 0 |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003` | 0 (0) | 0 |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.17` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.15` | none affected | | | |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.16` | none affected | | | |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00002` | none affected | | | |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003` | none affected | | | |
+| `pkg:maven/ch.qos.logback/logback-classic@1.5.17` | none affected | | | |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2026-104721 | 6.3 medium | CVE-2026-104721 (CVE record) | RHLW-2026-4f8afe0cda7c5f03 | `sbom_1_5_16_rhlw_00003.cdx.json` fixed |
+| CVE-2026-10532 | 6.3 medium | CVE-2026-10532 (CVE record), GHSA-jhq6-gfmj-v8fx (OSV) | — (withdrawn, must not be listed: RHLW-2026-96d3ee80fb77c7d0) | — |
+| CVE-2026-19880 | 6.3 medium | CVE-2026-19880 (CVE record) | RHLW-2026-4f8afe0cda7c5f03 | `sbom_1_5_16_rhlw_00003.cdx.json` fixed |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **1** SBOMs with recommendations, **1** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_1_5_15.cdx.json` | 0 | 0 |
+| `sbom_1_5_16.cdx.json` | 0 | 0 |
+| `sbom_1_5_16_rhlw_00002.cdx.json` | 0 | 0 |
+| `sbom_1_5_16_rhlw_00003.cdx.json` | 1 | 2 |
+| `sbom_1_5_17.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `1.5.16.rhlw-00003` | Applied | `RHLW-2026-4f8afe0cda7c5f03` | CVE-2026-104721, CVE-2026-19880 | `sbom_1_5_16_rhlw_00003.cdx.json` |
 
 ## Cases
 
-- **C-1 — Below the base:** `logback-classic@1.5.15` is inside the active `[0, 1.5.16.rhlw-00003)` interval and inside both upstream ranges. **Remediation report:** `none` — `1.5.15` is not a `backport_base_version`. The tab offers `1.5.16.rhlw-00003` as a candidate.
+- **C-1 — Lightwell never makes a package affected:** the RHLW advisories are the only documents naming `logback-classic`, so CVE-2026-104721 and CVE-2026-19880 are `fixed` (Not affected) on `1.5.15`, `1.5.16`, `1.5.16.rhlw-00002` and `1.5.17`. The SBOM list, Packages tab, Vulnerabilities tab and Package list all count 0. Trustify today marks them affected through the RHLW statements; that is the defect this scenario catches.
+- **C-2 — Nothing to recommend:** with nothing affected, `1.5.16` gets report `none`, `/purl/recommend` returns nothing and the remediation report has no recommended row.
+- **C-3 — Live build carries its own CVEs only:** `1.5.16.rhlw-00003` → CVE-2026-104721 and CVE-2026-19880 `fixed` (Applied); report `applied`. CVE-2026-10532 from the withdrawn `00002` is not credited to `00003` (cumulative credit counts active advisories only).
+- **C-4 — Withdrawn advisory is absent:** `1.5.16.rhlw-00002` must never appear as a `fixed_version`, in `lw_fixed` or as a `recommended_purl`; `RHLW-2026-96d3ee80fb77c7d0` is not listed under Related Advisories. CVE-2026-10532 is in `absent_cves` everywhere (its upstream records cover `logback-core` only).
 
-- **C-2 — On the base:** `logback-classic@1.5.16`. **Remediation report:** `1.5.16.rhlw-00003` **blue border** for both CVEs. The withdrawn `1.5.16.rhlw-00002` is *not* offered, and is not even considered when picking the highest build on the base.
+## Notes and open questions
 
-- **C-3 — The withdrawn build is installed (the core case):** `logback-classic@1.5.16.rhlw-00002` is the version the *withdrawn* advisory produced. Because that advisory is absent, this build is just an ordinary version string that happens to carry an `rhlw` suffix — it carries **no** documented fix. Both CVEs remain `affected`, and the report recommends `1.5.16.rhlw-00003` **green border**. Note what must *not* happen: no `Applied` chip for `CVE-2026-10532`, and no row for that CVE at all.
-
-- **C-4 — The active build:** `logback-classic@1.5.16.rhlw-00003` carries both CVEs → `Applied` **blue chip**. `upstream_fixed` stays populated (`1.6.5` / `1.6.3`) because upstream has no notion of the `rhlw` suffix and still ranges over this build — the `§4` false positive.
-
-- **C-5 — Past the LW line:** `logback-classic@1.5.17` sorts above `1.5.16.rhlw-00003`, so it is outside the LW interval and gets no LW verdict — but it is still inside both upstream ranges (`< 1.6.3` / `< 1.6.5`). `lw_fixed: []`, **Remediation report:** `none`. Moving *forward* off the backport line loses the backport without gaining the upstream fix.
-
-## How Rule 6 is encoded
-
-Three independent assertions, so a regression cannot pass quietly:
-
-1. Top-level `withdrawn.versions_never_recommended` lists `1.5.16.rhlw-00002`. The generator asserts that string appears nowhere in any `remediation_report` or `vulnerabilities` block.
-2. Top-level `withdrawn.suppressed_cves` and per-component `absent_cves` list `CVE-2026-10532` — it must not appear as a key in any `vulnerabilities` map.
-3. `remediation_report.fixed_version` on base `1.5.16` is `1.5.16.rhlw-00003`, chosen as the highest **active** build. If the withdrawn advisory were counted it would still lose the max() comparison, so this assertion alone is weak — which is exactly why assertions 1 and 2 exist.
+- `GHSA-jhq6-gfmj-v8fx` and the CVE record for CVE-2026-10532 cover `logback-core` (`packageName: "logback-core"` without a `collectionURL`, so Trustify does not match it either).
+- Withdrawn advisories must carry the `withdrawn` field in their JSON. `RHLW-2026-96d3ee80fb77c7d0.json` does.
+- The CVE records' CVSS scores are still ingested (the CVE id is the vulnerability), so the vulnerability details pages show `base_score` 6.3 medium even though no SBOM is related as affected.
 
 ## References
-- LW advisories: [`RHLW-2026-4f8afe0cda7c5f03`](https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-4f8afe0cda7c5f03.json) (active), [`RHLW-2026-96d3ee80fb77c7d0`](https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-96d3ee80fb77c7d0.json) (**withdrawn**)
-- Upstream: `advisories/CVE-*.cve.json` (cvelistV5) + `advisories/GHSA-jhq6-gfmj-v8fx.json`
-- Rules: `../expected_results.md` §10 and Rule 6; clarifications: `../lightwell_CLARIFICATION.md` §6 (withdrawn lifecycle), §3 (base gains a new CVE)
+- LW advisories: `advisories/RHLW-2026-4f8afe0cda7c5f03.json`, `advisories/RHLW-2026-96d3ee80fb77c7d0.json`
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2026-104721.cve.json`, `advisories/CVE-2026-10532.cve.json`, `advisories/CVE-2026-19880.cve.json`, `advisories/GHSA-jhq6-gfmj-v8fx.json`
+- SBOMs: `sbom_1_5_15.cdx.json`, `sbom_1_5_16.cdx.json`, `sbom_1_5_16_rhlw_00002.cdx.json`, `sbom_1_5_16_rhlw_00003.cdx.json`, `sbom_1_5_17.cdx.json`
+- Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)

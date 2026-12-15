@@ -80,7 +80,7 @@
           "type": "ECOSYSTEM",
           "events": [
             {
-              "introduced": "0"
+              "introduced": "0" 
             },
             {
               "fixed": "3.8.3.rhlw-00003"
