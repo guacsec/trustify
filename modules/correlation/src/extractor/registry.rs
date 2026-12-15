@@ -209,7 +209,7 @@ impl Extractors {
     #[instrument(
         skip(self, tx),
         fields(matches = field::Empty, largest_node_matches = field::Empty,
-               peak_buffered_matches = field::Empty, writes = field::Empty),
+               peak_buffered_grouped_matches = field::Empty, writes = field::Empty),
         err(level = tracing::Level::INFO)
     )]
     pub async fn extract_for_advisory(
@@ -234,7 +234,7 @@ impl Extractors {
         let mut total = 0;
         let mut matches = 0;
         let mut largest_node = 0;
-        let mut peak_buffered = 0;
+        let mut peak_buffered_grouped_matches = 0;
         let mut writes = 0;
         let mut batch = Vec::new();
 
@@ -255,7 +255,7 @@ impl Extractors {
             let node_matches = batch.len() - previous;
             matches += node_matches;
             largest_node = largest_node.max(node_matches);
-            peak_buffered = peak_buffered.max(
+            peak_buffered_grouped_matches = peak_buffered_grouped_matches.max(
                 batch.len()
                     + streams
                         .iter()
@@ -277,7 +277,10 @@ impl Extractors {
         let span = Span::current();
         span.record("matches", matches);
         span.record("largest_node_matches", largest_node);
-        span.record("peak_buffered_matches", peak_buffered);
+        span.record(
+            "peak_buffered_grouped_matches",
+            peak_buffered_grouped_matches,
+        );
         span.record("writes", writes);
         Ok(total)
     }

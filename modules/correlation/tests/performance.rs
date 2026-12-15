@@ -15,11 +15,15 @@ use std::{
     },
     fs::OpenOptions,
     io::Write,
+    path::PathBuf,
     process::Command,
     time::Instant,
 };
-use test_context::test_context;
-use trustify_common::db::{self, sql};
+use test_context::{AsyncTestContext, test_context};
+use trustify_common::{
+    config,
+    db::{self, sql},
+};
 use trustify_module_correlation::{
     extractor::Extractors,
     service::{extraction, freshness, projection, tuning::WorkerConfig},
@@ -544,37 +548,75 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
     }))
 }
 
-/// Populate a disposable external PostgreSQL database once for both replay binaries.
+/// Seed embedded PostgreSQL and save the exact fixture IDs for both builds.
 #[test_context(TrustifyContext)]
 #[test_log::test(tokio::test)]
 #[ignore = "seeds the disposable advisory fan-out benchmark database"]
 async fn seed_advisory_fanout(ctx: &TrustifyContext) -> anyhow::Result<()> {
     ensure!(
-        matches!(
-            env::var("EXTERNAL_TEST_DB_BOOTSTRAP").as_deref(),
-            Ok("true")
-        ),
-        "use a fresh disposable external benchmark database"
+        env::var_os("EXTERNAL_TEST_DB").is_none(),
+        "seed the benchmark in an embedded database"
     );
+    let snapshot = advisory_fanout_snapshot()?;
     let workload = Workload::from_env()?;
     ensure!(workload.advisory_pairs == 1, "fan-out uses one advisory");
     let documents = Documents::generate(&workload).await?;
     ingest(ctx, &documents.sboms).await?;
     ctx.ingest_read(documents.advisories[1].as_slice()).await?;
+    let database = config::Database::from_port(ctx.port)?;
+    let status = Command::new("pg_dump")
+        .args(["--no-owner", "--host", &database.host])
+        .arg("--port")
+        .arg(database.port.to_string())
+        .args(["--username", &database.username, "--dbname", ctx.db.name()])
+        .arg("--file")
+        .arg(&snapshot)
+        .env("PGPASSWORD", &database.password.0)
+        .status()
+        .context("run pg_dump for the advisory fan-out fixture")?;
+    ensure!(
+        status.success(),
+        "pg_dump failed for {}",
+        snapshot.display()
+    );
     Ok(())
 }
 
-/// Replay the same advisory from the same database with one worker. Run the
-/// test binary under an OS RSS measurement so fixture ingestion is excluded.
-#[test_context(TrustifyContext)]
+/// Record the checksum on the unchanged revision using the seeded fixture.
 #[test_log::test(tokio::test)]
-#[ignore = "measures high fan-out advisory extraction in a seeded disposable database"]
-async fn replay_advisory_fanout(ctx: &TrustifyContext) -> anyhow::Result<()> {
-    ensure!(
-        env::var_os("EXTERNAL_TEST_DB").is_some()
-            && env::var_os("EXTERNAL_TEST_DB_BOOTSTRAP").is_none(),
-        "attach to the seeded disposable database without bootstrapping"
-    );
+#[ignore = "records the advisory fan-out checksum from a trusted baseline build"]
+async fn record_advisory_fanout_baseline() -> anyhow::Result<()> {
+    replay_advisory_snapshot(None).await
+}
+
+/// Replay the same advisory and check evidence IDs against the baseline. Run
+/// the test binary under an OS RSS measurement so fixture ingestion is excluded.
+#[test_log::test(tokio::test)]
+#[ignore = "measures high fan-out advisory extraction in embedded PostgreSQL"]
+async fn replay_advisory_fanout() -> anyhow::Result<()> {
+    let expected = env::var("CORRELATION_BENCH_EXPECTED_EVIDENCE_IDS").context(
+        "set CORRELATION_BENCH_EXPECTED_EVIDENCE_IDS to the baseline evidence_ids checksum",
+    )?;
+    replay_advisory_snapshot(Some(&expected)).await
+}
+
+fn advisory_fanout_snapshot() -> anyhow::Result<PathBuf> {
+    env::var_os("CORRELATION_BENCH_SNAPSHOT")
+        .map(PathBuf::from)
+        .context("set CORRELATION_BENCH_SNAPSHOT to the fixture SQL dump path")
+}
+
+async fn replay_advisory_snapshot(expected_evidence_ids: Option<&str>) -> anyhow::Result<()> {
+    let ctx = TrustifyContext::from_database_dump(advisory_fanout_snapshot()?).await?;
+    let result = measure_advisory_fanout(&ctx, expected_evidence_ids).await;
+    ctx.teardown().await;
+    result
+}
+
+async fn measure_advisory_fanout(
+    ctx: &TrustifyContext,
+    expected_evidence_ids: Option<&str>,
+) -> anyhow::Result<()> {
     let workload = Workload::from_env()?;
     let tx = ctx.db.begin().await?;
     let advisory_id: Uuid = tx
@@ -612,6 +654,12 @@ async fn replay_advisory_fanout(ctx: &TrustifyContext) -> anyhow::Result<()> {
         "expected {} evidence rows, got {evidence}",
         workload.verdicts()
     );
+    if let Some(expected) = expected_evidence_ids {
+        ensure!(
+            evidence_ids == expected,
+            "evidence ID checksum differs from baseline: expected {expected}, got {evidence_ids}"
+        );
+    }
     write_result(&json!({
         "scenario": "advisory_fanout",
         "workload": workload,
