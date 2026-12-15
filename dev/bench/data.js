@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797339805655,
+  "lastUpdate": 1797348624086,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27079,6 +27079,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "rico.lang@think-ahead.tech",
+            "name": "Rico Lang",
+            "username": "rlang-ta"
+          },
+          "committer": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "distinct": true,
+          "id": "f075078cb56a6f7e360e0a06deff05a617c16161",
+          "message": "docs(otel): receive OTLP/HTTP in the local compose stack\n\nThe collector in compose-otel.yaml only listened for gRPC on 4317, so the\ndocumented OTLP/HTTP example had nothing to send to. Add the HTTP receiver\non 4318, publish the port, and drop the now-default endpoint from the\nexample.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-15T14:31:47Z",
+          "tree_id": "e1282c813385f53a241f8fbbedfeb53d1717d992",
+          "url": "https://github.com/guacsec/trustify/commit/f075078cb56a6f7e360e0a06deff05a617c16161"
+        },
+        "date": 1797348622238,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
             "unit": "s"
           }
         ]
