@@ -1,86 +1,213 @@
-# lightwell_crossbranch_awscli — PyPI `awscli` across 26 remediated bases, PEP 440 `+rhlw` versioning
+# lightwell_crossbranch_awscli — PyPI: one build per base across two minor lines (PEP 440 local versions)
+
+`awscli` has 26 Lightwell advisories, one per base, each remediated as `<base>+rhlw.1` (a PEP 440 local version that sorts above its base). The `1.42.x` advisories fix CVE-2026-13769 and CVE-2026-18654; the `1.45.x` advisories fix CVE-2026-18654 only, because CVE-2026-13769 is fixed upstream in `1.44.78`. Under strict base only the exact base gets its own build, never a build of a neighbouring base.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-Lightwell advisories on base(s), vendored verbatim. 1 advisory(ies) with `introduced: "0"` (`[0, fixed)`) where applicable.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-0312b1cf47b59afa` | 1.42.61 | `1.42.61` | `1.42.61+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-117e9d65cf818f64` | 1.45.17 | `1.45.17` | `1.45.17+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-1763f216d7094434` | 1.42.58 | `1.42.58` | `1.42.58+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-25b237f54b4f9d3d` | 1.42.47 | `0` | `1.42.47+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-3426680fa5972b01` | 1.42.56 | `1.42.56` | `1.42.56+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-34a6fbbb3613d57f` | 1.42.49 | `1.42.49` | `1.42.49+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-3a892da0cc13f73e` | 1.45.20 | `1.45.20` | `1.45.20+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-3c5ac26414ac9b77` | 1.42.60 | `1.42.60` | `1.42.60+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-44708ceba415ae26` | 1.42.59 | `1.42.59` | `1.42.59+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-48366294d4cd6593` | 1.42.52 | `1.42.52` | `1.42.52+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-5e763e72a48b6650` | 1.45.6 | `1.45.6` | `1.45.6+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-73097f6ce756a988` | 1.42.55 | `1.42.55` | `1.42.55+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-7855ffd3c771f84b` | 1.42.54 | `1.42.54` | `1.42.54+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-7b77032877fa1d4b` | 1.42.50 | `1.42.50` | `1.42.50+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-7ef969e7634c1976` | 1.45.11 | `1.45.11` | `1.45.11+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-8065eda6bc963fa9` | 1.42.48 | `1.42.48` | `1.42.48+rhlw.1` | CVE-2026-13769, CVE-2026-18654, GHSA-wfp6-f47h-hxc3, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-97e929296ede7d05` | 1.45.13 | `1.45.13` | `1.45.13+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-99ebe1903e3c289b` | 1.45.25 | `1.45.25` | `1.45.25+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-9d28f6ff4e0d35fb` | 1.45.9 | `1.45.9` | `1.45.9+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-b608f5dfb93c6055` | 1.45.23 | `1.45.23` | `1.45.23+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-bbb99ad3c1b670f2` | 1.45.5 | `1.45.5` | `1.45.5+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-cb42e1f09802826e` | 1.45.7 | `1.45.7` | `1.45.7+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-eda2d09955a817e6` | 1.45.10 | `1.45.10` | `1.45.10+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-f46f3f0d8767776c` | 1.45.26 | `1.45.26` | `1.45.26+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-f4d5a89c4ea8ef6f` | 1.45.18 | `1.45.18` | `1.45.18+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
-| `RHLW-2026-fd7a3ee0235c73d3` | 1.45.22 | `1.45.22` | `1.45.22+rhlw.1` | CVE-2026-18654, GHSA-hqvf-45jj-mccq |
+| `RHLW-2026-25b237f54b4f9d3d` | `1.42.47` | `1.42.47+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-8065eda6bc963fa9` | `1.42.48` | `1.42.48+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-34a6fbbb3613d57f` | `1.42.49` | `1.42.49+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-7b77032877fa1d4b` | `1.42.50` | `1.42.50+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-48366294d4cd6593` | `1.42.52` | `1.42.52+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-7855ffd3c771f84b` | `1.42.54` | `1.42.54+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-73097f6ce756a988` | `1.42.55` | `1.42.55+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-3426680fa5972b01` | `1.42.56` | `1.42.56+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-1763f216d7094434` | `1.42.58` | `1.42.58+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-44708ceba415ae26` | `1.42.59` | `1.42.59+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-3c5ac26414ac9b77` | `1.42.60` | `1.42.60+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-0312b1cf47b59afa` | `1.42.61` | `1.42.61+rhlw.1` | CVE-2026-13769, CVE-2026-18654 | — |
+| `RHLW-2026-bbb99ad3c1b670f2` | `1.45.5` | `1.45.5+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-5e763e72a48b6650` | `1.45.6` | `1.45.6+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-cb42e1f09802826e` | `1.45.7` | `1.45.7+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-9d28f6ff4e0d35fb` | `1.45.9` | `1.45.9+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-eda2d09955a817e6` | `1.45.10` | `1.45.10+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-7ef969e7634c1976` | `1.45.11` | `1.45.11+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-97e929296ede7d05` | `1.45.13` | `1.45.13+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-117e9d65cf818f64` | `1.45.17` | `1.45.17+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-f4d5a89c4ea8ef6f` | `1.45.18` | `1.45.18+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-3a892da0cc13f73e` | `1.45.20` | `1.45.20+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-fd7a3ee0235c73d3` | `1.45.22` | `1.45.22+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-b608f5dfb93c6055` | `1.45.23` | `1.45.23+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-99ebe1903e3c289b` | `1.45.25` | `1.45.25+rhlw.1` | CVE-2026-18654 | — |
+| `RHLW-2026-f46f3f0d8767776c` | `1.45.26` | `1.45.26+rhlw.1` | CVE-2026-18654 | — |
 
-Upstream CVE/GHSA advisories (vendored as `CVE-*.cve.json` + `GHSA-*.json` in `advisories/`):
+Upstream advisories (decide affected / not affected):
 
-| CVE | affected | fixed | Upstream advisory files |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2026-13769 | `pypi/awscli` | `[0, 1.44.78)` | `1.44.78` | `advisories/CVE-2026-13769.cve.json`, `advisories/GHSA-wfp6-f47h-hxc3.json` |
+| CVE-2026-18654 | `pypi/awscli` | `[0, 1.45.28)` | `1.45.28` | `advisories/CVE-2026-18654.cve.json`, `advisories/GHSA-hqvf-45jj-mccq.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
+|---|---|---|
+| CVE-2026-13769 | 6.8 medium (4.0) | CVE-2026-13769: 5.5 medium (3.1), 6.8 medium (4.0)<br>GHSA-wfp6-f47h-hxc3: 5.5 medium (3.1), 6.8 medium (4.0) |
+| CVE-2026-18654 | 6.9 medium (4.0) | CVE-2026-18654: 6.9 medium (4.0), 6.8 medium (3.1)<br>GHSA-hqvf-45jj-mccq: 6.8 medium (3.1), 6.9 medium (4.0) |
+
+Version ordering for `pypi/awscli` (PEP 440): `1.42.46` < `1.42.47` < `1.42.47+rhlw.1` < `1.42.48` < `1.42.48+rhlw.1` < `1.42.49` < `1.42.49+rhlw.1` < `1.42.50` < `1.42.50+rhlw.1` < `1.42.52` < `1.42.52+rhlw.1` < `1.42.54` < `1.42.54+rhlw.1` < `1.42.55` < `1.42.55+rhlw.1` < `1.42.56` < `1.42.56+rhlw.1` < `1.42.58` < `1.42.58+rhlw.1` < `1.42.59` < `1.42.59+rhlw.1` < `1.42.60` < `1.42.60+rhlw.1` < `1.42.61` < `1.42.61+rhlw.1` < `1.45.5` < `1.45.5+rhlw.1` < `1.45.6` < `1.45.6+rhlw.1` < `1.45.7` < `1.45.7+rhlw.1` < `1.45.9` < `1.45.9+rhlw.1` < `1.45.10` < `1.45.10+rhlw.1` < `1.45.11` < `1.45.11+rhlw.1` < `1.45.13` < `1.45.13+rhlw.1` < `1.45.17` < `1.45.17+rhlw.1` < `1.45.18` < `1.45.18+rhlw.1` < `1.45.20` < `1.45.20+rhlw.1` < `1.45.22` < `1.45.22+rhlw.1` < `1.45.23` < `1.45.23+rhlw.1` < `1.45.25` < `1.45.25+rhlw.1` < `1.45.26` < `1.45.26+rhlw.1` < `1.45.27`.
+
+## SBOMs
+
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| CVE-2026-13769 | — | 1.44.78 | `advisories/CVE-2026-13769.cve.json` + `advisories/GHSA-wfp6-f47h-hxc3.json` |
-| CVE-2026-18654 | — | 1.45.28 | `advisories/CVE-2026-18654.cve.json` + `advisories/GHSA-hqvf-45jj-mccq.json` |
+| `sbom_1_42_46.cdx.json` | `awscli-1_42_46` | `pkg:pypi/awscli@1.42.46` | Just below the first base: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_1_42_47.cdx.json` | `awscli-1_42_47` | `pkg:pypi/awscli@1.42.47` | First `1.42` base: `1.42.47+rhlw.1` fixes both CVEs |
+| `sbom_1_42_61.cdx.json` | `awscli-1_42_61` | `pkg:pypi/awscli@1.42.61` | Last `1.42` base: `1.42.61+rhlw.1` fixes both CVEs |
+| `sbom_1_45_5.cdx.json` | `awscli-1_45_5` | `pkg:pypi/awscli@1.45.5` | `1.45` base: CVE-2026-13769 fixed upstream; `1.45.5+rhlw.1` fixes CVE-2026-18654 |
+| `sbom_1_45_26.cdx.json` | `awscli-1_45_26` | `pkg:pypi/awscli@1.45.26` | Last `1.45` base: `1.45.26+rhlw.1` fixes CVE-2026-18654 |
+| `sbom_1_45_27.cdx.json` | `awscli-1_45_27` | `pkg:pypi/awscli@1.45.27` | Above the last base, below the upstream fix `1.45.28`: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_1_45_26_rhlw_1.cdx.json` | `awscli-1_45_26_rhlw_1` | `pkg:pypi/awscli@1.45.26+rhlw.1` | The build: CVE-2026-18654 Applied, report `applied` |
 
-Version ordering: `1.42.46` < `1.42.47` < `1.42.61` < `1.45.5` < `1.45.26` < `1.45.26+rhlw.1` < `1.45.27`.
+## Expected — per component
 
-Package: `awscli`. Ecosystem: `Red Hat Lightwell:PyPI`.
-
-SBOMs — one component per file (one-to-one mapping), CDX only:
-
-| SBOM file | Component | Purpose | Version boundary |
+| Version | LW base | Remediation report | Vulnerabilities |
 |---|---|---|---|
-| `sbom_1_42_46.cdx.json` | `awscli-1_42_46` | Not on LW base — no LW remediation | No LW remediation |
-| `sbom_1_42_47.cdx.json` | `awscli-1_42_47` | On base — needs fix | Affected |
-| `sbom_1_42_61.cdx.json` | `awscli-1_42_61` | On base — needs fix | Affected |
-| `sbom_1_45_5.cdx.json` | `awscli-1_45_5` | On base — needs fix | Affected |
-| `sbom_1_45_26.cdx.json` | `awscli-1_45_26` | On base — needs fix | Affected |
-| `sbom_1_45_27.cdx.json` | `awscli-1_45_27` | Not on LW base — no LW remediation | No LW remediation |
-| `sbom_1_45_26_rhlw_1.cdx.json` | `awscli-1_45_26_rhlw_1` | Final rhlw — Applied | All fixed |
+| `1.42.46` | — | `none` | <ul><li>`CVE-2026-13769` `affected` → `lw_fixed: []` + `upstream_fixed: [1.44.78]`</li><li>`CVE-2026-18654` `affected` → `lw_fixed: []` + `upstream_fixed: [1.45.28]`</li></ul> |
+| `1.42.47` | `1.42.47` | `1.42.47+rhlw.1` fixes CVE-2026-13769, CVE-2026-18654 (`recommended`) | <ul><li>`CVE-2026-13769` `affected` → `lw_fixed: [1.42.47+rhlw.1]` + `upstream_fixed: [1.44.78]`</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.42.47+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul> |
+| `1.42.61` | `1.42.61` | `1.42.61+rhlw.1` fixes CVE-2026-13769, CVE-2026-18654 (`recommended`) | <ul><li>`CVE-2026-13769` `affected` → `lw_fixed: [1.42.61+rhlw.1]` + `upstream_fixed: [1.44.78]`</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.42.61+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul> |
+| `1.45.5` | `1.45.5` | `1.45.5+rhlw.1` fixes CVE-2026-18654 (`recommended`) | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.45.5+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul> |
+| `1.45.26` | `1.45.26` | `1.45.26+rhlw.1` fixes CVE-2026-18654 (`recommended`) | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.45.26+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul> |
+| `1.45.27` | — | `none` | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `affected` → `lw_fixed: []` + `upstream_fixed: [1.45.28]`</li></ul> |
+| `1.45.26+rhlw.1` | `1.45.26` | `Applied` (`applied`) | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `fixed` (Applied)</li></ul> |
 
-## Expected — Remediation report + Vulnerabilities tab
+## Expected — UI pages
 
- - Validated via `GET /sbom/{uuid}/advisory` (`SbomStatus.fixed_versions` → `fixed_in`) and `POST /purl/recommend` (`remediations[].data.fixed`).
- - **Remediation report is backport-only** — package version must equal `backport_base_version`; `rhlw` already-installed may upgrade to higher `rhlw` on same base (Rule 2).
- - **Vulnerabilities tab** adds visuals: **blue chip** = `Applied`, **blue border** = on base, **green border** = `rhlw` needing higher `rhlw` / cross-branch.
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
 
-| Package name | Version | CVE ID | LW base | LW fixed | Expected outcome |
-|---|---|---|---|---|---|
-| `awscli` | `1.42.46` | CVE-2026-13769, CVE-2026-18654 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-13769` `affected` → `lw_fixed: [1.42.47+rhlw.1]` + `upstream_fixed: [1.44.78]`</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.42.47+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul></li></ul>|
-| `awscli` | `1.42.47` | CVE-2026-13769, CVE-2026-18654 | `1.42.47` | `1.42.47+rhlw.1` |<ul><li>**Remediation report:** `1.42.47+rhlw.1` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-13769` `affected` → `lw_fixed: [1.42.47+rhlw.1]` + `upstream_fixed: [1.44.78]`</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.42.47+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul></li></ul>|
-| `awscli` | `1.42.61` | CVE-2026-13769, CVE-2026-18654 | `1.42.61` | `1.42.61+rhlw.1` |<ul><li>**Remediation report:** `1.42.61+rhlw.1` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-13769` `affected` → `lw_fixed: [1.42.61+rhlw.1]` + `upstream_fixed: [1.44.78]`</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.42.61+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul></li></ul>|
-| `awscli` | `1.45.5` | CVE-2026-18654 | `1.45.5` | `1.45.5+rhlw.1` |<ul><li>**Remediation report:** `1.45.5+rhlw.1` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.45.5+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul></li></ul>|
-| `awscli` | `1.45.26` | CVE-2026-18654 | `1.45.26` | `1.45.26+rhlw.1` |<ul><li>**Remediation report:** `1.45.26+rhlw.1` (`recommended`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.45.26+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul></li></ul>|
-| `awscli` | `1.45.27` | CVE-2026-18654 | `—` | `—` |<ul><li>**Remediation report:** `none` (no LW remediation — package version ≠ `backport_base_version`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18654` `affected` → `lw_fixed: []` + `upstream_fixed: [1.45.28]`</li></ul></li></ul>|
-| `awscli` | `1.45.26+rhlw.1` | CVE-2026-18654 | `1.45.26` | `—` |<ul><li>**Remediation report:** `Applied` (`status: applied`, `lw_fixed: []`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18654` `fixed` → `lw_fixed: []` + `upstream_fixed: [1.45.28]`</li></ul></li></ul>|
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_1_42_46.cdx.json` | 2 (2 medium) |
+| `sbom_1_42_47.cdx.json` | 2 (2 medium) |
+| `sbom_1_42_61.cdx.json` | 2 (2 medium) |
+| `sbom_1_45_5.cdx.json` | 1 (1 medium) |
+| `sbom_1_45_26.cdx.json` | 1 (1 medium) |
+| `sbom_1_45_27.cdx.json` | 1 (1 medium) |
+| `sbom_1_45_26_rhlw_1.cdx.json` | 0 (0) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_1_42_46.cdx.json` | `1.42.46` | 2 (2 medium) | 2 |
+| `sbom_1_42_47.cdx.json` | `1.42.47` | 2 (2 medium) | 2 |
+| `sbom_1_42_61.cdx.json` | `1.42.61` | 2 (2 medium) | 2 |
+| `sbom_1_45_5.cdx.json` | `1.45.5` | 1 (1 medium) | 1 |
+| `sbom_1_45_26.cdx.json` | `1.45.26` | 1 (1 medium) | 1 |
+| `sbom_1_45_27.cdx.json` | `1.45.27` | 1 (1 medium) | 1 |
+| `sbom_1_45_26_rhlw_1.cdx.json` | `1.45.26+rhlw.1` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_1_42_46.cdx.json` | 2 (2 medium) | CVE-2026-13769 | 5.5 medium (3.1, GHSA-wfp6-f47h-hxc3) | GHSA-wfp6-f47h-hxc3 | — | 1 | 1 | `1.42.46`: vendor —, upstream `1.44.78` |
+|  |  | CVE-2026-18654 | 6.8 medium (3.1, GHSA-hqvf-45jj-mccq) | GHSA-hqvf-45jj-mccq | — | 1 | 1 | `1.42.46`: vendor —, upstream `1.45.28` |
+| `sbom_1_42_47.cdx.json` | 2 (2 medium) | CVE-2026-13769 | 5.5 medium (3.1, GHSA-wfp6-f47h-hxc3) | GHSA-wfp6-f47h-hxc3 | RHLW-2026-25b237f54b4f9d3d | 1 | 1 | `1.42.47`: vendor `1.42.47+rhlw.1`, upstream `1.44.78` |
+|  |  | CVE-2026-18654 | 6.8 medium (3.1, GHSA-hqvf-45jj-mccq) | GHSA-hqvf-45jj-mccq | RHLW-2026-25b237f54b4f9d3d | 1 | 1 | `1.42.47`: vendor `1.42.47+rhlw.1`, upstream `1.45.28` |
+| `sbom_1_42_61.cdx.json` | 2 (2 medium) | CVE-2026-13769 | 5.5 medium (3.1, GHSA-wfp6-f47h-hxc3) | GHSA-wfp6-f47h-hxc3 | RHLW-2026-0312b1cf47b59afa | 1 | 1 | `1.42.61`: vendor `1.42.61+rhlw.1`, upstream `1.44.78` |
+|  |  | CVE-2026-18654 | 6.8 medium (3.1, GHSA-hqvf-45jj-mccq) | GHSA-hqvf-45jj-mccq | RHLW-2026-0312b1cf47b59afa | 1 | 1 | `1.42.61`: vendor `1.42.61+rhlw.1`, upstream `1.45.28` |
+| `sbom_1_45_5.cdx.json` | 1 (1 medium) | CVE-2026-18654 | 6.8 medium (3.1, GHSA-hqvf-45jj-mccq) | GHSA-hqvf-45jj-mccq | RHLW-2026-bbb99ad3c1b670f2 | 1 | 1 | `1.45.5`: vendor `1.45.5+rhlw.1`, upstream `1.45.28` |
+| `sbom_1_45_26.cdx.json` | 1 (1 medium) | CVE-2026-18654 | 6.8 medium (3.1, GHSA-hqvf-45jj-mccq) | GHSA-hqvf-45jj-mccq | RHLW-2026-f46f3f0d8767776c | 1 | 1 | `1.45.26`: vendor `1.45.26+rhlw.1`, upstream `1.45.28` |
+| `sbom_1_45_27.cdx.json` | 1 (1 medium) | CVE-2026-18654 | 6.8 medium (3.1, GHSA-hqvf-45jj-mccq) | GHSA-hqvf-45jj-mccq | — | 1 | 1 | `1.45.27`: vendor —, upstream `1.45.28` |
+| `sbom_1_45_26_rhlw_1.cdx.json` | 0 | — | | | | | | |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:pypi/awscli@1.42.46` | 2 (2 medium) | 2 |
+| `pkg:pypi/awscli@1.42.47` | 2 (2 medium) | 2 |
+| `pkg:pypi/awscli@1.42.61` | 2 (2 medium) | 2 |
+| `pkg:pypi/awscli@1.45.5` | 1 (1 medium) | 1 |
+| `pkg:pypi/awscli@1.45.26` | 1 (1 medium) | 1 |
+| `pkg:pypi/awscli@1.45.27` | 1 (1 medium) | 1 |
+| `pkg:pypi/awscli@1.45.26+rhlw.1` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:pypi/awscli@1.42.46` | CVE-2026-13769 | 6.8 medium | — | `1.44.78` |
+|  | CVE-2026-18654 | 6.9 medium | — | `1.45.28` |
+| `pkg:pypi/awscli@1.42.47` | CVE-2026-13769 | 6.8 medium | `1.42.47+rhlw.1` | `1.44.78` |
+|  | CVE-2026-18654 | 6.9 medium | `1.42.47+rhlw.1` | `1.45.28` |
+| `pkg:pypi/awscli@1.42.61` | CVE-2026-13769 | 6.8 medium | `1.42.61+rhlw.1` | `1.44.78` |
+|  | CVE-2026-18654 | 6.9 medium | `1.42.61+rhlw.1` | `1.45.28` |
+| `pkg:pypi/awscli@1.45.5` | CVE-2026-18654 | 6.9 medium | `1.45.5+rhlw.1` | `1.45.28` |
+| `pkg:pypi/awscli@1.45.26` | CVE-2026-18654 | 6.9 medium | `1.45.26+rhlw.1` | `1.45.28` |
+| `pkg:pypi/awscli@1.45.27` | CVE-2026-18654 | 6.9 medium | — | `1.45.28` |
+| `pkg:pypi/awscli@1.45.26+rhlw.1` | none affected | | | |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2026-13769 | 6.8 medium | CVE-2026-13769 (CVE record), GHSA-wfp6-f47h-hxc3 (OSV) | RHLW-2026-0312b1cf47b59afa, RHLW-2026-1763f216d7094434, RHLW-2026-25b237f54b4f9d3d, RHLW-2026-3426680fa5972b01, RHLW-2026-34a6fbbb3613d57f, RHLW-2026-3c5ac26414ac9b77, RHLW-2026-44708ceba415ae26, RHLW-2026-48366294d4cd6593, RHLW-2026-73097f6ce756a988, RHLW-2026-7855ffd3c771f84b, RHLW-2026-7b77032877fa1d4b, RHLW-2026-8065eda6bc963fa9 | `sbom_1_42_46.cdx.json` affected<br>`sbom_1_42_47.cdx.json` affected<br>`sbom_1_42_61.cdx.json` affected |
+| CVE-2026-18654 | 6.9 medium | CVE-2026-18654 (CVE record), GHSA-hqvf-45jj-mccq (OSV) | RHLW-2026-0312b1cf47b59afa, RHLW-2026-117e9d65cf818f64, RHLW-2026-1763f216d7094434, RHLW-2026-25b237f54b4f9d3d, RHLW-2026-3426680fa5972b01, RHLW-2026-34a6fbbb3613d57f, RHLW-2026-3a892da0cc13f73e, RHLW-2026-3c5ac26414ac9b77, RHLW-2026-44708ceba415ae26, RHLW-2026-48366294d4cd6593, RHLW-2026-5e763e72a48b6650, RHLW-2026-73097f6ce756a988, RHLW-2026-7855ffd3c771f84b, RHLW-2026-7b77032877fa1d4b, RHLW-2026-7ef969e7634c1976, RHLW-2026-8065eda6bc963fa9, RHLW-2026-97e929296ede7d05, RHLW-2026-99ebe1903e3c289b, RHLW-2026-9d28f6ff4e0d35fb, RHLW-2026-b608f5dfb93c6055, RHLW-2026-bbb99ad3c1b670f2, RHLW-2026-cb42e1f09802826e, RHLW-2026-eda2d09955a817e6, RHLW-2026-f46f3f0d8767776c, RHLW-2026-f4d5a89c4ea8ef6f, RHLW-2026-fd7a3ee0235c73d3 | `sbom_1_42_46.cdx.json` affected<br>`sbom_1_42_47.cdx.json` affected<br>`sbom_1_42_61.cdx.json` affected<br>`sbom_1_45_5.cdx.json` affected<br>`sbom_1_45_26.cdx.json` affected<br>`sbom_1_45_27.cdx.json` affected<br>`sbom_1_45_26_rhlw_1.cdx.json` fixed |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **5** SBOMs with recommendations, **5** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_1_42_46.cdx.json` | 0 | 0 |
+| `sbom_1_42_47.cdx.json` | 1 | 2 |
+| `sbom_1_42_61.cdx.json` | 1 | 2 |
+| `sbom_1_45_5.cdx.json` | 1 | 1 |
+| `sbom_1_45_26.cdx.json` | 1 | 1 |
+| `sbom_1_45_27.cdx.json` | 0 | 0 |
+| `sbom_1_45_26_rhlw_1.cdx.json` | 1 | 1 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `1.42.47` | `1.42.47+rhlw.1` | `RHLW-2026-25b237f54b4f9d3d` | CVE-2026-13769, CVE-2026-18654 | `sbom_1_42_47.cdx.json` |
+| `1.42.61` | `1.42.61+rhlw.1` | `RHLW-2026-0312b1cf47b59afa` | CVE-2026-13769, CVE-2026-18654 | `sbom_1_42_61.cdx.json` |
+| `1.45.5` | `1.45.5+rhlw.1` | `RHLW-2026-bbb99ad3c1b670f2` | CVE-2026-18654 | `sbom_1_45_5.cdx.json` |
+| `1.45.26` | `1.45.26+rhlw.1` | `RHLW-2026-f46f3f0d8767776c` | CVE-2026-18654 | `sbom_1_45_26.cdx.json` |
+| `1.45.26+rhlw.1` | Applied | `RHLW-2026-f46f3f0d8767776c` | CVE-2026-18654 | `sbom_1_45_26_rhlw_1.cdx.json` |
 
 ## Cases
 
-- **C-1 — awscli-1_42_46@1.42.46:** Not on LW base — no LW remediation — No LW remediation.
-- **C-2 — awscli-1_42_47@1.42.47:** On base — needs fix — Affected.
-- **C-3 — awscli-1_42_61@1.42.61:** On base — needs fix — Affected.
-- **C-4 — awscli-1_45_5@1.45.5:** On base — needs fix — Affected.
-- **C-5 — awscli-1_45_26@1.45.26:** On base — needs fix — Affected.
-- **C-6 — awscli-1_45_27@1.45.27:** Not on LW base — no LW remediation — No LW remediation.
-- **C-7 — awscli-1_45_26_rhlw_1@1.45.26+rhlw.1:** Final rhlw — Applied — All fixed (LW version, `1.45.26` → `1.45.26+rhlw.1`, `Applied` blue chip).
+- **C-1 — Own base only:** `1.42.47` → `1.42.47+rhlw.1`, never `1.42.48+rhlw.1` or a later base's build, even though those are higher.
+- **C-2 — Upstream fixed on the newer line:** for `1.45.5` / `1.45.26` / `1.45.27` CVE-2026-13769 is `fixed` (Fixed (upstream), fixed in `1.44.78`), so only CVE-2026-18654 counts on the pages.
+- **C-3 — PEP 440 local version:** `1.45.26+rhlw.1` is the installed build, matched to base `1.45.26` by its string. CVE-2026-18654 is Applied and the report is `applied`.
+- **C-4 — Not a base:** `1.42.46` and `1.45.27` get no Lightwell build; their report is `none`.
+
+## Notes and open questions
+
+- Only 7 of the 26 bases have an SBOM; the other advisories are vendored so the whole package is loaded, as a user would load it.
 
 ## References
-- LW Advisories: `advisories/RHLW-2026-0312b1cf47b59afa.json`, `advisories/RHLW-2026-117e9d65cf818f64.json`, `advisories/RHLW-2026-1763f216d7094434.json`, `advisories/RHLW-2026-25b237f54b4f9d3d.json`, `advisories/RHLW-2026-3426680fa5972b01.json`, `advisories/RHLW-2026-34a6fbbb3613d57f.json`, `advisories/RHLW-2026-3a892da0cc13f73e.json`, `advisories/RHLW-2026-3c5ac26414ac9b77.json`, `advisories/RHLW-2026-44708ceba415ae26.json`, `advisories/RHLW-2026-48366294d4cd6593.json`, `advisories/RHLW-2026-5e763e72a48b6650.json`, `advisories/RHLW-2026-73097f6ce756a988.json`, `advisories/RHLW-2026-7855ffd3c771f84b.json`, `advisories/RHLW-2026-7b77032877fa1d4b.json`, `advisories/RHLW-2026-7ef969e7634c1976.json`, `advisories/RHLW-2026-8065eda6bc963fa9.json`, `advisories/RHLW-2026-97e929296ede7d05.json`, `advisories/RHLW-2026-99ebe1903e3c289b.json`, `advisories/RHLW-2026-9d28f6ff4e0d35fb.json`, `advisories/RHLW-2026-b608f5dfb93c6055.json`, `advisories/RHLW-2026-bbb99ad3c1b670f2.json`, `advisories/RHLW-2026-cb42e1f09802826e.json`, `advisories/RHLW-2026-eda2d09955a817e6.json`, `advisories/RHLW-2026-f46f3f0d8767776c.json`, `advisories/RHLW-2026-f4d5a89c4ea8ef6f.json`, `advisories/RHLW-2026-fd7a3ee0235c73d3.json`
-- Upstream CVE/GHSA: `advisories/CVE-2026-13769.cve.json` + `advisories/GHSA-wfp6-f47h-hxc3.json`, `advisories/CVE-2026-18654.cve.json` + `advisories/GHSA-hqvf-45jj-mccq.json`
+- LW advisories: `advisories/RHLW-2026-0312b1cf47b59afa.json`, `advisories/RHLW-2026-117e9d65cf818f64.json`, `advisories/RHLW-2026-1763f216d7094434.json`, `advisories/RHLW-2026-25b237f54b4f9d3d.json`, `advisories/RHLW-2026-3426680fa5972b01.json`, `advisories/RHLW-2026-34a6fbbb3613d57f.json`, `advisories/RHLW-2026-3a892da0cc13f73e.json`, `advisories/RHLW-2026-3c5ac26414ac9b77.json`, `advisories/RHLW-2026-44708ceba415ae26.json`, `advisories/RHLW-2026-48366294d4cd6593.json`, `advisories/RHLW-2026-5e763e72a48b6650.json`, `advisories/RHLW-2026-73097f6ce756a988.json`, `advisories/RHLW-2026-7855ffd3c771f84b.json`, `advisories/RHLW-2026-7b77032877fa1d4b.json`, `advisories/RHLW-2026-7ef969e7634c1976.json`, `advisories/RHLW-2026-8065eda6bc963fa9.json`, `advisories/RHLW-2026-97e929296ede7d05.json`, `advisories/RHLW-2026-99ebe1903e3c289b.json`, `advisories/RHLW-2026-9d28f6ff4e0d35fb.json`, `advisories/RHLW-2026-b608f5dfb93c6055.json`, `advisories/RHLW-2026-bbb99ad3c1b670f2.json`, `advisories/RHLW-2026-cb42e1f09802826e.json`, `advisories/RHLW-2026-eda2d09955a817e6.json`, `advisories/RHLW-2026-f46f3f0d8767776c.json`, `advisories/RHLW-2026-f4d5a89c4ea8ef6f.json`, `advisories/RHLW-2026-fd7a3ee0235c73d3.json`
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2026-13769.cve.json`, `advisories/CVE-2026-18654.cve.json`, `advisories/GHSA-hqvf-45jj-mccq.json`, `advisories/GHSA-wfp6-f47h-hxc3.json`
+- SBOMs: `sbom_1_42_46.cdx.json`, `sbom_1_42_47.cdx.json`, `sbom_1_42_61.cdx.json`, `sbom_1_45_5.cdx.json`, `sbom_1_45_26.cdx.json`, `sbom_1_45_27.cdx.json`, `sbom_1_45_26_rhlw_1.cdx.json`
+- Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)

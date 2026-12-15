@@ -1,82 +1,212 @@
-# lightwell_padded_base_commons-net — padded bases (`3.6` → `3.6.0.rhlw-00001`)
+# lightwell_padded_base_commons-net — short bases padded in the build version (`3.6` → `3.6.0.rhlw-00001`)
 
-Six of the nine bases are two-component versions (`2.0`, `3.2`, `3.3`, `3.4`, `3.5`, `3.6`), and their builds pad them to three components (`3.6.0.rhlw-00001`). So the build string does **not** start with `base + ".rhlw-"`, and suffix detection that only strips `.rhlw-N` misses it. The base must come from `backport_base_version`, or the build from `remediated_version`. One CVE, so every row is about base and build detection.
+`commons-net:commons-net` advisories for CVE-2021-37533 use short bases such as `2.0` and `3.6`, whose builds pad the version (`2.0.0.rhlw-00001`, `3.6.0.rhlw-00001`). The build is matched to its base through `backport_base_version` and `remediated_version`, not by trimming strings.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-Lightwell advisories for `commons-net/commons-net`, vendored verbatim from `lightwell-osv` commit `5ed9e38` (2026-12-10). Ecosystem: `Red Hat Lightwell:Maven`.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-93c3daf552b9d6bc` | 2.0 | `0` | `2.0.0.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-ce8caf53627ada47` | 3.2 | `3.2` | `3.2.0.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-b6ad3b6e26ec332f` | 3.3 | `3.3` | `3.3.0.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-94b9703160382a25` | 3.4 | `3.4` | `3.4.0.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-20f36034f30c7a24` | 3.5 | `3.5` | `3.5.0.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-e16a7a7e33d1bd95` | 3.6 | `3.6` | `3.6.0.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-71f0bc56442456d3` | 3.7.1 | `3.7.1` | `3.7.1.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-c7216db110a73995` | 3.7.2 | `3.7.2` | `3.7.2.rhlw-00001` | CVE-2021-37533 |
-| `RHLW-2026-d10068b21671906a` | 3.8.0 | `3.8.0` | `3.8.0.rhlw-00001` | CVE-2021-37533 |
+| `RHLW-2026-93c3daf552b9d6bc` | `2.0` | `2.0.0.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-ce8caf53627ada47` | `3.2` | `3.2.0.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-b6ad3b6e26ec332f` | `3.3` | `3.3.0.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-94b9703160382a25` | `3.4` | `3.4.0.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-20f36034f30c7a24` | `3.5` | `3.5.0.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-e16a7a7e33d1bd95` | `3.6` | `3.6.0.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-71f0bc56442456d3` | `3.7.1` | `3.7.1.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-c7216db110a73995` | `3.7.2` | `3.7.2.rhlw-00001` | CVE-2021-37533 | — |
+| `RHLW-2026-d10068b21671906a` | `3.8.0` | `3.8.0.rhlw-00001` | CVE-2021-37533 | — |
 
-Upstream CVE/GHSA advisories (vendored as `CVE-*.cve.json` from cvelistV5 + `GHSA-*.json` from github/advisory-database):
+Upstream advisories (decide affected / not affected):
 
-| CVE | upstream fix bounds for `commons-net` | Upstream advisory files |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2021-37533 | `maven/commons-net/commons-net` | `[0, 3.9.0)` | `3.9.0` | `advisories/CVE-2021-37533.cve.json`, `advisories/GHSA-cgp8-4m63-fhh5.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
 |---|---|---|
-| CVE-2021-37533 | `3.9.0` | `advisories/CVE-2021-37533.cve.json`, `advisories/GHSA-cgp8-4m63-fhh5.json` |
+| CVE-2021-37533 | 6.5 medium (3.1) | CVE-2021-37533: 6.5 medium (3.1)<br>GHSA-cgp8-4m63-fhh5: 6.5 medium (3.1) |
 
-Version ordering (Maven): `1.4.1` < `2.0` < `2.0.0.rhlw-00001` < `3.6` < `3.6.0.rhlw-00001` < `3.7` < `3.7.2` < `3.7.2.rhlw-00001` < `3.8.0` < `3.8.0.rhlw-00001` < `3.9.0`.
+Version ordering for `maven/commons-net/commons-net` (Maven): `1.4.1` < `2.0` < `2.0.0.rhlw-00001` < `3.2` < `3.2.0.rhlw-00001` < `3.3` < `3.3.0.rhlw-00001` < `3.4` < `3.4.0.rhlw-00001` < `3.5` < `3.5.0.rhlw-00001` < `3.6` < `3.6.0.rhlw-00001` < `3.7` < `3.7.1` < `3.7.1.rhlw-00001` < `3.7.2` < `3.7.2.rhlw-00001` < `3.8.0` < `3.8.0.rhlw-00001` < `3.9.0`.
 
+## SBOMs
 
-SBOMs — one component per file, CDX only:
-
-| SBOM file | Component | Purpose |
-|---|---|---|
-| `sbom_1_4_1.cdx.json` | `commons-net-1_4_1` | Below every base — inside `2.0`'s `introduced: 0` range → upgrade (green), report `none` |
-| `sbom_2_0.cdx.json` | `commons-net-2_0` | Padded base with `introduced: 0` — backport |
-| `sbom_2_0_0_rhlw_00001.cdx.json` | `commons-net-2_0_0_rhlw_00001` | Padded build — Applied |
-| `sbom_3_6.cdx.json` | `commons-net-3_6` | Padded base — backport |
-| `sbom_3_6_0_rhlw_00001.cdx.json` | `commons-net-3_6_0_rhlw_00001` | Padded build — Applied |
-| `sbom_3_7.cdx.json` | `commons-net-3_7` | Between bases, no LW range covers it — upstream only |
-| `sbom_3_7_2.cdx.json` | `commons-net-3_7_2` | Three-component base (control) — backport |
-| `sbom_3_8_0.cdx.json` | `commons-net-3_8_0` | Three-component base (control) — backport |
-| `sbom_3_8_0_rhlw_00001.cdx.json` | `commons-net-3_8_0_rhlw_00001` | Three-component build (control) — Applied |
-| `sbom_3_9_0.cdx.json` | `commons-net-3_9_0` | Upstream fixed |
-
-## Expected — Remediation report + Vulnerabilities tab
-
- - Generated with `tools/lightwell-core.js` in the default `lw-range` mode (see `tools/README.md` and `lightwell_CLARIFICATION.md` §7), then hand-checked.
- - `lw_fixed`: an LW build is listed when the installed version **is** the advisory's base (backport, blue) or lies in its `[introduced, fixed)` range (upgrade, green); later builds on a base carry earlier fixes.
- - Remediation report is backport-only: `recommended` only when the installed version is on a base (or is a lower build on it).
-
-| Version | LW base | Remediation report | Vulnerabilities tab |
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| `1.4.1` | — | `none` | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [2.0.0.rhlw-00001 🟢]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `2.0` | `2.0` | `2.0.0.rhlw-00001` (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [2.0.0.rhlw-00001 🔵]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `2.0.0.rhlw-00001` | `2.0` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.6` | `3.6` | `3.6.0.rhlw-00001` (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.6.0.rhlw-00001 🔵]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.6.0.rhlw-00001` | `3.6` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.7` | — | `none` | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.7.2` | `3.7.2` | `3.7.2.rhlw-00001` (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.7.2.rhlw-00001 🔵]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.8.0` | `3.8.0` | `3.8.0.rhlw-00001` (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.8.0.rhlw-00001 🔵]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.8.0.rhlw-00001` | `3.8.0` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.9.0` | — | `none` | <ul><li>`CVE-2021-37533` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li></ul> |
+| `sbom_1_4_1.cdx.json` | `commons-net-1_4_1` | `pkg:maven/commons-net/commons-net@1.4.1` | Not a base: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_2_0.cdx.json` | `commons-net-2_0` | `pkg:maven/commons-net/commons-net@2.0` | Short base: `2.0.0.rhlw-00001` |
+| `sbom_2_0_0_rhlw_00001.cdx.json` | `commons-net-2_0_0_rhlw_00001` | `pkg:maven/commons-net/commons-net@2.0.0.rhlw-00001` | Padded build: Applied |
+| `sbom_3_6.cdx.json` | `commons-net-3_6` | `pkg:maven/commons-net/commons-net@3.6` | Short base: `3.6.0.rhlw-00001` |
+| `sbom_3_6_0_rhlw_00001.cdx.json` | `commons-net-3_6_0_rhlw_00001` | `pkg:maven/commons-net/commons-net@3.6.0.rhlw-00001` | Padded build: Applied |
+| `sbom_3_7.cdx.json` | `commons-net-3_7` | `pkg:maven/commons-net/commons-net@3.7` | Not a base (`3.7.2` is): upstream only |
+| `sbom_3_7_2.cdx.json` | `commons-net-3_7_2` | `pkg:maven/commons-net/commons-net@3.7.2` | Base: `3.7.2.rhlw-00001` |
+| `sbom_3_8_0.cdx.json` | `commons-net-3_8_0` | `pkg:maven/commons-net/commons-net@3.8.0` | Base: `3.8.0.rhlw-00001` |
+| `sbom_3_8_0_rhlw_00001.cdx.json` | `commons-net-3_8_0_rhlw_00001` | `pkg:maven/commons-net/commons-net@3.8.0.rhlw-00001` | Build: Applied |
+| `sbom_3_9_0.cdx.json` | `commons-net-3_9_0` | `pkg:maven/commons-net/commons-net@3.9.0` | Upstream fixed |
 
-🔵 backport (installed version is the advisory's base) · 🟢 upgrade (installed version inside the advisory's range)
+## Expected — per component
+
+| Version | LW base | Remediation report | Vulnerabilities |
+|---|---|---|---|
+| `1.4.1` | — | `none` | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
+| `2.0` | `2.0` | `2.0.0.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [2.0.0.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
+| `2.0.0.rhlw-00001` | `2.0` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
+| `3.6` | `3.6` | `3.6.0.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.6.0.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
+| `3.6.0.rhlw-00001` | `3.6` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
+| `3.7` | — | `none` | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
+| `3.7.2` | `3.7.2` | `3.7.2.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.7.2.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
+| `3.8.0` | `3.8.0` | `3.8.0.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.8.0.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
+| `3.8.0.rhlw-00001` | `3.8.0` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
+| `3.9.0` | — | `none` | <ul><li>`CVE-2021-37533` `fixed` (Fixed (upstream))</li></ul> |
+
+## Expected — UI pages
+
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_1_4_1.cdx.json` | 1 (1 medium) |
+| `sbom_2_0.cdx.json` | 1 (1 medium) |
+| `sbom_2_0_0_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_3_6.cdx.json` | 1 (1 medium) |
+| `sbom_3_6_0_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_3_7.cdx.json` | 1 (1 medium) |
+| `sbom_3_7_2.cdx.json` | 1 (1 medium) |
+| `sbom_3_8_0.cdx.json` | 1 (1 medium) |
+| `sbom_3_8_0_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_3_9_0.cdx.json` | 0 (0) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_1_4_1.cdx.json` | `1.4.1` | 1 (1 medium) | 1 |
+| `sbom_2_0.cdx.json` | `2.0` | 1 (1 medium) | 1 |
+| `sbom_2_0_0_rhlw_00001.cdx.json` | `2.0.0.rhlw-00001` | 0 (0) | 0 |
+| `sbom_3_6.cdx.json` | `3.6` | 1 (1 medium) | 1 |
+| `sbom_3_6_0_rhlw_00001.cdx.json` | `3.6.0.rhlw-00001` | 0 (0) | 0 |
+| `sbom_3_7.cdx.json` | `3.7` | 1 (1 medium) | 1 |
+| `sbom_3_7_2.cdx.json` | `3.7.2` | 1 (1 medium) | 1 |
+| `sbom_3_8_0.cdx.json` | `3.8.0` | 1 (1 medium) | 1 |
+| `sbom_3_8_0_rhlw_00001.cdx.json` | `3.8.0.rhlw-00001` | 0 (0) | 0 |
+| `sbom_3_9_0.cdx.json` | `3.9.0` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_1_4_1.cdx.json` | 1 (1 medium) | CVE-2021-37533 | 6.5 medium (3.1, GHSA-cgp8-4m63-fhh5) | GHSA-cgp8-4m63-fhh5 | — | 1 | 1 | `1.4.1`: vendor —, upstream `3.9.0` |
+| `sbom_2_0.cdx.json` | 1 (1 medium) | CVE-2021-37533 | 6.5 medium (3.1, GHSA-cgp8-4m63-fhh5) | GHSA-cgp8-4m63-fhh5 | RHLW-2026-93c3daf552b9d6bc | 1 | 1 | `2.0`: vendor `2.0.0.rhlw-00001`, upstream `3.9.0` |
+| `sbom_2_0_0_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_3_6.cdx.json` | 1 (1 medium) | CVE-2021-37533 | 6.5 medium (3.1, GHSA-cgp8-4m63-fhh5) | GHSA-cgp8-4m63-fhh5 | RHLW-2026-e16a7a7e33d1bd95 | 1 | 1 | `3.6`: vendor `3.6.0.rhlw-00001`, upstream `3.9.0` |
+| `sbom_3_6_0_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_3_7.cdx.json` | 1 (1 medium) | CVE-2021-37533 | 6.5 medium (3.1, GHSA-cgp8-4m63-fhh5) | GHSA-cgp8-4m63-fhh5 | — | 1 | 1 | `3.7`: vendor —, upstream `3.9.0` |
+| `sbom_3_7_2.cdx.json` | 1 (1 medium) | CVE-2021-37533 | 6.5 medium (3.1, GHSA-cgp8-4m63-fhh5) | GHSA-cgp8-4m63-fhh5 | RHLW-2026-c7216db110a73995 | 1 | 1 | `3.7.2`: vendor `3.7.2.rhlw-00001`, upstream `3.9.0` |
+| `sbom_3_8_0.cdx.json` | 1 (1 medium) | CVE-2021-37533 | 6.5 medium (3.1, GHSA-cgp8-4m63-fhh5) | GHSA-cgp8-4m63-fhh5 | RHLW-2026-d10068b21671906a | 1 | 1 | `3.8.0`: vendor `3.8.0.rhlw-00001`, upstream `3.9.0` |
+| `sbom_3_8_0_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_3_9_0.cdx.json` | 0 | — | | | | | | |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/commons-net/commons-net@1.4.1` | 1 (1 medium) | 1 |
+| `pkg:maven/commons-net/commons-net@2.0` | 1 (1 medium) | 1 |
+| `pkg:maven/commons-net/commons-net@2.0.0.rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/commons-net/commons-net@3.6` | 1 (1 medium) | 1 |
+| `pkg:maven/commons-net/commons-net@3.6.0.rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/commons-net/commons-net@3.7` | 1 (1 medium) | 1 |
+| `pkg:maven/commons-net/commons-net@3.7.2` | 1 (1 medium) | 1 |
+| `pkg:maven/commons-net/commons-net@3.8.0` | 1 (1 medium) | 1 |
+| `pkg:maven/commons-net/commons-net@3.8.0.rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/commons-net/commons-net@3.9.0` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:maven/commons-net/commons-net@1.4.1` | CVE-2021-37533 | 6.5 medium | — | `3.9.0` |
+| `pkg:maven/commons-net/commons-net@2.0` | CVE-2021-37533 | 6.5 medium | `2.0.0.rhlw-00001` | `3.9.0` |
+| `pkg:maven/commons-net/commons-net@2.0.0.rhlw-00001` | none affected | | | |
+| `pkg:maven/commons-net/commons-net@3.6` | CVE-2021-37533 | 6.5 medium | `3.6.0.rhlw-00001` | `3.9.0` |
+| `pkg:maven/commons-net/commons-net@3.6.0.rhlw-00001` | none affected | | | |
+| `pkg:maven/commons-net/commons-net@3.7` | CVE-2021-37533 | 6.5 medium | — | `3.9.0` |
+| `pkg:maven/commons-net/commons-net@3.7.2` | CVE-2021-37533 | 6.5 medium | `3.7.2.rhlw-00001` | `3.9.0` |
+| `pkg:maven/commons-net/commons-net@3.8.0` | CVE-2021-37533 | 6.5 medium | `3.8.0.rhlw-00001` | `3.9.0` |
+| `pkg:maven/commons-net/commons-net@3.8.0.rhlw-00001` | none affected | | | |
+| `pkg:maven/commons-net/commons-net@3.9.0` | none affected | | | |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2021-37533 | 6.5 medium | CVE-2021-37533 (CVE record), GHSA-cgp8-4m63-fhh5 (OSV) | RHLW-2026-20f36034f30c7a24, RHLW-2026-71f0bc56442456d3, RHLW-2026-93c3daf552b9d6bc, RHLW-2026-94b9703160382a25, RHLW-2026-b6ad3b6e26ec332f, RHLW-2026-c7216db110a73995, RHLW-2026-ce8caf53627ada47, RHLW-2026-d10068b21671906a, RHLW-2026-e16a7a7e33d1bd95 | `sbom_1_4_1.cdx.json` affected<br>`sbom_2_0.cdx.json` affected<br>`sbom_2_0_0_rhlw_00001.cdx.json` fixed<br>`sbom_3_6.cdx.json` affected<br>`sbom_3_6_0_rhlw_00001.cdx.json` fixed<br>`sbom_3_7.cdx.json` affected<br>`sbom_3_7_2.cdx.json` affected<br>`sbom_3_8_0.cdx.json` affected<br>`sbom_3_8_0_rhlw_00001.cdx.json` fixed |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **7** SBOMs with recommendations, **7** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_1_4_1.cdx.json` | 0 | 0 |
+| `sbom_2_0.cdx.json` | 1 | 1 |
+| `sbom_2_0_0_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_3_6.cdx.json` | 1 | 1 |
+| `sbom_3_6_0_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_3_7.cdx.json` | 0 | 0 |
+| `sbom_3_7_2.cdx.json` | 1 | 1 |
+| `sbom_3_8_0.cdx.json` | 1 | 1 |
+| `sbom_3_8_0_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_3_9_0.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `2.0` | `2.0.0.rhlw-00001` | `RHLW-2026-93c3daf552b9d6bc` | CVE-2021-37533 | `sbom_2_0.cdx.json` |
+| `2.0.0.rhlw-00001` | Applied | `RHLW-2026-93c3daf552b9d6bc` | CVE-2021-37533 | `sbom_2_0_0_rhlw_00001.cdx.json` |
+| `3.6` | `3.6.0.rhlw-00001` | `RHLW-2026-e16a7a7e33d1bd95` | CVE-2021-37533 | `sbom_3_6.cdx.json` |
+| `3.6.0.rhlw-00001` | Applied | `RHLW-2026-e16a7a7e33d1bd95` | CVE-2021-37533 | `sbom_3_6_0_rhlw_00001.cdx.json` |
+| `3.7.2` | `3.7.2.rhlw-00001` | `RHLW-2026-c7216db110a73995` | CVE-2021-37533 | `sbom_3_7_2.cdx.json` |
+| `3.8.0` | `3.8.0.rhlw-00001` | `RHLW-2026-d10068b21671906a` | CVE-2021-37533 | `sbom_3_8_0.cdx.json` |
+| `3.8.0.rhlw-00001` | Applied | `RHLW-2026-d10068b21671906a` | CVE-2021-37533 | `sbom_3_8_0_rhlw_00001.cdx.json` |
 
 ## Cases
 
-- **C-1 — Padded build detected:** `2.0.0.rhlw-00001` and `3.6.0.rhlw-00001` are `Applied`, report `applied`, and are not treated as unknown versions above the base.**
-- **C-2 — Padded base recommended:** `2.0` and `3.6` → report `recommended` with the padded build (backport, blue).**
-- **C-3 — `introduced: 0` on the oldest base:** `1.4.1` gets `2.0.0.rhlw-00001` as an upgrade (green), and the report stays `none`.**
-- **C-4 — Gap:** `3.7` is not a base and no range covers it, so it is `affected` with `lw_fixed: []`.**
-- **C-5 — Controls:** `3.7.2` and `3.8.0` (three-component bases) behave like the padded ones.**
-- **C-6 — Upstream fixed:** `3.9.0` → `Fixed (upstream)`.**
+- **C-1 — Padded base:** `3.6` → `lw_fixed: [3.6.0.rhlw-00001]`; installing `3.6.0.rhlw-00001` is Applied on base `3.6`.
+- **C-2 — Near miss:** `3.7` is not the base `3.7.2`, so it gets no Lightwell build.
+- **C-3 — Upstream fixed:** `3.9.0` → `fixed` (Fixed (upstream)).
 
 ## Notes and open questions
 
-- `3.6` and `3.6.0` are equal in Maven ordering, but `3.6.0` is not a published commons-net version, so it has no SBOM. If Trustify matches bases by string, a hypothetical `3.6.0` purl would be inside the range (upgrade) but not *on* the base (no backport report). That question is still open.
-- Under the lightwell-osv scoping, 3.9.0+ has no LW advisories.
+- Other `commons-net` advisories in `advisories/` have no SBOM here; they are vendored so the whole package is loaded.
 
 ## References
 - LW advisories: `advisories/RHLW-2026-20f36034f30c7a24.json`, `advisories/RHLW-2026-71f0bc56442456d3.json`, `advisories/RHLW-2026-93c3daf552b9d6bc.json`, `advisories/RHLW-2026-94b9703160382a25.json`, `advisories/RHLW-2026-b6ad3b6e26ec332f.json`, `advisories/RHLW-2026-c7216db110a73995.json`, `advisories/RHLW-2026-ce8caf53627ada47.json`, `advisories/RHLW-2026-d10068b21671906a.json`, `advisories/RHLW-2026-e16a7a7e33d1bd95.json`
-- Upstream CVE/GHSA: `advisories/CVE-2021-37533.cve.json`, `advisories/GHSA-cgp8-4m63-fhh5.json`
-- Source: `lightwell-osv` commit `5ed9e38` (2026-12-10)
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2021-37533.cve.json`, `advisories/GHSA-cgp8-4m63-fhh5.json`
+- SBOMs: `sbom_1_4_1.cdx.json`, `sbom_2_0.cdx.json`, `sbom_2_0_0_rhlw_00001.cdx.json`, `sbom_3_6.cdx.json`, `sbom_3_6_0_rhlw_00001.cdx.json`, `sbom_3_7.cdx.json`, `sbom_3_7_2.cdx.json`, `sbom_3_8_0.cdx.json`, `sbom_3_8_0_rhlw_00001.cdx.json`, `sbom_3_9_0.cdx.json`
+- Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)

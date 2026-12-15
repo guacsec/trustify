@@ -1,84 +1,149 @@
-# lightwell_rh_csaf_agree_debezium_3_6 — real Red Hat product SBOM where Red Hat CSAF and Lightwell agree
+# lightwell_rh_csaf_agree_debezium_3_6 — negative: Lightwell says nothing about a Red Hat rebuild (real product SBOM)
 
-A real Red Hat product SBOM (`rhint-debezium-3.6`, *Red Hat build of Debezium 3.6*), unchanged, with the Red Hat CSAF VEX and Lightwell advisories for the same Maven component and CVEs.
-This is the **agreement** case from `lightwell_CLARIFICATION.md` §8c, on real data end to end:
+A real Red Hat product SBOM (`rhint-debezium-3.6`, *Red Hat build of Debezium 3.6*, unchanged) ships Red Hat's rebuilds `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001` (jar and pom) and `@3.5.9.redhat-00001`. Two Lightwell advisories exist for the same Maven artifact on base `3.5.8`, and their `[0, 3.5.8.rhlw-0000N)` ranges contain `3.5.3.redhat-00001` by version. This is a **negative test**: Lightwell must share nothing about a Red Hat package. A `.redhat-N` version is never a Lightwell base or build, and Lightwell ranges never make anything affected. Status and fixes come only from upstream and Red Hat CSAF, which agree that `3.5.3.redhat-00001` is affected.
 
-- The SBOM ships Red Hat's rebuild `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001`.
-- Red Hat CSAF says that exact purl is **`known_affected`** by CVE-2026-55856, CVE-2026-55857 and CVE-2026-55858 for *Red Hat build of Debezium 3* (`cpe:/a:redhat:debezium:3`). The SBOM's product CPE `cpe:/a:redhat:debezium:3.6` matches it through Trustify's major-version CPE generalisation (`3.6` → `3`).
-- Lightwell's two advisories on base `3.5.8` cover `[0, 3.5.8.rhlw-0000N)`, so they also say **affected** and offer `3.5.8.rhlw-00003` / `3.5.8.rhlw-00005` as upgrades.
+## Rules applied
 
-Both sources must show up for the component, attributed to their publisher, with no conflict.
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
 
-Found by scanning all 294 non-RHEL SBOMs in Red Hat's SBOM index for the §8 purls: this and `rhboac-hawtio-4.4` are the only published Red Hat SBOMs that carry a §8 purl under a CPE the CSAF statement matches.
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records and Red Hat CSAF, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
 
-All files are real and unmodified; see `SOURCES.json` for URLs and SHA-256 (retrieved 2026-12-11).
+Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`); Red Hat CSAF VEX `rhsa-cve-*.json` and the SBOM as listed in `SOURCES.json`.
 
-SBOM `rhint-debezium-3.6.spdx.json` (SPDX 2.3, Red Hat Product Security, created 2026-10-21, 594 packages; downloaded as `.json.bz2` and decompressed). Product node `rhint-debezium-3.6`, CPE `cpe:/a:redhat:debezium:3.6`. The `mariadb-java-client` components:
+Lightwell advisories (remediation only):
 
-| SPDX package | purl |
-|---|---|
-| `mariadb-java-client` `3.5.3.redhat-00001` (jar) | `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=jar` |
-| `mariadb-java-client` `3.5.3.redhat-00001` (pom) | `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=pom` |
-| `mariadb-java-client` `3.5.9.redhat-00001` (jar) | `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=jar` |
-
-Lightwell advisories for `org.mariadb.jdbc/mariadb-java-client` (all of them, from `lightwell-osv` commit `5ed9e38`):
-
-| Advisory | base | range | fixed | upstream CVEs |
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `advisories/RHLW-2026-7e41b237dd570c9f.json` | `3.5.8` | `[0, 3.5.8.rhlw-00003)` | `3.5.8.rhlw-00003` | CVE-2026-55856, CVE-2026-55857, CVE-2026-55858 |
-| `advisories/RHLW-2026-960f6729dc0b7204.json` | `3.5.8` | `[0, 3.5.8.rhlw-00005)` | `3.5.8.rhlw-00005` | CVE-2026-55856, CVE-2026-55857, CVE-2026-55858 |
+| `RHLW-2026-7e41b237dd570c9f` | `3.5.8` | `3.5.8.rhlw-00003` | CVE-2026-55856, CVE-2026-55857, CVE-2026-55858 | — |
+| `RHLW-2026-960f6729dc0b7204` | `3.5.8` | `3.5.8.rhlw-00005` | CVE-2026-55856, CVE-2026-55857, CVE-2026-55858 | — |
 
-Upstream records (same ranges for all three CVEs: `[0, 2.7.14)`, `[3.0.0, 3.3.5)`, `[3.4.0, 3.4.3)`, `[3.5.0, 3.5.9)`):
+Upstream advisories (decide affected / not affected):
 
-| CVE | GHSA | CVE 5 |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2026-55856 | `maven/org.mariadb.jdbc/mariadb-java-client` | `[0, 2.7.14)`, `[3.0.0, 3.3.5)`, `[3.4.0, 3.4.3)`, `[3.5.0, 3.5.9)` | `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` | `advisories/CVE-2026-55856.cve.json`, `advisories/GHSA-g9jj-cgmh-9f38.json`, `advisories/rhsa-cve-2026-55856.json` |
+| CVE-2026-55857 | `maven/org.mariadb.jdbc/mariadb-java-client` | `[0, 2.7.14)`, `[3.0.0, 3.3.5)`, `[3.4.0, 3.4.3)`, `[3.5.0, 3.5.9)` | `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` | `advisories/CVE-2026-55857.cve.json`, `advisories/GHSA-qxvw-fvwx-5cp7.json`, `advisories/rhsa-cve-2026-55857.json` |
+| CVE-2026-55858 | `maven/org.mariadb.jdbc/mariadb-java-client` | `[0, 2.7.14)`, `[3.0.0, 3.3.5)`, `[3.4.0, 3.4.3)`, `[3.5.0, 3.5.9)` | `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` | `advisories/CVE-2026-55858.cve.json`, `advisories/GHSA-xvr9-35cr-46v9.json`, `advisories/rhsa-cve-2026-55858.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
 |---|---|---|
-| CVE-2026-55856 | `advisories/GHSA-g9jj-cgmh-9f38.json` | `advisories/CVE-2026-55856.cve.json` |
-| CVE-2026-55857 | `advisories/GHSA-qxvw-fvwx-5cp7.json` | `advisories/CVE-2026-55857.cve.json` |
-| CVE-2026-55858 | `advisories/GHSA-xvr9-35cr-46v9.json` | `advisories/CVE-2026-55858.cve.json` |
+| CVE-2026-55856 | 5.9 medium (3.1) | CVE-2026-55856: 5.9 medium (3.1), 5.9 medium (3.1)<br>GHSA-g9jj-cgmh-9f38: 5.9 medium (3.1) |
+| CVE-2026-55857 | 5.9 medium (3.1) | CVE-2026-55857: 5.9 medium (3.1), 5.9 medium (3.1)<br>GHSA-qxvw-fvwx-5cp7: 5.9 medium (3.1) |
+| CVE-2026-55858 | 5.9 medium (3.1) | CVE-2026-55858: 5.9 medium (3.1), 5.9 medium (3.1)<br>GHSA-xvr9-35cr-46v9: 5.9 medium (3.1) |
 
-Red Hat CSAF VEX (`advisories/rhsa-cve-*.json`, 1.8 MB each, as published; the Lightwell tools recognise CSAF and ignore it). The `pkg:maven/org.mariadb.jdbc/mariadb-java-client` statements are the same in all three:
+Version ordering for `maven/org.mariadb.jdbc/mariadb-java-client` (Maven): `3.5.3.redhat-00001` < `3.5.8` < `3.5.8.rhlw-00003` < `3.5.8.rhlw-00005` < `3.5.9.redhat-00001`.
 
-| File | Status | purl | Product (CPE) |
+All files are real and unmodified; `SOURCES.json` lists their URLs and SHA-256 (retrieved 2026-12-11). The SBOM's product CPE `cpe:/a:redhat:debezium:3.6` reaches the CSAF product `cpe:/a:redhat:debezium:3` through Trustify's major-version generalisation, so the `known_affected` statements apply. The CSAF `fixed` statement for `3.5.9.redhat-00001` is scoped to Red Hat build of Quarkus (`cpe:/a:redhat:quarkus:3.27::el8`) and does not reach this SBOM.
+
+## SBOMs
+
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| `advisories/rhsa-cve-2026-55856.json`, `advisories/rhsa-cve-2026-55857.json`, `advisories/rhsa-cve-2026-55858.json` | `known_affected` | `@3.5.3.redhat-00001` | **Red Hat build of Debezium 3 (`cpe:/a:redhat:debezium:3`)**; also Red Hat Build of Keycloak, Red Hat Fuse 7, Red Hat Single Sign-On 7, Red Hat build of Quarkus (`quarkus:3`) |
-| same | `fixed` | `@3.5.9.redhat-00001` | Red Hat build of Quarkus 3.27.6 (`cpe:/a:redhat:quarkus:3.27::el8`) only |
+| `rhint-debezium-3.6.spdx.json` | `SPDXRef-8ac66ccc12d2….3.redhat-00001-type-jar` | `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001` | Red Hat rebuild (jar) inside the Lightwell ranges by version: no Lightwell build, no Lightwell row; affected by upstream + CSAF |
+| `rhint-debezium-3.6.spdx.json` | `SPDXRef-b4c890a47f24….3.redhat-00001-type-pom` | `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001` | Same purl as a pom: same expectations |
+| `rhint-debezium-3.6.spdx.json` | `SPDXRef-b810703c059e….9.redhat-00001-type-jar` | `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001` | Red Hat rebuild past the upstream fix `3.5.9`: fixed upstream, nothing from Lightwell |
 
-## Expected
+## Expected — per component
 
-Generated with `tools/lightwell-core.js` (`lw-range`) from `advisories/`, then hand-checked; each row also records the Red Hat CSAF statement that reaches this SBOM (`red_hat_csaf`).
+| Version | LW base | Remediation report | Vulnerabilities |
+|---|---|---|---|
+| `3.5.3.redhat-00001` (rhint-debezium-3.6.spdx.json) | — | `none` | <ul><li>`CVE-2026-55856` `affected` → `lw_fixed: []` + `upstream_fixed: [2.7.14, 3.3.5, 3.4.3, 3.5.9]`</li><li>`CVE-2026-55857` `affected` → `lw_fixed: []` + `upstream_fixed: [2.7.14, 3.3.5, 3.4.3, 3.5.9]`</li><li>`CVE-2026-55858` `affected` → `lw_fixed: []` + `upstream_fixed: [2.7.14, 3.3.5, 3.4.3, 3.5.9]`</li></ul> |
+| `3.5.3.redhat-00001` (rhint-debezium-3.6.spdx.json) | — | `none` | <ul><li>`CVE-2026-55856` `affected` → `lw_fixed: []` + `upstream_fixed: [2.7.14, 3.3.5, 3.4.3, 3.5.9]`</li><li>`CVE-2026-55857` `affected` → `lw_fixed: []` + `upstream_fixed: [2.7.14, 3.3.5, 3.4.3, 3.5.9]`</li><li>`CVE-2026-55858` `affected` → `lw_fixed: []` + `upstream_fixed: [2.7.14, 3.3.5, 3.4.3, 3.5.9]`</li></ul> |
+| `3.5.9.redhat-00001` | — | `none` | <ul><li>`CVE-2026-55856` `fixed` (Fixed (upstream))</li><li>`CVE-2026-55857` `fixed` (Fixed (upstream))</li><li>`CVE-2026-55858` `fixed` (Fixed (upstream))</li></ul> |
 
-| Component | Version | Remediation report | Vulnerabilities (each of the three CVEs) | Red Hat CSAF for this SBOM |
+## Expected — UI pages
+
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `rhint-debezium-3.6.spdx.json` | 3 (3 medium) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `rhint-debezium-3.6.spdx.json` | `3.5.3.redhat-00001` | 3 (3 medium) | 3 |
+| `rhint-debezium-3.6.spdx.json` | `3.5.3.redhat-00001` | 3 (3 medium) | 3 |
+| `rhint-debezium-3.6.spdx.json` | `3.5.9.redhat-00001` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `rhint-debezium-3.6.spdx.json` | 3 (3 medium) | CVE-2026-55856 | 5.9 medium (3.1, CVE-2026-55856) | CVE-2026-55856, GHSA-g9jj-cgmh-9f38 | — | 2 | 2 | `3.5.3.redhat-00001`: vendor —, upstream `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9`<br>`3.5.3.redhat-00001`: vendor —, upstream `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` |
+|  |  | CVE-2026-55857 | 5.9 medium (3.1, CVE-2026-55857) | CVE-2026-55857, GHSA-qxvw-fvwx-5cp7 | — | 2 | 2 | `3.5.3.redhat-00001`: vendor —, upstream `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9`<br>`3.5.3.redhat-00001`: vendor —, upstream `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` |
+|  |  | CVE-2026-55858 | 5.9 medium (3.1, CVE-2026-55858) | CVE-2026-55858, GHSA-xvr9-35cr-46v9 | — | 2 | 2 | `3.5.3.redhat-00001`: vendor —, upstream `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9`<br>`3.5.3.redhat-00001`: vendor —, upstream `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001` | 3 (3 medium) | 3 |
+| `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
 |---|---|---|---|---|
-| jar | `3.5.3.redhat-00001` | `none` (not on an LW base) | `affected` → `lw_fixed: [3.5.8.rhlw-00003 🟢, 3.5.8.rhlw-00005 🟢]` + `upstream_fixed: [2.7.14, 3.3.5, 3.4.3, 3.5.9]` | `known_affected` (Debezium 3) — **agrees** |
-| pom | `3.5.3.redhat-00001` | `none` | same as the jar | `known_affected` (Debezium 3) — **agrees** |
-| jar | `3.5.9.redhat-00001` | `none` | `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []` | no statement for Debezium (the `fixed` statement is scoped to Quarkus 3.27.6) |
+| `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001` | CVE-2026-55856 | 5.9 medium | — | `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` |
+|  | CVE-2026-55857 | 5.9 medium | — | `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` |
+|  | CVE-2026-55858 | 5.9 medium | — | `2.7.14`, `3.3.5`, `3.4.3`, `3.5.9` |
+| `pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001` | none affected | | | |
 
-🟢 upgrade (installed version inside the advisory's range)
+### Vulnerability details
 
-In Trustify, for this SBOM:
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2026-55856 | 5.9 medium | CVE-2026-55856 (Red Hat CSAF), CVE-2026-55856 (CVE record), GHSA-g9jj-cgmh-9f38 (OSV) | RHLW-2026-7e41b237dd570c9f, RHLW-2026-960f6729dc0b7204 | `rhint-debezium-3.6.spdx.json` affected |
+| CVE-2026-55857 | 5.9 medium | CVE-2026-55857 (Red Hat CSAF), CVE-2026-55857 (CVE record), GHSA-qxvw-fvwx-5cp7 (OSV) | RHLW-2026-7e41b237dd570c9f, RHLW-2026-960f6729dc0b7204 | `rhint-debezium-3.6.spdx.json` affected |
+| CVE-2026-55858 | 5.9 medium | CVE-2026-55858 (Red Hat CSAF), CVE-2026-55858 (CVE record), GHSA-xvr9-35cr-46v9 (OSV) | RHLW-2026-7e41b237dd570c9f, RHLW-2026-960f6729dc0b7204 | `rhint-debezium-3.6.spdx.json` affected |
 
-- `GET /api/v3/vulnerability/CVE-2026-5585{6,7,8}` lists the Red Hat CSAF advisory with `known_affected` for `3.5.3.redhat-00001` (context `cpe:/a:redhat:debezium:3`), the GHSA with `affected`, and the RHLW advisories (under their own `RHLW-…` ids) with `affected`.
-- `POST /api/v3/purl/recommend` recommends nothing for either version (neither is on the LW base `3.5.8`).
-- SBOM list vulnerability count for the mariadb components: **3** (the three CVEs), not more.
+### Remediation report (all SBOMs selected)
+
+Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `rhint-debezium-3.6.spdx.json` | 0 | 0 |
+
+No package rows.
 
 ## Cases
 
-- **C-1 — Agreement on a Red Hat rebuild.** Red Hat `known_affected` and Lightwell's range both cover `3.5.3.redhat-00001`; both must be shown, attributed, with Lightwell's upgrade builds.
-- **C-2 — CPE generalisation.** SBOM `debezium:3.6` reaches CSAF `debezium:3`; the Quarkus-scoped `fixed` statement for `3.5.9.redhat-00001` must **not** reach this SBOM.
-- **C-3 — Same version, two packaging types.** jar and pom entries share the version but differ in `type`; both get the same verdicts.
-- **C-4 — Newer Red Hat rebuild outside the LW range.** `3.5.9.redhat-00001` sorts above `3.5.8.rhlw-00005`, so no LW build applies, and upstream marks it fixed (`>= 3.5.9`).
+- **C-1 — Nothing from Lightwell:** for `3.5.3.redhat-00001`, `lw_fixed` is empty for all three CVEs, the remediation report is `none`, `/purl/recommend` returns nothing, and no Lightwell advisory appears as a source or remediation on any page. `3.5.8.rhlw-00003` / `3.5.8.rhlw-00005` must never be suggested.
+- **C-2 — Ranges do not make it affected:** the component is affected only because the upstream GHSA / CVE ranges (`[3.5.0, 3.5.9)`) and the Red Hat CSAF `known_affected` statements say so. The Vulnerabilities tab lists them as Sources (2 per row; see the notes).
+- **C-3 — Upstream fix only:** `upstream_fixed` is `[2.7.14, 3.3.5, 3.4.3, 3.5.9]`; Remediations count 1 per CVE through these upstream fixes, never through Lightwell.
+- **C-4 — Fixed rebuild:** `3.5.9.redhat-00001` is past the upstream fix, so all three CVEs are `fixed` (Fixed (upstream)) and the component counts 0.
 
 ## Notes and open questions
 
-- The Lightwell fix builds (`3.5.8.rhlw-0000N`) are **older** than the `3.5.9.redhat-00001` the same product already ships next to `3.5.3.redhat-00001`. Is an LW upgrade suggestion useful when the product's own newer rebuild is fixed upstream?
-- Scope: only `mariadb-java-client` is covered. The SBOM has 37 other packages that Lightwell also covers (netty, jackson, commons-io, snakeyaml, …); their advisories are not loaded here.
-- Red Hat CSAF also scopes the same `3.5.3.redhat-00001` statement to Keycloak, Fuse 7, SSO 7 and Quarkus 3; only the Debezium one may attach to this SBOM.
+- The scenario name still says *csaf_agree*: Red Hat CSAF agrees with upstream. Lightwell is deliberately silent.
+- The jar and the pom are two SBOM components with the same purl apart from `type`, so pages keyed by purl (Package list, package details, recommend) show one entry.
+- The Red Hat CSAF documents use the CVE id as their tracking id (`CVE-2026-55856` …). trustify-ui keys the advisories of a row by identifier, so the CSAF and the CVE record merge into one Source: each row shows **2 Sources** (the CVE id and the GHSA) for 3 advisories. Vulnerability details lists both as separate Related Advisories with the same id.
+- The two RHLW advisories still appear under *Related Advisories (Lightwell remediation)* on the vulnerability details page, because that page is per CVE, not per package. No page that is about this SBOM or its packages cites them.
 
 ## References
-- SBOM: `rhint-debezium-3.6.spdx.json`
 - LW advisories: `advisories/RHLW-2026-7e41b237dd570c9f.json`, `advisories/RHLW-2026-960f6729dc0b7204.json`
-- Upstream: `advisories/GHSA-g9jj-cgmh-9f38.json`, `advisories/GHSA-qxvw-fvwx-5cp7.json`, `advisories/GHSA-xvr9-35cr-46v9.json`, `advisories/CVE-2026-55856.cve.json`, `advisories/CVE-2026-55857.cve.json`, `advisories/CVE-2026-55858.cve.json`
-- Red Hat CSAF: `advisories/rhsa-cve-2026-55856.json`, `advisories/rhsa-cve-2026-55857.json`, `advisories/rhsa-cve-2026-55858.json`
-- Sources and hashes: `SOURCES.json`
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2026-55856.cve.json`, `advisories/CVE-2026-55857.cve.json`, `advisories/CVE-2026-55858.cve.json`, `advisories/GHSA-g9jj-cgmh-9f38.json`, `advisories/GHSA-qxvw-fvwx-5cp7.json`, `advisories/GHSA-xvr9-35cr-46v9.json`, `advisories/rhsa-cve-2026-55856.json`, `advisories/rhsa-cve-2026-55857.json`, `advisories/rhsa-cve-2026-55858.json`
+- SBOMs: `rhint-debezium-3.6.spdx.json`
+- Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`); Red Hat CSAF VEX `rhsa-cve-*.json` and the SBOM as listed in `SOURCES.json`
