@@ -42,8 +42,8 @@ use self::{
     rule::{RangeRule, rules},
 };
 use super::{
-    Assertion, CollectMatches, ComponentMatch, Extractor, MatchPart, MatchSink, NodeIdentifier,
-    NodeMatch, NodeRef,
+    AdvisoryMatches, Assertion, CollectMatches, ComponentMatch, Extractor, MatchPart, MatchSink,
+    NodeIdentifier, NodeMatch, NodeRef, advisory_cursor::matching_nodes,
 };
 use crate::{
     compute::on_worker,
@@ -727,29 +727,33 @@ impl Extractor for PurlExtractor {
     }
 
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn match_advisory(
-        &self,
+    async fn advisory_matches<'a>(
+        &'a self,
         advisory_id: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
         let stated = load_stated(purl_status::Column::AdvisoryId.eq(advisory_id), tx).await?;
         if stated.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Box::pin(futures_util::stream::empty()));
         }
 
         let rules = rules(tx).await?;
         let sources = sources(&rules).collect::<Vec<_>>();
-        load_advisory_purl_matches(advisory_id, &sources, &stated, tx).await
+        let Some(query) = purl_status_matches(&Scope::Advisory(advisory_id), &sources) else {
+            return Ok(Box::pin(futures_util::stream::empty()));
+        };
+        let (sql, values) = query.build(PostgresQueryBuilder);
+        let rows = matching_nodes(
+            "advisory_purl",
+            Statement::from_sql_and_values(DbBackend::Postgres, sql, values),
+            |row: &AdvisoryPurlMatch| (row.sbom_id, &row.node_id),
+            tx,
+        )
+        .await?;
+        Ok(Box::pin(rows.and_then(move |rows| {
+            futures_util::future::ready(group_advisory_matches(rows, &stated, &rules))
+        })))
     }
-}
-
-/// The source of a row, by its index in the statement's sources.
-fn source_of<'a>(sources: &[(Source<'a>, Candidates)], index: i32) -> Result<Source<'a>, Error> {
-    usize::try_from(index)
-        .ok()
-        .and_then(|i| sources.get(i))
-        .map(|(source, _)| *source)
-        .ok_or(Error::CandidateSource(index))
 }
 
 /// Versioned PURLs matched per statement, bounding the rows loaded at once.
@@ -1207,7 +1211,7 @@ enum Scope {
     Advisory(Uuid),
 }
 
-/// The statement of [`match_batch`] and [`load_advisory_purl_matches`], `None`
+/// The statement of [`match_batch`] and [`PurlExtractor::advisory_matches`], `None`
 /// without sources.
 ///
 /// 1. `candidate`: evaluate each rule on the stated inputs. During SBOM extraction many rows
@@ -1497,13 +1501,11 @@ impl Scope {
                     targets.clone(),
                     Expr::col((targets.clone(), version)).equals((matched.clone(), version)),
                 )
-                .columns([sbom.clone(), node.clone()])
+                .columns([sbom, node])
                 .expr_as(
                     Expr::col((targets, qualified_purl::Column::Qualifiers)),
                     Alias::new("sbom_qualifiers"),
-                )
-                .order_by(sbom, Order::Asc)
-                .order_by(node, Order::Asc);
+                );
             }
         }
     }
@@ -1708,71 +1710,45 @@ fn ids_param(ids: &[Uuid]) -> SimpleExpr {
     SimpleExpr::FunctionCall(PgFunc::any(ids.to_vec()))
 }
 
-/// Match the candidates of all sources of an advisory's PURL-based assertions against the SBOM
-/// nodes, in a single statement.
-///
-/// The rows are read ordered by node and grouped per node, as [`group`] only relates rows of the
-/// same target. This bounds the rows held at once by those of one node: a kernel advisory matches
-/// millions of (row, node) pairs across SBOMs, which collapse into far fewer assertions.
-async fn load_advisory_purl_matches(
-    advisory_id: Uuid,
-    sources: &[(Source<'_>, Candidates)],
+/// Resolve all PURL rows of one node together so default shadowing and merged ranges
+/// work even when the node spans several cursor fetches.
+fn group_advisory_matches(
+    rows: Vec<AdvisoryPurlMatch>,
     stated: &StatedRows,
-    tx: &DatabaseTransaction,
+    rules: &[Box<dyn RangeRule>],
 ) -> Result<Vec<NodeMatch>, Error> {
-    let Some(query) = purl_status_matches(&Scope::Advisory(advisory_id), sources) else {
+    let Some(first) = rows.first() else {
         return Ok(Vec::new());
     };
-    let (sql, values) = query.build(PostgresQueryBuilder);
-    let span = info_span!(
-        "loading advisory purl matches",
-        rows = field::Empty,
-        largest_node = field::Empty,
-        matches = field::Empty
-    );
-    async {
-        let mut stream = AdvisoryPurlMatch::find_by_statement(Statement::from_sql_and_values(
-            DbBackend::Postgres,
-            sql,
-            values,
-        ))
-        .stream(tx)
-        .await?;
-
-        let mut result = Vec::new();
-        let mut node = None::<NodeRef>;
-        let mut rows = Vec::new();
-        let (mut total, mut largest) = (0_u64, 0_usize);
-        let mut flush = |rows: &mut Vec<_>, result: &mut Vec<NodeMatch>| {
-            largest = largest.max(rows.len());
-            result.extend(group(take(rows)).map(|(node, assertion)| NodeMatch { node, assertion }));
+    let node = NodeRef {
+        sbom_id: first.sbom_id,
+        node_id: first.node_id.clone(),
+    };
+    let mut matches = Vec::new();
+    for row in rows {
+        let index = row.matched.source;
+        let source = if index == 0 {
+            None
+        } else {
+            Some(
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|i| rules.get(i - 1))
+                    .ok_or(Error::CandidateSource(index))?
+                    .as_ref(),
+            )
         };
-        while let Some(row) = stream.try_next().await? {
-            total += 1;
-            let target = NodeRef {
-                sbom_id: row.sbom_id,
-                node_id: row.node_id,
-            };
-            if node.as_ref() != Some(&target) {
-                flush(&mut rows, &mut result);
-                node = Some(target.clone());
-            }
-            let source = source_of(sources, row.matched.source)?;
-            rows.extend(
-                row.matched
-                    .into_rows(stated, Arc::new(row.sbom_qualifiers))
-                    .into_iter()
-                    .map(|status| (target.clone(), source, status)),
-            );
-        }
-        flush(&mut rows, &mut result);
-
-        let span = Span::current();
-        span.record("rows", total);
-        span.record("largest_node", largest);
-        span.record("matches", result.len());
-        Ok(result)
+        matches.extend(
+            row.matched
+                .into_rows(stated, Arc::new(row.sbom_qualifiers))
+                .into_iter()
+                .map(|status| ((), source, status)),
+        );
     }
-    .instrument(span)
-    .await
+    Ok(group(matches)
+        .map(|(_, assertion)| NodeMatch {
+            node: node.clone(),
+            assertion,
+        })
+        .collect())
 }

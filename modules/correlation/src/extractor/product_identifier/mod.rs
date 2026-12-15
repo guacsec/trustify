@@ -5,14 +5,18 @@
 
 pub mod wildcard;
 
-use super::{Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef, indexed};
+use super::{
+    AdvisoryMatches, Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef,
+    advisory_cursor::matching_nodes, indexed,
+};
 use crate::{
     error::Error,
     model::{ConfidenceFactor, ConfidenceReason, IdentifierKind, IdentifierRef, MatchedValue},
 };
+use futures_util::TryStreamExt;
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter,
-    sea_query::Expr,
+    ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait,
+    QueryFilter, QueryTrait, sea_query::Expr,
 };
 use std::collections::{BTreeSet, HashMap};
 use tracing::{Instrument, info_span, instrument};
@@ -202,70 +206,90 @@ impl Extractor for ProductIdentifierExtractor {
 
     /// Look up an advisory's exact values and CSAF globs in one query per identifier type.
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn match_advisory(
-        &self,
+    async fn advisory_matches<'a>(
+        &'a self,
         advisory_id: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
         let advisory_pids = advisory_vulnerability_product_identifier::Entity::find()
             .filter(advisory_vulnerability_product_identifier::Column::AdvisoryId.eq(advisory_id))
             .all(tx)
             .instrument(info_span!("loading advisory product identifiers"))
             .await?;
-
         if advisory_pids.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Box::pin(futures_util::stream::empty()));
         }
+
         let ranges = load_ranges(&advisory_pids, tx).await?;
-
-        let mut by_type = HashMap::<ProductIdentifierType, Vec<_>>::new();
-        for ap in &advisory_pids {
-            by_type.entry(ap.identifier_type).or_default().push(ap);
+        let mut by_type = HashMap::<_, ProductAssertions>::new();
+        for assertion in advisory_pids {
+            let typed = by_type.entry(assertion.identifier_type).or_default();
+            let by_value = if has_wildcards(&assertion.value) {
+                &mut typed.globs
+            } else {
+                &mut typed.exact
+            };
+            by_value
+                .entry(assertion.value.clone())
+                .or_default()
+                .push(assertion);
         }
 
-        let mut result = Vec::new();
-        for (identifier_type, assertions) in by_type {
-            let mut exact = HashMap::<&str, Vec<_>>::new();
-            let mut globs = HashMap::<&str, Vec<_>>::new();
-            for ap in assertions {
-                let by_value = if has_wildcards(&ap.value) {
-                    &mut globs
-                } else {
-                    &mut exact
-                };
-                by_value.entry(ap.value.as_str()).or_default().push(ap);
-            }
+        let candidates = by_type
+            .iter()
+            .fold(Condition::any(), |condition, (&kind, assertions)| {
+                use sbom_node_product_identifier::Column;
+                let mut values = Condition::any();
+                if !assertions.exact.is_empty() {
+                    values = values.add(Expr::cust_with_exprs(
+                        "$1 = ANY($2::text[])",
+                        [
+                            Expr::col(Column::Value),
+                            Expr::val(assertions.exact.keys().cloned().collect::<Vec<_>>()),
+                        ],
+                    ));
+                }
+                if !assertions.globs.is_empty() {
+                    let patterns = assertions
+                        .globs
+                        .keys()
+                        .map(|pattern| csaf_glob_to_like(pattern))
+                        .collect::<Vec<_>>();
+                    values = values.add(Expr::cust_with_exprs(
+                        "$1 LIKE ANY($2::text[])",
+                        [Expr::col(Column::Value), Expr::val(patterns)],
+                    ));
+                }
+                condition.add(
+                    Condition::all()
+                        .add(Column::IdentifierType.eq(kind))
+                        .add(values),
+                )
+            });
 
-            use sbom_node_product_identifier::Column;
-            let mut values = Condition::any();
-            if !exact.is_empty() {
-                values =
-                    values.add(Column::Value.eq_any(exact.keys().map(|&value| value.to_owned())));
-            }
-            if !globs.is_empty() {
-                let patterns = globs
-                    .keys()
-                    .map(|pattern| csaf_glob_to_like(pattern))
-                    .collect::<Vec<_>>();
-                values = values.add(Expr::cust_with_exprs(
-                    "$1 LIKE ANY($2::text[])",
-                    [Expr::col(Column::Value), Expr::val(patterns)],
-                ));
-            }
-            let candidates = sbom_node_product_identifier::Entity::find()
-                .filter(Column::IdentifierType.eq(identifier_type))
-                .filter(values)
-                .all(tx)
-                .instrument(info_span!("loading sbom product identifier candidates"))
-                .await?;
-
+        let rows = matching_nodes(
+            "advisory_product_identifier",
+            sbom_node_product_identifier::Entity::find()
+                .filter(candidates)
+                .build(DbBackend::Postgres),
+            |row: &sbom_node_product_identifier::Model| (row.sbom_id, &row.node_id),
+            tx,
+        )
+        .await?;
+        Ok(Box::pin(rows.map_ok(move |candidates| {
+            let mut result = Vec::new();
             for candidate in candidates {
-                let matching = exact
-                    .get(candidate.value.as_str())
+                let Some(assertions) = by_type.get(&candidate.identifier_type) else {
+                    continue;
+                };
+                let matching = assertions
+                    .exact
+                    .get(&candidate.value)
                     .into_iter()
                     .flatten()
                     .chain(
-                        globs
+                        assertions
+                            .globs
                             .iter()
                             .filter(|(pattern, _)| csaf_glob_matches(pattern, &candidate.value))
                             .flat_map(|(_, entries)| entries),
@@ -280,10 +304,15 @@ impl Extractor for ProductIdentifierExtractor {
                     });
                 }
             }
-        }
-
-        Ok(result)
+            result
+        })))
     }
+}
+
+#[derive(Default)]
+struct ProductAssertions {
+    exact: HashMap<String, Vec<advisory_vulnerability_product_identifier::Model>>,
+    globs: HashMap<String, Vec<advisory_vulnerability_product_identifier::Model>>,
 }
 
 /// Load advisory_vulnerability_product_identifier rows matching any of the given values.

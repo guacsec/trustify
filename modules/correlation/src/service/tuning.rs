@@ -24,7 +24,7 @@ pub struct WorkerConfig {
     /// Matching packages with many statements (e.g. the kernel of a RHEL SBOM) aggregates
     /// millions of rows, which spill to disk with PostgreSQL's default of 4 MB.
     pub work_mem: Option<ByteSize>,
-    /// The number of matches of an SBOM held in memory before their evidence is written.
+    /// The number of matches held in memory before advisory or SBOM evidence is written.
     ///
     /// The matches of a node are written together, so a node with more matches (e.g. the kernel of
     /// a RHEL SBOM) exceeds it.

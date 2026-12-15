@@ -1973,7 +1973,16 @@ async fn sql_streams_agree_with_rust(ctx: &TrustifyContext) -> anyhow::Result<()
     Ok(())
 }
 
-/// The matched rows of an advisory, as [`load_advisory_purl_matches`] reads them.
+/// The source of a row, by its index in the statement's sources.
+fn source_of<'a>(sources: &[(Source<'a>, Candidates)], index: i32) -> Result<Source<'a>, Error> {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| sources.get(i))
+        .map(|(source, _)| *source)
+        .ok_or(Error::CandidateSource(index))
+}
+
+/// The matched rows of an advisory, as [`PurlExtractor::advisory_matches`] reads them.
 async fn advisory_rows<'a>(
     advisory_id: Uuid,
     sources: &[(Source<'a>, Candidates)],
@@ -2218,6 +2227,103 @@ async fn advisory_rows_group_per_node(ctx: &TrustifyContext) -> anyhow::Result<(
         sorted_matches(PurlExtractor.match_advisory(advisory_id, &tx).await?),
         at_once
     );
+    Ok(())
+}
+
+struct FailAfterAdvisoryWrite;
+
+#[async_trait::async_trait]
+impl Extractor for FailAfterAdvisoryWrite {
+    fn id(&self) -> &'static str {
+        "advisory-test-failure"
+    }
+
+    async fn sbom_identifiers(
+        &self,
+        _: Uuid,
+        _: Option<&[&str]>,
+        _: &DatabaseTransaction,
+    ) -> Result<Vec<NodeIdentifier>, Error> {
+        Ok(Vec::new())
+    }
+
+    async fn advisory_matches<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        use futures_util::StreamExt;
+        use sea_orm::PaginatorTrait;
+
+        let groups = PurlExtractor.advisory_matches(advisory_id, tx).await?;
+        Ok(Box::pin(groups.take(2).chain(futures_util::stream::once(
+            async move {
+                let count = correlation_evidence::Entity::find()
+                    .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+                    .count(tx)
+                    .await?;
+                assert!(count > 0, "the first batch should have written evidence");
+                Err(Error::BadRequest("failure after an advisory write".into()))
+            },
+        ))))
+    }
+}
+
+/// A streaming failure rolls back written evidence and leaves the advisory retryable.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    use crate::service::{extraction, tuning::WorkerConfig};
+    use sea_orm::PaginatorTrait;
+    use trustify_common::db::ReadWrite;
+
+    for sbom in [
+        S5_SBOM,
+        "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json",
+    ] {
+        ctx.ingest_document(sbom).await?;
+    }
+    let advisory_id = Uuid::parse_str(&ctx.ingest_document(S5_VEX).await?.id)?;
+    let count = correlation_evidence::Entity::find()
+        .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id));
+    let db = ReadWrite::new(ctx.db.clone());
+    let failing = Extractors::new(vec![Box::new(FailAfterAdvisoryWrite)]).with_match_batch(1);
+    let config = WorkerConfig {
+        match_batch: 1,
+        ..Default::default()
+    };
+    assert!(extraction::run_step(&db, &failing, &config).await?);
+    assert_eq!(count.clone().count(&ctx.db).await?, 0);
+    assert!(!extraction::run_step(&db, &extractors(), &config).await?);
+    ctx.db
+        .execute_unprepared("UPDATE correlation_extraction_queue SET retry_at = clock_timestamp()")
+        .await?;
+    let bounded = extractors().with_match_batch(1);
+    assert!(extraction::run_step(&db, &bounded, &config).await?);
+    let mut bounded_ids = count
+        .clone()
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|row| row.id)
+        .collect::<Vec<_>>();
+    bounded_ids.sort_unstable();
+    assert!(!bounded_ids.is_empty());
+    assert!(!extraction::run_step(&db, &bounded, &config).await?);
+
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    let mut other_ids = count
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|row| row.id)
+        .collect::<Vec<_>>();
+    other_ids.sort_unstable();
+    assert_eq!(bounded_ids, other_ids);
     Ok(())
 }
 

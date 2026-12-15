@@ -200,3 +200,26 @@ When changing document generation or measurement boundaries, bump
 `WORKLOAD_VERSION` and establish a new baseline. To measure an older revision,
 carry the identical benchmark onto that revision; do not compare different
 workload versions as an implementation speedup.
+
+## Peak memory during advisory extraction
+
+Use a disposable PostgreSQL instance and a database name reserved for this benchmark.
+Set `TRUSTD_DB_HOST`, `TRUSTD_DB_PORT`, `TRUSTD_DB_NAME`, and the required credentials
+for that instance. Use the same workload configuration and database for both builds.
+
+```sh
+export EXTERNAL_TEST_DB=true
+export CORRELATION_BENCH_CONFIG='{"sboms":160,"packages":1000,"advisory_pairs":1,"targets_per_advisory":1000}'
+EXTERNAL_TEST_DB_BOOTSTRAP=true cargo test --release -p trustify-module-correlation \
+  --test performance -- seed_advisory_fanout --ignored --exact
+cargo test --release -p trustify-module-correlation --test performance --no-run
+```
+
+Seed once. Build the unchanged baseline and the candidate with the same benchmark
+code, then run each test executable directly under `/usr/bin/time -v` on Linux
+or `/usr/bin/time -l` on macOS, passing
+`--ignored --exact replay_advisory_fanout --nocapture`. Leave
+`EXTERNAL_TEST_DB_BOOTSTRAP` unset for replays. The replay uses one worker and a
+10,000-match batch target, reports evidence count and an evidence-ID checksum, and
+rolls back its writes so the next run sees the same data. The measured process
+contains the extraction worker. Setup and PostgreSQL memory are excluded.

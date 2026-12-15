@@ -6,6 +6,7 @@
 //! work against the trait. Adding a new identifier type means adding a module
 //! here and registering it in [`Extractors::default`].
 
+mod advisory_cursor;
 pub mod class;
 pub mod context;
 pub mod cpe;
@@ -24,6 +25,7 @@ use crate::{
     error::Error,
     model::{ConfidenceFactor, IdentifierRef, MatchedValue, combine},
 };
+use futures_util::stream::BoxStream;
 use sea_orm::DatabaseTransaction;
 use std::collections::BTreeMap;
 use trustify_entity::correlation_evidence::AssertionStatus;
@@ -131,12 +133,15 @@ pub fn indexed(components: &[Vec<IdentifierRef>]) -> impl Iterator<Item = (usize
         .flat_map(|(component, identifiers)| identifiers.iter().map(move |id| (component, id)))
 }
 
-/// An SBOM node matching an assertion, found by [`Extractor::match_advisory`].
+/// An SBOM node matching an assertion, found by [`Extractor::advisory_matches`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct NodeMatch {
     pub node: NodeRef,
     pub assertion: Assertion,
 }
+
+/// Complete groups of advisory matches in ascending order by SBOM and node ID.
+pub type AdvisoryMatches<'a> = BoxStream<'a, Result<Vec<NodeMatch>, Error>>;
 
 /// One identifier type the correlation engine can match on.
 ///
@@ -207,11 +212,27 @@ pub trait Extractor: Send + Sync {
     }
 
     /// Find SBOM nodes matching the assertions of an advisory.
+    async fn advisory_matches<'a>(
+        &'a self,
+        _advisory_id: Uuid,
+        _tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        Ok(Box::pin(futures_util::stream::empty()))
+    }
+
+    #[cfg(test)]
     async fn match_advisory(
         &self,
-        _advisory_id: Uuid,
-        _tx: &DatabaseTransaction,
+        advisory_id: Uuid,
+        tx: &DatabaseTransaction,
     ) -> Result<Vec<NodeMatch>, Error> {
-        Ok(Vec::new())
+        use futures_util::TryStreamExt;
+        self.advisory_matches(advisory_id, tx)
+            .await?
+            .try_fold(Vec::new(), |mut all, group| async {
+                all.extend(group);
+                Ok(all)
+            })
+            .await
     }
 }
