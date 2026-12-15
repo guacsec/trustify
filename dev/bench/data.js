@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797332246864,
+  "lastUpdate": 1797338003132,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27021,6 +27021,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "distinct": false,
+          "id": "529c1b5b47e7ac480da0c498027fb31c9cbedf6e",
+          "message": "chore(ci): drop the tzdata re-install for benchmark.yaml",
+          "timestamp": "2026-12-15T11:41:49Z",
+          "tree_id": "8ebdb9e338d1b7509e4614021a26a38967201729",
+          "url": "https://github.com/guacsec/trustify/commit/529c1b5b47e7ac480da0c498027fb31c9cbedf6e"
+        },
+        "date": 1797338000606,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
