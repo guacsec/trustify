@@ -1,4 +1,4 @@
-use crate::legacy_context;
+use crate::{legacy_context, lightwell};
 
 #[cfg(test)]
 mod test;
@@ -25,6 +25,12 @@ pub fn context_cpe_filter_sql() -> String {
 /// [`cpe_advisory_info_sql`] so SBOM-list severity counts agree with the
 /// details endpoint). Takes `$1 = Uuid[]` and returns
 /// `(sbom_id, severity, count)` rows.
+///
+/// Lightwell record keys never count as vulnerabilities. `$2 = Uuid[]`,
+/// `$3 = text[]` and `$4 = text[]` are parallel arrays of the
+/// `(base_purl_id, version, vulnerability_id)` PURL findings that installed
+/// Lightwell builds resolve, as computed by `lightwell::Evidence::resolved`;
+/// they are removed per component before counting, as in the details view.
 ///
 /// Deduplicates package versions before matching, sharing range checks across
 /// nodes, qualifiers and SBOMs in the page. Parameterized LATERAL lookups keep
@@ -117,6 +123,15 @@ pub fn batch_severity_counts_sql() -> String {
         WHERE NOT EXISTS (
               SELECT 1 FROM advisory a
               WHERE a.id = pm.advisory_id AND a.deprecated
+          )
+          AND {not_lightwell_record}
+          AND NOT EXISTS (
+              SELECT 1
+              FROM unnest($2::uuid[], $3::text[], $4::text[])
+                  AS resolved(base_purl_id, version, vulnerability_id)
+              WHERE resolved.base_purl_id = sp.base_purl_id
+                AND resolved.version = sp.version
+                AND resolved.vulnerability_id = pm.vulnerability_id
           )
           AND {purl_context}
     ),
@@ -240,6 +255,10 @@ pub fn batch_severity_counts_sql() -> String {
     FROM scored
     GROUP BY sbom_id, severity
     "#
+    .replace(
+        "{not_lightwell_record}",
+        &lightwell::not_record_key_sql("pm.vulnerability_id"),
+    )
     .replace(
         "{purl_context}",
         &legacy_context::filter(

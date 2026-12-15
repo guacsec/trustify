@@ -3,6 +3,7 @@ use crate::{
     Error,
     advisory::model::AdvisoryHead,
     common::model::ScoredVector,
+    lightwell,
     purl::model::{details::purl::StatusContext, summary::purl::PurlSummary},
     sbom::{
         model::{SbomPackage, raw_sql},
@@ -77,6 +78,9 @@ struct FixVersionEntry {
 
 /// Advisory, vulnerability, package and CPE identity of a fix.
 type FixVersionKey = (Uuid, String, Uuid, Option<Uuid>);
+
+/// Same-line Lightwell fixes of a remaining finding, by package, installed version and CVE.
+pub type LightwellFixes = BTreeMap<(Uuid, String, String), Vec<String>>;
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct SbomDetails {
@@ -221,6 +225,9 @@ impl SbomDetails {
                 Err(err) => return Err(Error::from(err)),
             }
         }
+
+        // A Lightwell record key is remediation evidence, never a vulnerability of the SBOM.
+        id_sets.retain(|id_set| !lightwell::is_record_key(&id_set.vulnerability_id));
 
         log::debug!("Combined {} total ID sets", id_sets.len());
 
@@ -452,6 +459,18 @@ impl SbomDetails {
             }
         }
 
+        // Lightwell evidence for the PURL-matched packages, resolved per component and CVE below.
+        let lightwell_base_purls = id_sets
+            .iter()
+            .filter_map(|id_set| id_set.base_purl_id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        let lightwell = lightwell::Evidence::load(&lightwell_base_purls, tx)
+            .instrument(info_span!("fetch lightwell evidence"))
+            .await?;
+        let mut lightwell_fixes = LightwellFixes::new();
+
         // Reconstruct QueryCatcher objects from IDs and lookup maps
         let mut relevant_advisory_info = Vec::with_capacity(id_sets.len());
         for id_set in id_sets {
@@ -513,6 +532,32 @@ impl SbomDetails {
                 .organization_id
                 .and_then(|id| organizations_map.get(&id).cloned());
 
+            // An installed Lightwell build can resolve a PURL-matched finding; otherwise the
+            // finding remains, with any same-line Lightwell fixes for that component.
+            if let (Some(base_purl_id), Some(version), "affected") = (
+                id_set.base_purl_id,
+                qualified_purl
+                    .as_deref()
+                    .and_then(|qp| qp.purl.version.as_deref()),
+                status.slug.as_str(),
+            ) && lightwell.covers(base_purl_id)
+            {
+                match lightwell.resolve(base_purl_id, version, &id_set.vulnerability_id) {
+                    lightwell::Resolution::Resolved => continue,
+                    lightwell::Resolution::Remaining { fixes } if !fixes.is_empty() => {
+                        lightwell_fixes.insert(
+                            (
+                                base_purl_id,
+                                version.to_string(),
+                                id_set.vulnerability_id.clone(),
+                            ),
+                            fixes,
+                        );
+                    }
+                    lightwell::Resolution::Remaining { .. } => {}
+                }
+            }
+
             relevant_advisory_info.push(QueryCatcher {
                 advisory: Arc::clone(advisory),
                 qualified_purl: qualified_purl.clone(),
@@ -527,9 +572,14 @@ impl SbomDetails {
             });
         }
 
-        let advisories =
-            SbomAdvisory::from_models(relevant_advisory_info, &scores_map, &fix_versions_map, tx)
-                .await?;
+        let advisories = SbomAdvisory::from_models(
+            relevant_advisory_info,
+            &scores_map,
+            &fix_versions_map,
+            &lightwell_fixes,
+            tx,
+        )
+        .await?;
 
         Ok(Some(SbomDetails {
             summary,
@@ -555,6 +605,7 @@ impl SbomAdvisory {
         statuses: Vec<QueryCatcher>,
         scores_map: &BTreeMap<(Uuid, String), Vec<advisory_vulnerability_score::Model>>,
         fix_versions_map: &BTreeMap<FixVersionKey, Vec<String>>,
+        lightwell_fixes: &LightwellFixes,
         tx: &C,
     ) -> Result<Vec<Self>, Error> {
         let mut advisories = BTreeMap::new();
@@ -590,11 +641,31 @@ impl SbomAdvisory {
             };
 
             let context_cpe_id = each.context_cpe.as_ref().map(|cpe| cpe.id);
+
+            // The same-line Lightwell fixes of this package for a remaining finding. Packages are
+            // grouped into one status only when these agree, so that `fixed_versions` never
+            // attributes a Lightwell fix to a package it does not apply to.
+            let package_lightwell_fixes = match (
+                each.base_purl_id,
+                each.qualified_purl
+                    .as_deref()
+                    .and_then(|qp| qp.purl.version.clone()),
+            ) {
+                (Some(base_purl_id), Some(version)) if each.status.slug == "affected" => {
+                    lightwell_fixes
+                        .get(&(base_purl_id, version, each.vulnerability.id.clone()))
+                        .cloned()
+                        .unwrap_or_default()
+                }
+                _ => vec![],
+            };
+
             let status_key = (
                 each.advisory.id,
                 each.vulnerability.id.clone(),
                 each.status.slug.clone(),
                 context_cpe_id,
+                package_lightwell_fixes.clone(),
             );
             let index = if let Some(index) = status_indices.get(&status_key) {
                 *index
@@ -640,6 +711,11 @@ impl SbomAdvisory {
                             .cloned(),
                     );
                 }
+                // A remaining finding also lists its same-line Lightwell fixes, which every
+                // package of this status shares (they are part of the status key).
+                sbom_status
+                    .fixed_versions
+                    .extend(package_lightwell_fixes.iter().cloned());
                 sbom_status.fixed_versions.sort();
                 sbom_status.fixed_versions.dedup();
             }
@@ -688,7 +764,9 @@ pub struct SbomStatus {
     pub context: Option<StatusContext>,
     pub packages: Vec<SbomPackage>,
     pub scores: Vec<ScoredVector>,
-    /// Versions that fix this vulnerability, extracted from "fixed" advisory entries
+    /// Versions that fix this vulnerability, extracted from "fixed" advisory entries, plus the
+    /// same-line Lightwell builds that fix it for the packages of this status. Packages with
+    /// different Lightwell fixes are listed in separate statuses.
     #[serde(default)]
     #[schema(required)]
     pub fixed_versions: Vec<String>,

@@ -5,6 +5,7 @@ use crate::{
         LicenseInfo,
         license_filtering::{LICENSE, license_text_coalesce},
     },
+    lightwell,
     purl::model::summary::purl::PurlSummary,
     sbom::model::{
         AffectedSeverity, ModelCatcher, SbomAdvisorySummary, SbomExternalPackageReference,
@@ -20,7 +21,12 @@ use sea_orm::{
 use sea_query::{ColumnType, Expr, ExprTrait, JoinType, UnionType, extension::postgres::PgExpr};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, fmt::Debug, sync::Arc, vec::Vec};
+use std::{
+    collections::{BTreeSet, HashMap},
+    fmt::Debug,
+    sync::Arc,
+    vec::Vec,
+};
 use tracing::{Instrument, info_span, instrument};
 use trustify_common::{
     cpe::Cpe,
@@ -853,10 +859,25 @@ impl SbomService {
             return Ok(HashMap::new());
         }
 
+        let resolved = self.lightwell_resolved(sbom_ids, db).await?;
+        let mut resolved_base_purls = Vec::with_capacity(resolved.len());
+        let mut resolved_versions = Vec::with_capacity(resolved.len());
+        let mut resolved_vulnerabilities = Vec::with_capacity(resolved.len());
+        for (base_purl_id, version, vulnerability_id) in resolved {
+            resolved_base_purls.push(base_purl_id);
+            resolved_versions.push(version);
+            resolved_vulnerabilities.push(vulnerability_id);
+        }
+
         let stmt = Statement::from_sql_and_values(
             db.get_database_backend(),
             raw_sql::batch_severity_counts_sql(),
-            vec![sbom_ids.to_vec().into()],
+            vec![
+                sbom_ids.to_vec().into(),
+                resolved_base_purls.into(),
+                resolved_versions.into(),
+                resolved_vulnerabilities.into(),
+            ],
         );
 
         let rows = db.query_all_raw(stmt).await?;
@@ -883,6 +904,60 @@ impl SbomService {
         }
 
         Ok(result)
+    }
+
+    /// The `(base_purl_id, version, vulnerability_id)` PURL findings resolved by installed
+    /// Lightwell builds in the given SBOMs. Only packages with Lightwell records are considered,
+    /// so this is two small batched lookups plus the evidence, independent of the page size.
+    async fn lightwell_resolved<C: ConnectionTrait>(
+        &self,
+        sbom_ids: &[Uuid],
+        db: &C,
+    ) -> Result<Vec<(Uuid, String, String)>, Error> {
+        #[derive(FromQueryResult)]
+        struct Component {
+            base_purl_id: Uuid,
+            version: String,
+        }
+
+        let components = Component::find_by_statement(Statement::from_sql_and_values(
+            db.get_database_backend(),
+            format!(
+                r#"
+                SELECT DISTINCT vp.base_purl_id, vp.version
+                FROM sbom_node_purl_ref spr
+                JOIN qualified_purl qp ON spr.qualified_purl_id = qp.id
+                JOIN versioned_purl vp ON qp.versioned_purl_id = vp.id
+                WHERE spr.sbom_id = ANY($1::uuid[])
+                  AND EXISTS (
+                      SELECT 1 FROM purl_status ps
+                      WHERE ps.base_purl_id = vp.base_purl_id
+                        AND ps.vulnerability_id LIKE '{prefix}%'
+                  )
+                "#,
+                prefix = lightwell::RECORD_PREFIX,
+            ),
+            [sbom_ids.to_vec().into()],
+        ))
+        .all(db)
+        .await?;
+        if components.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let base_purl_ids = components
+            .iter()
+            .map(|component| component.base_purl_id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        let evidence = lightwell::Evidence::load(&base_purl_ids, db).await?;
+
+        Ok(evidence.resolved(
+            components
+                .iter()
+                .map(|component| (component.base_purl_id, component.version.as_str())),
+        ))
     }
 
     #[instrument(skip(self, connection), err(level=tracing::Level::INFO))]

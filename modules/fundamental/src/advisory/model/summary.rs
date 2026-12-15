@@ -12,6 +12,7 @@ use crate::Error;
 use crate::advisory::model::{AdvisoryHead, AdvisoryVulnerabilityHead};
 use crate::advisory::service::AdvisoryCatcher;
 use crate::common::model::ScoredVector;
+use crate::lightwell;
 use crate::source_document::model::SourceDocument;
 use crate::vulnerability::model::VulnerabilityHead;
 
@@ -53,11 +54,18 @@ impl AdvisorySummary {
             .instrument(info_span!("load all advisory scores"))
             .await?;
 
-        // Batch-load all advisory_vulnerability join records.
+        // Batch-load all advisory_vulnerability join records. A Lightwell record's own key is
+        // never a vulnerability; its advisory lists the CVEs it references instead.
         let all_av = advisory_vulnerability::Entity::find()
-            .filter(advisory_vulnerability::Column::AdvisoryId.is_in(advisory_ids))
+            .filter(advisory_vulnerability::Column::AdvisoryId.is_in(advisory_ids.clone()))
             .all(tx)
             .instrument(info_span!("load all advisory vulnerabilities"))
+            .await?
+            .into_iter()
+            .filter(|av| !lightwell::is_record_key(&av.vulnerability_id))
+            .collect::<Vec<_>>();
+        let references = lightwell::references(&advisory_ids, tx)
+            .instrument(info_span!("load lightwell references"))
             .await?;
 
         let mut scores_by_key: HashMap<(Uuid, String), Vec<advisory_vulnerability_score::Model>> =
@@ -75,6 +83,7 @@ impl AdvisorySummary {
             vuln_ids.insert(av.vulnerability_id.clone());
             av_by_advisory.entry(av.advisory_id).or_default().push(av);
         }
+        vuln_ids.extend(references.values().flatten().cloned());
 
         // Batch-load all vulnerability records. Entries in
         // advisory_vulnerability may reference vulnerability IDs that have
@@ -142,7 +151,7 @@ impl AdvisorySummary {
                 .map(|v| v.as_slice())
                 .unwrap_or_default();
 
-            let vulnerabilities: Vec<AdvisoryVulnerabilityHead> = advisory_vulns
+            let mut vulnerabilities: Vec<AdvisoryVulnerabilityHead> = advisory_vulns
                 .iter()
                 .filter_map(|av| {
                     let vuln = all_vulns.get(&av.vulnerability_id)?;
@@ -165,6 +174,22 @@ impl AdvisorySummary {
                     Some(AdvisoryVulnerabilityHead { head, scores })
                 })
                 .collect();
+
+            // A referenced CVE carries only its own data, never the record's score or text.
+            for id in references.get(&each.advisory.id).into_iter().flatten() {
+                if vulnerabilities.iter().any(|v| &v.head.identifier == id) {
+                    continue;
+                }
+                if let Some(vuln) = all_vulns.get(id) {
+                    vulnerabilities.push(AdvisoryVulnerabilityHead {
+                        head: VulnerabilityHead::from_vulnerability_entity_and_description(
+                            vuln,
+                            all_descriptions.get(id).cloned(),
+                        ),
+                        scores: vec![],
+                    });
+                }
+            }
 
             summaries.push(AdvisorySummary {
                 head: AdvisoryHead::from_advisory(
