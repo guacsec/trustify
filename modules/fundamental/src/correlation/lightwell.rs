@@ -1,8 +1,9 @@
 //! TC-7959: Lightwell remediation is resolved per installed component and CVE.
 //!
 //! Inputs under `etc/test-data/scenarios/lightwell_*` are copied unchanged from
-//! guacsec/trustify PR #2894 at `b01c0dcf`, except for the files their `SOURCES.md` lists as
-//! release-local. Expected values come from TC-7959, not from that snapshot's expected files.
+//! guacsec/trustify PR #2894 at `b01c0dcf` (ZooKeeper: PR #3030 at `d51ff2cb`), except for the
+//! files their `SOURCES.md` lists as release-local. Expected values come from TC-7959, not from
+//! that snapshot's expected files.
 
 use actix_web::test::TestRequest;
 use serde_json::Value;
@@ -1502,6 +1503,102 @@ async fn cve_lists_lightwell_records_naming_it(ctx: &TrustifyContext) -> anyhow:
         assert_eq!(related["purls"], serde_json::json!({}), "{cve}");
         assert_eq!(related["number_of_vulnerabilities"], named, "{cve}");
     }
+
+    Ok(())
+}
+
+const ZOOKEEPER: &str = "scenarios/lightwell_withdrawn_no_replacement_zookeeper";
+const ZOOKEEPER_CVE: &str = "CVE-2023-44981";
+/// The withdrawn ZooKeeper record on base 3.4.14 (fix `3.4.14.rhlw-00001`) naming CVE-2023-44981.
+const ZOOKEEPER_WITHDRAWN: &str = "RHLW-2026-94bfc0f50bbf8711";
+
+/// Verifies both sides of one withdrawn ZooKeeper record: CVE-2023-44981 still lists it under
+/// Related Advisories, marked as withdrawn, while it is no remediation evidence: the installed
+/// `3.4.14.rhlw-00001` keeps CVE-2023-44981 and upstream 3.4.14 is not offered that build.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn withdrawn_record_is_referenced_but_not_a_remediation(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given the upstream records, the withdrawn Lightwell record and both SBOMs
+    ingest(
+        ctx,
+        ZOOKEEPER,
+        &[
+            "advisories/CVE-2023-44981.cve.json",
+            "advisories/GHSA-7286-pgfv-vxvh.json",
+            &format!("advisories/{ZOOKEEPER_WITHDRAWN}.json"),
+        ],
+    )
+    .await?;
+    let base = ingest_sbom(ctx, ZOOKEEPER, "sbom_3_4_14.cdx.json").await?;
+    let build = ingest_sbom(ctx, ZOOKEEPER, "sbom_3_4_14_rhlw_00001.cdx.json").await?;
+    let app = caller(ctx).await?;
+    let record: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/advisory?q={ZOOKEEPER_WITHDRAWN}"))
+                .to_request(),
+        )
+        .await;
+
+    // When CVE-2023-44981 is read
+    let advisories = vulnerability_advisories(&app, ZOOKEEPER_CVE).await;
+    let identifiers = advisories
+        .iter()
+        .filter_map(|advisory| advisory["identifier"].as_str())
+        .collect::<Vec<_>>();
+
+    // Then it still lists the withdrawn record once, next to its direct advisories
+    assert_eq!(
+        identifiers
+            .iter()
+            .filter(|id| **id == ZOOKEEPER_WITHDRAWN)
+            .count(),
+        1,
+        "{identifiers:?}"
+    );
+    assert!(identifiers.contains(&ZOOKEEPER_CVE), "{identifiers:?}");
+    assert!(
+        identifiers.contains(&"GHSA-7286-pgfv-vxvh"),
+        "{identifiers:?}"
+    );
+    // And the link identifies the withdrawn advisory, as a related advisory only
+    let related = advisories
+        .iter()
+        .find(|advisory| advisory["identifier"] == ZOOKEEPER_WITHDRAWN)
+        .unwrap_or_else(|| panic!("{ZOOKEEPER_WITHDRAWN} missing"));
+    assert_eq!(related["uuid"], record["items"][0]["uuid"]);
+    assert_eq!(related["withdrawn"], "2026-12-01T19:45:56Z");
+    assert_eq!(related["scores"], Value::Array(vec![]));
+    assert_eq!(related["sboms"], Value::Array(vec![]));
+    assert_eq!(related["purls"], serde_json::json!({}));
+
+    // When the installed build and the upstream base are read
+    let build_findings = sbom_findings(&app, &build).await;
+    let base_findings = sbom_findings(&app, &base).await;
+
+    // Then the withdrawn record does not clear CVE-2023-44981 on the build it published
+    assert_eq!(
+        build_findings.packages(ZOOKEEPER_CVE),
+        set(["3.4.14.rhlw-00001"])
+    );
+    assert_eq!(sbom_list_count(&app, &build).await, 1);
+    assert_eq!(
+        package_findings(
+            &app,
+            "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14.rhlw-00001"
+        )
+        .await,
+        expected([(ZOOKEEPER_CVE, &[][..])])
+    );
+    // And upstream 3.4.14 stays affected without being offered that build
+    assert_eq!(base_findings.packages(ZOOKEEPER_CVE), set(["3.4.14"]));
+    assert_eq!(base_findings.fixes(ZOOKEEPER_CVE), set([]));
+    assert_eq!(
+        package_findings(&app, "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14").await,
+        expected([(ZOOKEEPER_CVE, &[][..])])
+    );
 
     Ok(())
 }
