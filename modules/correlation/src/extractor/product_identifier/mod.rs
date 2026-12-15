@@ -206,7 +206,7 @@ impl Extractor for ProductIdentifierExtractor {
 
     /// Look up an advisory's exact values and CSAF globs in one query per identifier type.
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
@@ -643,7 +643,10 @@ mod test {
         let matches = ProductIdentifierExtractor
             .match_advisory(Uuid::parse_str(&advisory.id)?, &tx)
             .await?
+            .try_collect::<Vec<_>>()
+            .await?
             .into_iter()
+            .flatten()
             .filter(|m| m.node.sbom_id == sbom_id)
             .map(|m| {
                 (
@@ -839,7 +842,10 @@ mod test {
         let mut matches = ProductIdentifierExtractor
             .match_advisory(advisory_id, &tx)
             .await?
+            .try_collect::<Vec<_>>()
+            .await?
             .into_iter()
+            .flatten()
             .filter(|m| m.assertion.vulnerability_id == "test-vulnerability")
             .map(|m| (m.node.node_id, m.assertion.matched_value.identifier))
             .collect::<Vec<_>>();

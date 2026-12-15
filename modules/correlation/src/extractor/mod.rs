@@ -133,7 +133,7 @@ pub fn indexed(components: &[Vec<IdentifierRef>]) -> impl Iterator<Item = (usize
         .flat_map(|(component, identifiers)| identifiers.iter().map(move |id| (component, id)))
 }
 
-/// An SBOM node matching an assertion, found by [`Extractor::advisory_matches`].
+/// An SBOM node matching an assertion, found by [`Extractor::match_advisory`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct NodeMatch {
     pub node: NodeRef,
@@ -212,27 +212,11 @@ pub trait Extractor: Send + Sync {
     }
 
     /// Find SBOM nodes matching the assertions of an advisory.
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         _advisory_id: Uuid,
         _tx: &'a DatabaseTransaction,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         Ok(Box::pin(futures_util::stream::empty()))
-    }
-
-    #[cfg(test)]
-    async fn match_advisory(
-        &self,
-        advisory_id: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
-        use futures_util::TryStreamExt;
-        self.advisory_matches(advisory_id, tx)
-            .await?
-            .try_fold(Vec::new(), |mut all, group| async {
-                all.extend(group);
-                Ok(all)
-            })
-            .await
     }
 }

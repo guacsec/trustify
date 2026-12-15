@@ -220,7 +220,7 @@ impl Extractors {
         lock_revision(tx).await?;
         let mut streams = Vec::new();
         for extractor in &self.extractors {
-            let mut stream = extractor.advisory_matches(advisory_id, tx).await?;
+            let mut stream = extractor.match_advisory(advisory_id, tx).await?;
             let next = next_advisory_node(&mut stream).await?;
             streams.push((stream, next));
         }

@@ -172,7 +172,7 @@ impl Extractor for FailingExtractor {
         Ok(vec![])
     }
 
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         _: Uuid,
         tx: &'a DatabaseTransaction,
@@ -289,7 +289,7 @@ impl Extractor for PausedExtractor {
         Ok(vec![])
     }
 
-    async fn advisory_matches<'a>(
+    async fn match_advisory<'a>(
         &'a self,
         _: Uuid,
         _: &'a DatabaseTransaction,
