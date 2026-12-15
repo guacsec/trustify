@@ -73,14 +73,16 @@ pub(crate) async fn discover<C: Claims + CompactJson>(
     );
 
     let keys = openid::jwks_insecure(&http, config.jwks_uri.clone()).await?;
-    Ok(Client::new(
+    let mut client = Client::new(
         config.into(),
         client_id,
         client_secret,
         None,
         http,
         Some(keys),
-    ))
+    );
+    client.allow_insecure_endpoints();
+    Ok(client)
 }
 
 #[cfg(all(test, feature = "actix"))]
