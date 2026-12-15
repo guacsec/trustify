@@ -1,101 +1,275 @@
-# lightwell_flavor_qualifier_guava — `-jre` / `-android` flavours, builds that sort below their base, padded bases
+# lightwell_flavor_qualifier_guava — `-jre` / `-android` flavours and builds that sort below their base
 
-Guava publishes every release in two flavours, `X.Y.Z-jre` and `X.Y.Z-android`, and in Maven ordering the two interleave (`32.0.0-android < 32.0.0-jre`). Upstream GHSA ranges use the `-android` fix (`fixed: 32.0.0-android`), and most `-jre` LW advisories use `introduced: "0"`, so their range also covers every `-android` version. This scenario pins down that LW builds of one flavour are **never** recommended for the other flavour. It also covers the flavoured build shape `X.Y.Z.jre-rhlw-N`. When the last component is non-zero, Maven sorts that build **below** its base (`33.2.1.jre-rhlw-00001 < 33.2.1-jre`, `30.1.1.android-rhlw-00002 < 30.1.1-android`). It also covers padded bases (`19.0` → `19.0.0.rhlw-00001`, `28.2-jre` → `28.2.0.jre-rhlw-00001`).
+`com.google.guava:guava` advisories cover flavourless bases (`19.0`, `20.0`), `-jre` bases and one `-android` base. The builds use a dotted qualifier (`33.2.1.jre-rhlw-00001`), which Maven sorts **below** the hyphenated base `33.2.1-jre`. Bases and builds are therefore matched by string, and builds on a base are ordered by their rhlw number. Strict base also settles the flavour question: a `-jre` build is only ever offered to its exact `-jre` base.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
 
 ## Data
-Lightwell advisories for `com.google.guava/guava`, vendored verbatim from `lightwell-osv` commit `5ed9e38` (2026-12-10). Ecosystem: `Red Hat Lightwell:Maven`.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-19a4c1f478f28da2` | 19.0 | `0` | `19.0.0.rhlw-00001` | CVE-2018-10237, CVE-2023-2976, CVE-2026-102554 |
-| `RHLW-2026-2659983f02741e63` | 20.0 | `20.0` | `20.0.0.rhlw-00001` | CVE-2018-10237, CVE-2023-2976, CVE-2026-102554 |
-| `RHLW-2026-ec31891abee5e153` | 28.2-jre | `28.2-jre` | `28.2.0.jre-rhlw-00001` | CVE-2023-2976, CVE-2026-102554 |
-| `RHLW-2026-5c305d26ad407498` | 30.1.1-android | `30.1.1.android` | `30.1.1.android-rhlw-00001` | CVE-2023-2976 |
-| `RHLW-2026-650b83ecb6900404` | 30.1.1-android | `30.1.1.android` | `30.1.1.android-rhlw-00002` | CVE-2023-2976 |
-| `RHLW-2026-027c7c2e848a6613` | 32.0.0-jre | `0` | `32.0.0.jre-rhlw-00001` | CVE-2026-102554 |
-| `RHLW-2026-beae96651cf48d01` | 32.0.1-jre | `0` | `32.0.1.jre-rhlw-00001` | CVE-2026-102554 |
-| `RHLW-2026-688eb055fb69a082` | 32.1.2-jre | `0` | `32.1.2.jre-rhlw-00001` | CVE-2026-102554 |
-| `RHLW-2026-a17aafb21bdd3161` | 33.2.1-jre | `33.2.1.jre` | `33.2.1.jre-rhlw-00001` | CVE-2026-102554 |
-| `RHLW-2026-739102fc575f2927` | 33.3.1-jre | `0` | `33.3.1.jre-rhlw-00001` | CVE-2026-102554 |
-| `RHLW-2026-5a7d550c5b5ddb59` | 33.5.0-jre | `0` | `33.5.0.jre-rhlw-00001` | CVE-2026-102554 |
+| `RHLW-2026-19a4c1f478f28da2` | `19.0` | `19.0.0.rhlw-00001` | CVE-2018-10237, CVE-2023-2976, CVE-2026-102554 | — |
+| `RHLW-2026-2659983f02741e63` | `20.0` | `20.0.0.rhlw-00001` | CVE-2018-10237, CVE-2023-2976, CVE-2026-102554 | — |
+| `RHLW-2026-ec31891abee5e153` | `28.2-jre` | `28.2.0.jre-rhlw-00001` | CVE-2023-2976, CVE-2026-102554 | — |
+| `RHLW-2026-5c305d26ad407498` | `30.1.1-android` | `30.1.1.android-rhlw-00001` | CVE-2023-2976 | — |
+| `RHLW-2026-650b83ecb6900404` | `30.1.1-android` | `30.1.1.android-rhlw-00002` | CVE-2023-2976 | — |
+| `RHLW-2026-027c7c2e848a6613` | `32.0.0-jre` | `32.0.0.jre-rhlw-00001` | CVE-2026-102554 | — |
+| `RHLW-2026-beae96651cf48d01` | `32.0.1-jre` | `32.0.1.jre-rhlw-00001` | CVE-2026-102554 | — |
+| `RHLW-2026-688eb055fb69a082` | `32.1.2-jre` | `32.1.2.jre-rhlw-00001` | CVE-2026-102554 | — |
+| `RHLW-2026-a17aafb21bdd3161` | `33.2.1-jre` | `33.2.1.jre-rhlw-00001` | CVE-2026-102554 | — |
+| `RHLW-2026-739102fc575f2927` | `33.3.1-jre` | `33.3.1.jre-rhlw-00001` | CVE-2026-102554 | — |
+| `RHLW-2026-5a7d550c5b5ddb59` | `33.5.0-jre` | `33.5.0.jre-rhlw-00001` | CVE-2026-102554 | — |
 
-Upstream CVE/GHSA advisories (vendored as `CVE-*.cve.json` from cvelistV5 + `GHSA-*.json` from github/advisory-database):
+Upstream advisories (decide affected / not affected):
 
-| CVE | upstream fix bounds for `guava` | Upstream advisory files |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2018-10237 | `maven/com.google.guava/guava` | `[11.0, 24.1.1-android)` | `24.1.1-android` | `advisories/CVE-2018-10237.cve.json`, `advisories/GHSA-mvr2-9pj6-7w5j.json` |
+| CVE-2020-8908 | `maven/com.google.guava/guava` | `[0, 32.0.0-android)` | `32.0.0-android` | `advisories/CVE-2020-8908.cve.json`, `advisories/GHSA-5mg8-w23w-74h3.json` |
+| CVE-2023-2976 | `maven/com.google.guava/guava` | `[1.0, 32.0.0-android)` | `32.0.0-android` | `advisories/CVE-2023-2976.cve.json`, `advisories/GHSA-7g45-4rm6-3mm3.json` |
+| CVE-2026-102554 | `maven/com.google.guava/guava` | `[4.0, 33.7.2-android)` | `33.7.2-android` | `advisories/CVE-2026-102554.cve.json`, `advisories/GHSA-xxph-c9ww-hj94.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
 |---|---|---|
-| CVE-2018-10237 | `24.1.1-android` | `advisories/CVE-2018-10237.cve.json`, `advisories/GHSA-mvr2-9pj6-7w5j.json` |
-| CVE-2020-8908 | `32.0.0-android` | `advisories/CVE-2020-8908.cve.json`, `advisories/GHSA-5mg8-w23w-74h3.json` |
-| CVE-2023-2976 | `32.0.0-android` | `advisories/CVE-2023-2976.cve.json`, `advisories/GHSA-7g45-4rm6-3mm3.json` |
-| CVE-2026-102554 | `33.7.2-android` | `advisories/CVE-2026-102554.cve.json`, `advisories/GHSA-xxph-c9ww-hj94.json` |
+| CVE-2018-10237 | none → unknown | GHSA-mvr2-9pj6-7w5j: 5.9 medium (3.1) |
+| CVE-2020-8908 | 3.3 low (3.1) | CVE-2020-8908: 3.3 low (3.1)<br>GHSA-5mg8-w23w-74h3: 3.3 low (3.1) |
+| CVE-2023-2976 | 5.5 medium (3.1) | CVE-2023-2976: 5.5 medium (3.1), 5.5 medium (3.1)<br>GHSA-7g45-4rm6-3mm3: 5.5 medium (3.1) |
+| CVE-2026-102554 | 8.2 high (4.0) | CVE-2026-102554: 8.2 high (4.0)<br>GHSA-xxph-c9ww-hj94: 5.9 medium (3.1), 8.2 high (4.0) |
 
-Version ordering (Maven): `19.0` < `19.0.0.rhlw-00001` < `24.1.1-android` < `28.2-jre` < `28.2.0.jre-rhlw-00001` < `30.1.1.android` < `30.1.1.android-rhlw-00001` < `30.1.1.android-rhlw-00002` < `30.1.1-android` < `30.1.1-jre` < `32.0.0-android` < `32.0.0-jre` < `32.0.0.jre-rhlw-00001` < `33.2.1.jre` < `33.2.1.jre-rhlw-00001` < `33.2.1-jre` < `33.7.2-android` < `33.7.2-jre`.
+Version ordering for `maven/com.google.guava/guava` (Maven): `19.0` < `19.0.0.rhlw-00001` < `20.0` < `20.0.0.rhlw-00001` < `28.2-jre` < `28.2.0.jre-rhlw-00001` < `30.1.1.android-rhlw-00001` < `30.1.1.android-rhlw-00002` < `30.1.1-android` < `30.1.1-jre` < `32.0.0-android` < `32.0.0-jre` < `32.0.0.jre-rhlw-00001` < `32.0.1.jre-rhlw-00001` < `32.0.1-jre` < `32.1.2.jre-rhlw-00001` < `32.1.2-jre` < `33.2.1.jre-rhlw-00001` < `33.2.1-jre` < `33.3.1.jre-rhlw-00001` < `33.3.1-jre` < `33.5.0-jre` < `33.5.0.jre-rhlw-00001` < `33.7.2-jre`.
 
-Flavour of a version: `-jre` / `-android` on a base, `.jre-rhlw-N` / `.android-rhlw-N` on a build. `19.0` and `20.0` predate the split (22.0) and have no flavour.
+## SBOMs
 
-**Maven quirk.** For `X.Y.Z-flavour` with Z ≠ 0, the build `X.Y.Z.flavour-rhlw-N` sorts *below* the base: the string item `flavour` loses to the `-flavour` sub-list. With trailing zeros, the zeros are trimmed from the base and the build sorts above it (`32.0.0-jre < 32.0.0.jre-rhlw-00001`). Bases affected: `30.1.1-android`, `32.0.1-jre`, `32.1.2-jre`, `33.2.1-jre`, `33.3.1-jre`. For these, the base is **not** inside its own `[introduced, fixed)` range. It counts as affected only through the advisory's `versions: [base]` / `backport_base_version`. Confirmed with lightwell-osv `tools/check_ranges.py` (`maven_cmp`, `in_range`: `33.2.1-jre` is not inside `[33.2.1.jre, 33.2.1.jre-rhlw-00001)`). Trustify's `mavenver_cmp` SQL uses its own qualifier heuristic (see `modules/ingestor/tests/version/mavenver.rs`) and has not been checked against these shapes.
-
-SBOMs — one component per file, CDX only:
-
-| SBOM file | Component | Purpose |
-|---|---|---|
-| `sbom_19_0.cdx.json` | `guava-19_0` | Flavourless padded base — backport `19.0.0.rhlw-00001`, plus `-jre` upgrades through their `introduced: 0` ranges |
-| `sbom_19_0_0_rhlw_00001.cdx.json` | `guava-19_0_0_rhlw_00001` | Padded build — Applied |
-| `sbom_28_2_jre.cdx.json` | `guava-28_2_jre` | Padded flavoured base (`28.2-jre` → `28.2.0.jre-rhlw-00001`) |
-| `sbom_28_2_0_jre_rhlw_00001.cdx.json` | `guava-28_2_0_jre_rhlw_00001` | Padded flavoured build — Applied; later `-jre` builds still cover it for CVE-2026-102554 |
-| `sbom_30_1_1_android.cdx.json` | `guava-30_1_1_android` | `-android` base, two builds, `introduced: 30.1.1.android` (OSGi form) |
-| `sbom_30_1_1_android_rhlw_00001.cdx.json` | `guava-30_1_1_android_rhlw_00001` | Lower build on its base — recommended `00002` (cumulative) |
-| `sbom_30_1_1_android_rhlw_00002.cdx.json` | `guava-30_1_1_android_rhlw_00002` | Top `-android` build — Applied; **no `-jre` builds** for CVE-2026-102554 |
-| `sbom_30_1_1_jre.cdx.json` | `guava-30_1_1_jre` | Not a base, `-jre` — upgrade to the `-jre` builds only |
-| `sbom_32_0_0_android.cdx.json` | `guava-32_0_0_android` | Not a base, `-android`, inside every `-jre` `[0, …)` range — **flavour mix-up guard** |
-| `sbom_32_0_0_jre.cdx.json` | `guava-32_0_0_jre` | `-jre` base, also covered by later `-jre` ranges |
-| `sbom_33_2_1_jre.cdx.json` | `guava-33_2_1_jre` | `-jre` base whose build sorts **below** it; `introduced: 33.2.1.jre` (OSGi form) |
-| `sbom_33_2_1_jre_rhlw_00001.cdx.json` | `guava-33_2_1_jre_rhlw_00001` | Build that sorts below its base — still Applied (identified by `remediated_version`) |
-| `sbom_33_7_2_jre.cdx.json` | `guava-33_7_2_jre` | Above every LW range; upstream fixed (`33.7.2-jre > 33.7.2-android`) |
-
-## Expected — Remediation report + Vulnerabilities tab
-
- - Generated with `tools/lightwell-core.js` in the default `lw-range` mode (see `tools/README.md` and `lightwell_CLARIFICATION.md` §7), then hand-checked. **Plus the flavour rule**, applied before running the core: an LW advisory whose base has a flavour is ignored for an installed version of the *other* flavour. Flavourless versions and advisories are never filtered. The core and `lightwell-explorer.html` do not implement this rule yet, so `node tools/check-lightwell-core.mjs` reports the four `-android` rows as FAIL (their `CVE-2026-102554.lw_fixed` gets the `-jre` builds). That is expected until the rule is added.
- - `lw_fixed`: an LW build is listed when the installed version **is** the advisory's base (backport, blue) or lies in its `[introduced, fixed)` range (upgrade, green); later builds on a base carry earlier fixes.
- - Remediation report is backport-only: `recommended` only when the installed version is on a base (or is a lower build on it).
-
-| Version | LW base | Remediation report | Vulnerabilities tab |
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| `19.0` | `19.0` | `19.0.0.rhlw-00001` (`recommended`) | <ul><li>`CVE-2018-10237` `affected` → `lw_fixed: [19.0.0.rhlw-00001 🔵]` + `upstream_fixed: [24.1.1-android]`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: [19.0.0.rhlw-00001 🔵]` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [19.0.0.rhlw-00001 🔵, 32.0.0.jre-rhlw-00001 🟢, 32.0.1.jre-rhlw-00001 🟢, 32.1.2.jre-rhlw-00001 🟢, 33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `19.0.0.rhlw-00001` | `19.0` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [24.1.1-android]`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `fixed` (Applied) → `lw_fixed: [32.0.0.jre-rhlw-00001 🟢, 32.0.1.jre-rhlw-00001 🟢, 32.1.2.jre-rhlw-00001 🟢, 33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `28.2-jre` | `28.2-jre` | `28.2.0.jre-rhlw-00001` (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: [28.2.0.jre-rhlw-00001 🔵]` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [28.2.0.jre-rhlw-00001 🔵, 32.0.0.jre-rhlw-00001 🟢, 32.0.1.jre-rhlw-00001 🟢, 32.1.2.jre-rhlw-00001 🟢, 33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `28.2.0.jre-rhlw-00001` | `28.2-jre` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `fixed` (Applied) → `lw_fixed: [32.0.0.jre-rhlw-00001 🟢, 32.0.1.jre-rhlw-00001 🟢, 32.1.2.jre-rhlw-00001 🟢, 33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `30.1.1-android` | `30.1.1-android` | `30.1.1.android-rhlw-00002` (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: [30.1.1.android-rhlw-00001 🔵, 30.1.1.android-rhlw-00002 🔵]` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `30.1.1.android-rhlw-00001` | `30.1.1-android` | `30.1.1.android-rhlw-00002` (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied) → `lw_fixed: [30.1.1.android-rhlw-00002 🟢]` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `30.1.1.android-rhlw-00002` | `30.1.1-android` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied) → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `30.1.1-jre` | — | `none` | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [32.0.0.jre-rhlw-00001 🟢, 32.0.1.jre-rhlw-00001 🟢, 32.1.2.jre-rhlw-00001 🟢, 33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `32.0.0-android` | — | `none` | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `32.0.0-jre` | `32.0.0-jre` | `32.0.0.jre-rhlw-00001` (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [32.0.0.jre-rhlw-00001 🔵, 32.0.1.jre-rhlw-00001 🟢, 32.1.2.jre-rhlw-00001 🟢, 33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `33.2.1-jre` | `33.2.1-jre` | `33.2.1.jre-rhlw-00001` (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [33.2.1.jre-rhlw-00001 🔵, 33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `33.2.1.jre-rhlw-00001` | `33.2.1-jre` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-102554` `fixed` (Applied) → `lw_fixed: [33.3.1.jre-rhlw-00001 🟢, 33.5.0.jre-rhlw-00001 🟢]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
-| `33.7.2-jre` | — | `none` | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-102554` `fixed` (Fixed (upstream)) → `lw_fixed: []` + `upstream_fixed: []`</li></ul> |
+| `sbom_19_0.cdx.json` | `guava-19_0` | `pkg:maven/com.google.guava/guava@19.0` | Flavourless base: `19.0.0.rhlw-00001` fixes 3 CVEs (padded base); CVE-2020-8908 unremediated |
+| `sbom_19_0_0_rhlw_00001.cdx.json` | `guava-19_0_0_rhlw_00001` | `pkg:maven/com.google.guava/guava@19.0.0.rhlw-00001` | Build: 3 CVEs Applied, CVE-2020-8908 affected by upstream |
+| `sbom_28_2_jre.cdx.json` | `guava-28_2_jre` | `pkg:maven/com.google.guava/guava@28.2-jre` | `-jre` base: `28.2.0.jre-rhlw-00001` fixes 2 CVEs |
+| `sbom_28_2_0_jre_rhlw_00001.cdx.json` | `guava-28_2_0_jre_rhlw_00001` | `pkg:maven/com.google.guava/guava@28.2.0.jre-rhlw-00001` | Build: 2 CVEs Applied |
+| `sbom_30_1_1_android.cdx.json` | `guava-30_1_1_android` | `pkg:maven/com.google.guava/guava@30.1.1-android` | `-android` base: `30.1.1.android-rhlw-00001` for CVE-2023-2976 (lowest of two rebuilds) |
+| `sbom_30_1_1_android_rhlw_00001.cdx.json` | `guava-30_1_1_android_rhlw_00001` | `pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001` | First android build: CVE-2023-2976 Applied |
+| `sbom_30_1_1_android_rhlw_00002.cdx.json` | `guava-30_1_1_android_rhlw_00002` | `pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002` | Rebuild: CVE-2023-2976 Applied |
+| `sbom_30_1_1_jre.cdx.json` | `guava-30_1_1_jre` | `pkg:maven/com.google.guava/guava@30.1.1-jre` | Same number, other flavour: Not a base: status and fixes from upstream only, no Lightwell build |
+| `sbom_32_0_0_android.cdx.json` | `guava-32_0_0_android` | `pkg:maven/com.google.guava/guava@32.0.0-android` | Not a base (only `32.0.0-jre` is): upstream only |
+| `sbom_32_0_0_jre.cdx.json` | `guava-32_0_0_jre` | `pkg:maven/com.google.guava/guava@32.0.0-jre` | `-jre` base: `32.0.0.jre-rhlw-00001` for CVE-2026-102554 |
+| `sbom_33_2_1_jre.cdx.json` | `guava-33_2_1_jre` | `pkg:maven/com.google.guava/guava@33.2.1-jre` | `-jre` base whose build sorts below it: `33.2.1.jre-rhlw-00001` for CVE-2026-102554 |
+| `sbom_33_2_1_jre_rhlw_00001.cdx.json` | `guava-33_2_1_jre_rhlw_00001` | `pkg:maven/com.google.guava/guava@33.2.1.jre-rhlw-00001` | Build: Applied |
+| `sbom_33_7_2_jre.cdx.json` | `guava-33_7_2_jre` | `pkg:maven/com.google.guava/guava@33.7.2-jre` | Upstream fixed for every CVE |
 
-🔵 backport (installed version is the advisory's base) · 🟢 upgrade (installed version inside the advisory's range)
+## Expected — per component
+
+| Version | LW base | Remediation report | Vulnerabilities |
+|---|---|---|---|
+| `19.0` | `19.0` | `19.0.0.rhlw-00001` fixes CVE-2018-10237, CVE-2023-2976, CVE-2026-102554 (`recommended`) | <ul><li>`CVE-2018-10237` `affected` → `lw_fixed: [19.0.0.rhlw-00001]` + `upstream_fixed: [24.1.1-android]`</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: [19.0.0.rhlw-00001]` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [19.0.0.rhlw-00001]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `19.0.0.rhlw-00001` | `19.0` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Applied)</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied)</li><li>`CVE-2026-102554` `fixed` (Applied)</li></ul> |
+| `28.2-jre` | `28.2-jre` | `28.2.0.jre-rhlw-00001` fixes CVE-2023-2976, CVE-2026-102554 (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: [28.2.0.jre-rhlw-00001]` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [28.2.0.jre-rhlw-00001]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `28.2.0.jre-rhlw-00001` | `28.2-jre` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied)</li><li>`CVE-2026-102554` `fixed` (Applied)</li></ul> |
+| `30.1.1-android` | `30.1.1-android` | `30.1.1.android-rhlw-00001` fixes CVE-2023-2976 (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: [30.1.1.android-rhlw-00001]` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `30.1.1.android-rhlw-00001` | `30.1.1-android` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied)</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `30.1.1.android-rhlw-00002` | `30.1.1-android` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `fixed` (Applied)</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `30.1.1-jre` | — | `none` | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2023-2976` `affected` → `lw_fixed: []` + `upstream_fixed: [32.0.0-android]`</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `32.0.0-android` | — | `none` | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream))</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream))</li><li>`CVE-2026-102554` `affected` → `lw_fixed: []` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `32.0.0-jre` | `32.0.0-jre` | `32.0.0.jre-rhlw-00001` fixes CVE-2026-102554 (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream))</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream))</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [32.0.0.jre-rhlw-00001]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `33.2.1-jre` | `33.2.1-jre` | `33.2.1.jre-rhlw-00001` fixes CVE-2026-102554 (`recommended`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream))</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream))</li><li>`CVE-2026-102554` `affected` → `lw_fixed: [33.2.1.jre-rhlw-00001]` + `upstream_fixed: [33.7.2-android]`</li></ul> |
+| `33.2.1.jre-rhlw-00001` | `33.2.1-jre` | `Applied` (`applied`) | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream))</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream))</li><li>`CVE-2026-102554` `fixed` (Applied)</li></ul> |
+| `33.7.2-jre` | — | `none` | <ul><li>`CVE-2018-10237` `fixed` (Fixed (upstream))</li><li>`CVE-2020-8908` `fixed` (Fixed (upstream))</li><li>`CVE-2023-2976` `fixed` (Fixed (upstream))</li><li>`CVE-2026-102554` `fixed` (Fixed (upstream))</li></ul> |
+
+## Expected — UI pages
+
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_19_0.cdx.json` | 4 (1 high, 2 medium, 1 low) |
+| `sbom_19_0_0_rhlw_00001.cdx.json` | 1 (1 low) |
+| `sbom_28_2_jre.cdx.json` | 3 (1 high, 1 medium, 1 low) |
+| `sbom_28_2_0_jre_rhlw_00001.cdx.json` | 1 (1 low) |
+| `sbom_30_1_1_android.cdx.json` | 3 (1 high, 1 medium, 1 low) |
+| `sbom_30_1_1_android_rhlw_00001.cdx.json` | 2 (1 high, 1 low) |
+| `sbom_30_1_1_android_rhlw_00002.cdx.json` | 2 (1 high, 1 low) |
+| `sbom_30_1_1_jre.cdx.json` | 3 (1 high, 1 medium, 1 low) |
+| `sbom_32_0_0_android.cdx.json` | 1 (1 high) |
+| `sbom_32_0_0_jre.cdx.json` | 1 (1 high) |
+| `sbom_33_2_1_jre.cdx.json` | 1 (1 high) |
+| `sbom_33_2_1_jre_rhlw_00001.cdx.json` | 0 (0) |
+| `sbom_33_7_2_jre.cdx.json` | 0 (0) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_19_0.cdx.json` | `19.0` | 4 (1 high, 1 medium, 1 low, 1 unknown) | 4 |
+| `sbom_19_0_0_rhlw_00001.cdx.json` | `19.0.0.rhlw-00001` | 1 (1 low) | 1 |
+| `sbom_28_2_jre.cdx.json` | `28.2-jre` | 3 (1 high, 1 medium, 1 low) | 3 |
+| `sbom_28_2_0_jre_rhlw_00001.cdx.json` | `28.2.0.jre-rhlw-00001` | 1 (1 low) | 1 |
+| `sbom_30_1_1_android.cdx.json` | `30.1.1-android` | 3 (1 high, 1 medium, 1 low) | 3 |
+| `sbom_30_1_1_android_rhlw_00001.cdx.json` | `30.1.1.android-rhlw-00001` | 2 (1 high, 1 low) | 2 |
+| `sbom_30_1_1_android_rhlw_00002.cdx.json` | `30.1.1.android-rhlw-00002` | 2 (1 high, 1 low) | 2 |
+| `sbom_30_1_1_jre.cdx.json` | `30.1.1-jre` | 3 (1 high, 1 medium, 1 low) | 3 |
+| `sbom_32_0_0_android.cdx.json` | `32.0.0-android` | 1 (1 high) | 1 |
+| `sbom_32_0_0_jre.cdx.json` | `32.0.0-jre` | 1 (1 high) | 1 |
+| `sbom_33_2_1_jre.cdx.json` | `33.2.1-jre` | 1 (1 high) | 1 |
+| `sbom_33_2_1_jre_rhlw_00001.cdx.json` | `33.2.1.jre-rhlw-00001` | 0 (0) | 0 |
+| `sbom_33_7_2_jre.cdx.json` | `33.7.2-jre` | 0 (0) | 0 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_19_0.cdx.json` | 4 (3 medium, 1 low) | CVE-2018-10237 | 5.9 medium (3.1, GHSA-mvr2-9pj6-7w5j) | GHSA-mvr2-9pj6-7w5j | RHLW-2026-19a4c1f478f28da2 | 1 | 1 | `19.0`: vendor `19.0.0.rhlw-00001`, upstream `24.1.1-android` |
+|  |  | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `19.0`: vendor —, upstream `32.0.0-android` |
+|  |  | CVE-2023-2976 | 5.5 medium (3.1, GHSA-7g45-4rm6-3mm3) | GHSA-7g45-4rm6-3mm3 | RHLW-2026-19a4c1f478f28da2 | 1 | 1 | `19.0`: vendor `19.0.0.rhlw-00001`, upstream `32.0.0-android` |
+|  |  | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | RHLW-2026-19a4c1f478f28da2 | 1 | 1 | `19.0`: vendor `19.0.0.rhlw-00001`, upstream `33.7.2-android` |
+| `sbom_19_0_0_rhlw_00001.cdx.json` | 1 (1 low) | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `19.0.0.rhlw-00001`: vendor —, upstream `32.0.0-android` |
+| `sbom_28_2_jre.cdx.json` | 3 (2 medium, 1 low) | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `28.2-jre`: vendor —, upstream `32.0.0-android` |
+|  |  | CVE-2023-2976 | 5.5 medium (3.1, GHSA-7g45-4rm6-3mm3) | GHSA-7g45-4rm6-3mm3 | RHLW-2026-ec31891abee5e153 | 1 | 1 | `28.2-jre`: vendor `28.2.0.jre-rhlw-00001`, upstream `32.0.0-android` |
+|  |  | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | RHLW-2026-ec31891abee5e153 | 1 | 1 | `28.2-jre`: vendor `28.2.0.jre-rhlw-00001`, upstream `33.7.2-android` |
+| `sbom_28_2_0_jre_rhlw_00001.cdx.json` | 1 (1 low) | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `28.2.0.jre-rhlw-00001`: vendor —, upstream `32.0.0-android` |
+| `sbom_30_1_1_android.cdx.json` | 3 (2 medium, 1 low) | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `30.1.1-android`: vendor —, upstream `32.0.0-android` |
+|  |  | CVE-2023-2976 | 5.5 medium (3.1, GHSA-7g45-4rm6-3mm3) | GHSA-7g45-4rm6-3mm3 | RHLW-2026-5c305d26ad407498, RHLW-2026-650b83ecb6900404 | 1 | 1 | `30.1.1-android`: vendor `30.1.1.android-rhlw-00001`, upstream `32.0.0-android` |
+|  |  | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | — | 1 | 1 | `30.1.1-android`: vendor —, upstream `33.7.2-android` |
+| `sbom_30_1_1_android_rhlw_00001.cdx.json` | 2 (1 medium, 1 low) | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `30.1.1.android-rhlw-00001`: vendor —, upstream `32.0.0-android` |
+|  |  | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | — | 1 | 1 | `30.1.1.android-rhlw-00001`: vendor —, upstream `33.7.2-android` |
+| `sbom_30_1_1_android_rhlw_00002.cdx.json` | 2 (1 medium, 1 low) | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `30.1.1.android-rhlw-00002`: vendor —, upstream `32.0.0-android` |
+|  |  | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | — | 1 | 1 | `30.1.1.android-rhlw-00002`: vendor —, upstream `33.7.2-android` |
+| `sbom_30_1_1_jre.cdx.json` | 3 (2 medium, 1 low) | CVE-2020-8908 | 3.3 low (3.1, GHSA-5mg8-w23w-74h3) | GHSA-5mg8-w23w-74h3 | — | 1 | 1 | `30.1.1-jre`: vendor —, upstream `32.0.0-android` |
+|  |  | CVE-2023-2976 | 5.5 medium (3.1, GHSA-7g45-4rm6-3mm3) | GHSA-7g45-4rm6-3mm3 | — | 1 | 1 | `30.1.1-jre`: vendor —, upstream `32.0.0-android` |
+|  |  | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | — | 1 | 1 | `30.1.1-jre`: vendor —, upstream `33.7.2-android` |
+| `sbom_32_0_0_android.cdx.json` | 1 (1 medium) | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | — | 1 | 1 | `32.0.0-android`: vendor —, upstream `33.7.2-android` |
+| `sbom_32_0_0_jre.cdx.json` | 1 (1 medium) | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | RHLW-2026-027c7c2e848a6613 | 1 | 1 | `32.0.0-jre`: vendor `32.0.0.jre-rhlw-00001`, upstream `33.7.2-android` |
+| `sbom_33_2_1_jre.cdx.json` | 1 (1 medium) | CVE-2026-102554 | 5.9 medium (3.1, GHSA-xxph-c9ww-hj94) | GHSA-xxph-c9ww-hj94 | RHLW-2026-a17aafb21bdd3161 | 1 | 1 | `33.2.1-jre`: vendor `33.2.1.jre-rhlw-00001`, upstream `33.7.2-android` |
+| `sbom_33_2_1_jre_rhlw_00001.cdx.json` | 0 | — | | | | | | |
+| `sbom_33_7_2_jre.cdx.json` | 0 | — | | | | | | |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/com.google.guava/guava@19.0` | 4 (1 high, 1 medium, 1 low, 1 unknown) | 4 |
+| `pkg:maven/com.google.guava/guava@19.0.0.rhlw-00001` | 1 (1 low) | 1 |
+| `pkg:maven/com.google.guava/guava@28.2-jre` | 3 (1 high, 1 medium, 1 low) | 3 |
+| `pkg:maven/com.google.guava/guava@28.2.0.jre-rhlw-00001` | 1 (1 low) | 1 |
+| `pkg:maven/com.google.guava/guava@30.1.1-android` | 3 (1 high, 1 medium, 1 low) | 3 |
+| `pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001` | 2 (1 high, 1 low) | 2 |
+| `pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002` | 2 (1 high, 1 low) | 2 |
+| `pkg:maven/com.google.guava/guava@30.1.1-jre` | 3 (1 high, 1 medium, 1 low) | 3 |
+| `pkg:maven/com.google.guava/guava@32.0.0-android` | 1 (1 high) | 1 |
+| `pkg:maven/com.google.guava/guava@32.0.0-jre` | 1 (1 high) | 1 |
+| `pkg:maven/com.google.guava/guava@33.2.1-jre` | 1 (1 high) | 1 |
+| `pkg:maven/com.google.guava/guava@33.2.1.jre-rhlw-00001` | 0 (0) | 0 |
+| `pkg:maven/com.google.guava/guava@33.7.2-jre` | 0 (0) | 0 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:maven/com.google.guava/guava@19.0` | CVE-2018-10237 | unknown | `19.0.0.rhlw-00001` | `24.1.1-android` |
+|  | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+|  | CVE-2023-2976 | 5.5 medium | `19.0.0.rhlw-00001` | `32.0.0-android` |
+|  | CVE-2026-102554 | 8.2 high | `19.0.0.rhlw-00001` | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@19.0.0.rhlw-00001` | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+| `pkg:maven/com.google.guava/guava@28.2-jre` | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+|  | CVE-2023-2976 | 5.5 medium | `28.2.0.jre-rhlw-00001` | `32.0.0-android` |
+|  | CVE-2026-102554 | 8.2 high | `28.2.0.jre-rhlw-00001` | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@28.2.0.jre-rhlw-00001` | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+| `pkg:maven/com.google.guava/guava@30.1.1-android` | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+|  | CVE-2023-2976 | 5.5 medium | `30.1.1.android-rhlw-00001` | `32.0.0-android` |
+|  | CVE-2026-102554 | 8.2 high | — | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001` | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+|  | CVE-2026-102554 | 8.2 high | — | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002` | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+|  | CVE-2026-102554 | 8.2 high | — | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@30.1.1-jre` | CVE-2020-8908 | 3.3 low | — | `32.0.0-android` |
+|  | CVE-2023-2976 | 5.5 medium | — | `32.0.0-android` |
+|  | CVE-2026-102554 | 8.2 high | — | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@32.0.0-android` | CVE-2026-102554 | 8.2 high | — | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@32.0.0-jre` | CVE-2026-102554 | 8.2 high | `32.0.0.jre-rhlw-00001` | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@33.2.1-jre` | CVE-2026-102554 | 8.2 high | `33.2.1.jre-rhlw-00001` | `33.7.2-android` |
+| `pkg:maven/com.google.guava/guava@33.2.1.jre-rhlw-00001` | none affected | | | |
+| `pkg:maven/com.google.guava/guava@33.7.2-jre` | none affected | | | |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2018-10237 | unknown | CVE-2018-10237 (CVE record), GHSA-mvr2-9pj6-7w5j (OSV) | RHLW-2026-19a4c1f478f28da2, RHLW-2026-2659983f02741e63 | `sbom_19_0.cdx.json` affected<br>`sbom_19_0_0_rhlw_00001.cdx.json` fixed |
+| CVE-2020-8908 | 3.3 low | CVE-2020-8908 (CVE record), GHSA-5mg8-w23w-74h3 (OSV) | — | `sbom_19_0.cdx.json` affected<br>`sbom_19_0_0_rhlw_00001.cdx.json` affected<br>`sbom_28_2_jre.cdx.json` affected<br>`sbom_28_2_0_jre_rhlw_00001.cdx.json` affected<br>`sbom_30_1_1_android.cdx.json` affected<br>`sbom_30_1_1_android_rhlw_00001.cdx.json` affected<br>`sbom_30_1_1_android_rhlw_00002.cdx.json` affected<br>`sbom_30_1_1_jre.cdx.json` affected |
+| CVE-2023-2976 | 5.5 medium | CVE-2023-2976 (CVE record), GHSA-7g45-4rm6-3mm3 (OSV) | RHLW-2026-19a4c1f478f28da2, RHLW-2026-2659983f02741e63, RHLW-2026-5c305d26ad407498, RHLW-2026-650b83ecb6900404, RHLW-2026-ec31891abee5e153 | `sbom_19_0.cdx.json` affected<br>`sbom_19_0_0_rhlw_00001.cdx.json` fixed<br>`sbom_28_2_jre.cdx.json` affected<br>`sbom_28_2_0_jre_rhlw_00001.cdx.json` fixed<br>`sbom_30_1_1_android.cdx.json` affected<br>`sbom_30_1_1_android_rhlw_00001.cdx.json` fixed<br>`sbom_30_1_1_android_rhlw_00002.cdx.json` fixed<br>`sbom_30_1_1_jre.cdx.json` affected |
+| CVE-2026-102554 | 8.2 high | CVE-2026-102554 (CVE record), GHSA-xxph-c9ww-hj94 (OSV) | RHLW-2026-027c7c2e848a6613, RHLW-2026-19a4c1f478f28da2, RHLW-2026-2659983f02741e63, RHLW-2026-5a7d550c5b5ddb59, RHLW-2026-688eb055fb69a082, RHLW-2026-739102fc575f2927, RHLW-2026-a17aafb21bdd3161, RHLW-2026-beae96651cf48d01, RHLW-2026-ec31891abee5e153 | `sbom_19_0.cdx.json` affected<br>`sbom_19_0_0_rhlw_00001.cdx.json` fixed<br>`sbom_28_2_jre.cdx.json` affected<br>`sbom_28_2_0_jre_rhlw_00001.cdx.json` fixed<br>`sbom_30_1_1_android.cdx.json` affected<br>`sbom_30_1_1_android_rhlw_00001.cdx.json` affected<br>`sbom_30_1_1_android_rhlw_00002.cdx.json` affected<br>`sbom_30_1_1_jre.cdx.json` affected<br>`sbom_32_0_0_android.cdx.json` affected<br>`sbom_32_0_0_jre.cdx.json` affected<br>`sbom_33_2_1_jre.cdx.json` affected<br>`sbom_33_2_1_jre_rhlw_00001.cdx.json` fixed |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **10** SBOMs with recommendations, **10** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_19_0.cdx.json` | 1 | 3 |
+| `sbom_19_0_0_rhlw_00001.cdx.json` | 1 | 3 |
+| `sbom_28_2_jre.cdx.json` | 1 | 2 |
+| `sbom_28_2_0_jre_rhlw_00001.cdx.json` | 1 | 2 |
+| `sbom_30_1_1_android.cdx.json` | 1 | 1 |
+| `sbom_30_1_1_android_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_30_1_1_android_rhlw_00002.cdx.json` | 1 | 1 |
+| `sbom_30_1_1_jre.cdx.json` | 0 | 0 |
+| `sbom_32_0_0_android.cdx.json` | 0 | 0 |
+| `sbom_32_0_0_jre.cdx.json` | 1 | 1 |
+| `sbom_33_2_1_jre.cdx.json` | 1 | 1 |
+| `sbom_33_2_1_jre_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_33_7_2_jre.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `19.0` | `19.0.0.rhlw-00001` | `RHLW-2026-19a4c1f478f28da2` | CVE-2018-10237, CVE-2023-2976, CVE-2026-102554 | `sbom_19_0.cdx.json` |
+| `19.0.0.rhlw-00001` | Applied | `RHLW-2026-19a4c1f478f28da2` | CVE-2018-10237, CVE-2023-2976, CVE-2026-102554 | `sbom_19_0_0_rhlw_00001.cdx.json` |
+| `28.2-jre` | `28.2.0.jre-rhlw-00001` | `RHLW-2026-ec31891abee5e153` | CVE-2023-2976, CVE-2026-102554 | `sbom_28_2_jre.cdx.json` |
+| `28.2.0.jre-rhlw-00001` | Applied | `RHLW-2026-ec31891abee5e153` | CVE-2023-2976, CVE-2026-102554 | `sbom_28_2_0_jre_rhlw_00001.cdx.json` |
+| `30.1.1-android` | `30.1.1.android-rhlw-00001` | `RHLW-2026-5c305d26ad407498` | CVE-2023-2976 | `sbom_30_1_1_android.cdx.json` |
+| `30.1.1.android-rhlw-00001` | Applied | `RHLW-2026-5c305d26ad407498` | CVE-2023-2976 | `sbom_30_1_1_android_rhlw_00001.cdx.json` |
+| `30.1.1.android-rhlw-00002` | Applied | `RHLW-2026-5c305d26ad407498` | CVE-2023-2976 | `sbom_30_1_1_android_rhlw_00002.cdx.json` |
+| `32.0.0-jre` | `32.0.0.jre-rhlw-00001` | `RHLW-2026-027c7c2e848a6613` | CVE-2026-102554 | `sbom_32_0_0_jre.cdx.json` |
+| `33.2.1-jre` | `33.2.1.jre-rhlw-00001` | `RHLW-2026-a17aafb21bdd3161` | CVE-2026-102554 | `sbom_33_2_1_jre.cdx.json` |
+| `33.2.1.jre-rhlw-00001` | Applied | `RHLW-2026-a17aafb21bdd3161` | CVE-2026-102554 | `sbom_33_2_1_jre_rhlw_00001.cdx.json` |
 
 ## Cases
 
-- **C-1 — Flavour mix-up:** `32.0.0-android` and the `30.1.1-android*` versions sit inside the `[0, X.jre-rhlw-N)` ranges of five `-jre` advisories. `lw_fixed` for CVE-2026-102554 must stay `[]`, and the verdict comes from upstream only.**
-- **C-2 — Same flavour upgrade:** `30.1.1-jre` gets the five `-jre` builds (green), and no `-android` build.**
-- **C-3 — Padded base:** `19.0` → `19.0.0.rhlw-00001` and `28.2-jre` → `28.2.0.jre-rhlw-00001` are detected as base and build (backport, blue; report `recommended`, then `applied`).**
-- **C-4 — Build below its base:** `33.2.1-jre` and `30.1.1-android` are outside their own `[introduced, fixed)` range in Maven ordering. They must still be `affected` with the backport build (blue) and report `recommended`, matched through `versions` / `backport_base_version`. `33.2.1.jre-rhlw-00001` must be `Applied` / report `applied`, not read as an older unpatched version.**
-- **C-5 — Upstream flavour bound:** upstream `fixed: 32.0.0-android` / `33.7.2-android` also clears `32.0.0-jre` / `33.7.2-jre`, because `-jre` sorts above `-android`. So `33.7.2-jre` shows `Fixed (upstream)`.**
-- **C-6 — Cumulative builds:** `30.1.1.android-rhlw-00001` → recommended `00002`, and `lw_fixed: [00002]` stays on the CVE it already fixes.**
-- **C-7 — Not fixed by LW:** `CVE-2020-8908` is `affected` by upstream on every version below `32.0.0-android`, with `lw_fixed: []`. That includes the `Applied` builds `19.0.0.rhlw-00001`, `28.2.0.jre-rhlw-00001` and `30.1.1.android-rhlw-00002`. Their report is `applied` with `unremediated_cves: [CVE-2020-8908]` (plus `CVE-2026-102554` for the `-android` build).**
+- **C-1 — Build sorts below its base:** `33.2.1-jre` → `lw_fixed: [33.2.1.jre-rhlw-00001]`, although Maven orders the build below the base. Comparing versions alone would drop it or treat it as a downgrade.
+- **C-2 — Flavours never cross:** `30.1.1-jre` gets no `30.1.1.android-*` build, and `32.0.0-android` gets no `32.0.0.jre-*` build. No separate flavour rule is needed.
+- **C-3 — Rebuild:** `30.1.1-android` is offered `30.1.1.android-rhlw-00001`, the lowest of the two builds for CVE-2023-2976.
+- **C-4 — Padded flavourless base:** `19.0` → `19.0.0.rhlw-00001`, matched through `backport_base_version` / `remediated_version`.
+- **C-5 — Upstream-only CVE:** CVE-2020-8908 is named by no RHLW advisory. It stays `affected` with `lw_fixed: []` until `32.0.0-android`, even on Lightwell builds.
 
 ## Notes and open questions
 
-- **Upstream CVEs no RHLW advisory fixes** (searched all of lightwell-osv `5ed9e38`, withdrawn advisories included): `CVE-2020-8908` / `GHSA-5mg8-w23w-74h3` (`[0, 32.0.0-android)`). Vendored from osv.dev's package listing (GHSA from github/advisory-database, CVE from cvelistV5), so the scenario is no longer one-to-one between RHLW `upstream[]` and the advisory files. These CVEs must always have `lw_fixed: []`. When affected, they stay in `unremediated_cves`, even on an LW build whose report is `applied`.
-- **Decision needed — flavour rule.** This fixture encodes *never cross flavours*. Without the rule, the `lw-range` core would recommend `32.0.0.jre-rhlw-00001` … `33.5.0.jre-rhlw-00001` to an `-android` user. That is a different artifact flavour, and pure Maven ordering cannot tell the two apart. Trustify needs the rule too, so a `-jre` LW build is never suggested for an `-android` purl.
-- **Trustify check — ordering.** Any logic that decides *is the build newer than what is installed* by Maven comparison alone will treat `33.2.1.jre-rhlw-00001` as a downgrade from `33.2.1-jre`. The same happens for `30.1.1.android-rhlw-0000N`, `32.0.1.jre-…`, `32.1.2.jre-…` and `33.3.1.jre-…`. Base and build detection must use `backport_base_version` / `remediated_version`, and range checks must also honour the advisory's `versions` list.
-- **Decision needed — flavourless versions.** `19.0` (pre-split) is treated as compatible with both flavours, so it gets the `-jre` upgrades. The only `-android` range (`[30.1.1.android, …)`) does not reach it anyway. If pre-22 versions should be treated as `-jre` only, the result stays the same.
-- CVE-2018-10237 has no `-jre` fix bound upstream: GHSA uses `24.1.1-android`, and the CVE5 record has `n/a`. So `upstream_fixed` shows the `-android` bound even for `19.0`.
-- `28.2.0.jre-rhlw-00001` is `Applied` for CVE-2026-102554, yet `lw_fixed` still lists five later `-jre` builds. Their `introduced: 0` ranges cover it, so this follows the agreed rule (same pattern as `lightwell_CLARIFICATION.md` §7b).
+- The GHSA fix versions are the `-android` strings (`32.0.0-android`, `33.7.2-android`), so `-jre` versions show an `-android` upstream fix. That is the upstream data as published.
+- The `20.0`, `32.0.1-jre`, `32.1.2-jre`, `33.3.1-jre` and `33.5.0-jre` advisories have no SBOM here; they are vendored so the whole package is loaded.
 
 ## References
 - LW advisories: `advisories/RHLW-2026-027c7c2e848a6613.json`, `advisories/RHLW-2026-19a4c1f478f28da2.json`, `advisories/RHLW-2026-2659983f02741e63.json`, `advisories/RHLW-2026-5a7d550c5b5ddb59.json`, `advisories/RHLW-2026-5c305d26ad407498.json`, `advisories/RHLW-2026-650b83ecb6900404.json`, `advisories/RHLW-2026-688eb055fb69a082.json`, `advisories/RHLW-2026-739102fc575f2927.json`, `advisories/RHLW-2026-a17aafb21bdd3161.json`, `advisories/RHLW-2026-beae96651cf48d01.json`, `advisories/RHLW-2026-ec31891abee5e153.json`
-- Upstream CVE/GHSA: `advisories/CVE-2018-10237.cve.json`, `advisories/CVE-2020-8908.cve.json`, `advisories/CVE-2023-2976.cve.json`, `advisories/CVE-2026-102554.cve.json`, `advisories/GHSA-5mg8-w23w-74h3.json`, `advisories/GHSA-7g45-4rm6-3mm3.json`, `advisories/GHSA-mvr2-9pj6-7w5j.json`, `advisories/GHSA-xxph-c9ww-hj94.json`
-- Source: `lightwell-osv` commit `5ed9e38` (2026-12-10)
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2018-10237.cve.json`, `advisories/CVE-2020-8908.cve.json`, `advisories/CVE-2023-2976.cve.json`, `advisories/CVE-2026-102554.cve.json`, `advisories/GHSA-5mg8-w23w-74h3.json`, `advisories/GHSA-7g45-4rm6-3mm3.json`, `advisories/GHSA-mvr2-9pj6-7w5j.json`, `advisories/GHSA-xxph-c9ww-hj94.json`
+- SBOMs: `sbom_19_0.cdx.json`, `sbom_19_0_0_rhlw_00001.cdx.json`, `sbom_28_2_jre.cdx.json`, `sbom_28_2_0_jre_rhlw_00001.cdx.json`, `sbom_30_1_1_android.cdx.json`, `sbom_30_1_1_android_rhlw_00001.cdx.json`, `sbom_30_1_1_android_rhlw_00002.cdx.json`, `sbom_30_1_1_jre.cdx.json`, `sbom_32_0_0_android.cdx.json`, `sbom_32_0_0_jre.cdx.json`, `sbom_33_2_1_jre.cdx.json`, `sbom_33_2_1_jre_rhlw_00001.cdx.json`, `sbom_33_7_2_jre.cdx.json`
+- Source: `lightwell-osv` commit `5ed9e38` (2026-12-10); upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)

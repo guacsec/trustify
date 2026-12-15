@@ -1,67 +1,223 @@
 # lightwell_build_collision_jackson_core — two advisories on one base, successive builds with disjoint CVEs
 
+Two `com.fasterxml.jackson.core:jackson-core` Lightwell advisories share base `2.17.3`. `2.17.3.rhlw-00005` fixes four CVEs and `2.17.3.rhlw-00006` fixes a fifth, CVE-2026-68498. Because builds are cumulative, `00006` carries all five. This is the cross-build case: the remediation report must list **both** builds for `2.17.3`, `00005` for the four CVEs it is the lowest fix for and `00006` for CVE-2026-68498, not only the latest build.
+
+## Rules applied
+
+Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-decisions.json`), computed by `tools/lightwell-core.js` with `policy: "remediation-only"` and hand-checked:
+
+- **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
+- **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
+- **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
+- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
+
 ## Data
-Two `com.fasterxml.jackson.core:jackson-core` advisories on base `2.17.3`, vendored verbatim. Both use
-`introduced: "0"`, so each interval is `[0, fixed)`.
 
-| Advisory | base | introduced | fixed | upstream CVEs |
+Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`).
+
+Lightwell advisories (remediation only):
+
+| Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-7dcb1a44e2edeb0e` | 2.17.3 | `0` | `2.17.3.rhlw-00005` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 (+ 4 GHSA) |
-| `RHLW-2026-18cc190ee66fb1ed` | 2.17.3 | `0` | `2.17.3.rhlw-00006` | CVE-2026-68498 (+ GHSA-649p-m576-vr99) |
+| `RHLW-2026-7dcb1a44e2edeb0e` | `2.17.3` | `2.17.3.rhlw-00005` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 | — |
+| `RHLW-2026-18cc190ee66fb1ed` | `2.17.3` | `2.17.3.rhlw-00006` | CVE-2026-68498 | — |
 
-Upstream CVE advisories (vendored as `CVE-*.cve.json` + `GHSA-*.json` in `advisories/`):
+Upstream advisories (decide affected / not affected):
 
-| CVE | affected | fixed | Upstream advisory files |
+| CVE | Package | Affected ranges | Fixed in | Advisory files |
+|---|---|---|---|---|
+| CVE-2026-18401 | `maven/com.fasterxml.jackson.core/jackson-core` | `[2.19.0, 2.21.1)`, `[2.15.0, 2.18.6)`, `[2.15.0, 2.18.5]` | `2.18.6`, `2.21.1` | `advisories/CVE-2026-18401.cve.json`, `advisories/GHSA-72hv-8253-57qq.json` |
+| CVE-2026-68494 | `maven/com.fasterxml.jackson.core/jackson-core` | `[0, 2.18.8)`, `[2.19.0, 2.21.4)`, `[2.15.0, 2.18.8)` | `2.18.8`, `2.21.4` | `advisories/CVE-2026-68494.cve.json`, `advisories/GHSA-r7wm-3cxj-wff9.json` |
+| CVE-2026-68498 | `maven/com.fasterxml.jackson.core/jackson-core` | `[2.16.0, 2.18.10)`, `[2.19.0, 2.21.6)`, `[2.22.0, 2.22.2)` | `2.18.10`, `2.21.6`, `2.22.2` | `advisories/CVE-2026-68498.cve.json` |
+| CVE-2026-89407 | `maven/com.fasterxml.jackson.core/jackson-core` | `[2.17.0, 2.18.11)`, `[2.19.0, 2.21.7)`, `[2.22.0, 2.22.3)` | `2.18.11`, `2.21.7`, `2.22.3` | `advisories/CVE-2026-89407.cve.json`, `advisories/GHSA-p6pp-m3f8-5c89.json` |
+| CVE-2026-89425 | `maven/com.fasterxml.jackson.core/jackson-core` | `[2.19.0, 2.21.7)`, `[2.22.0, 2.22.3)`, `[2.8.0, 2.18.11)` | `2.18.11`, `2.21.7`, `2.22.3` | `advisories/CVE-2026-89425.cve.json`, `advisories/GHSA-7hhh-6rmp-j9qf.json` |
+
+CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
+
+| CVE | base_score (CVE record) | Scores per advisory |
+|---|---|---|
+| CVE-2026-18401 | 6.9 medium (4.0) | CVE-2026-18401: 6.9 medium (4.0)<br>GHSA-72hv-8253-57qq: 6.9 medium (4.0) |
+| CVE-2026-68494 | 8.7 high (4.0) | CVE-2026-68494: 8.7 high (4.0)<br>GHSA-r7wm-3cxj-wff9: 8.7 high (4.0) |
+| CVE-2026-68498 | 7.5 high (3.1) | CVE-2026-68498: 7.5 high (3.1) |
+| CVE-2026-89407 | 7.5 high (3.1) | CVE-2026-89407: 7.5 high (3.1)<br>GHSA-p6pp-m3f8-5c89: 7.5 high (3.1) |
+| CVE-2026-89425 | 7.5 high (3.1) | CVE-2026-89425: 7.5 high (3.1)<br>GHSA-7hhh-6rmp-j9qf: 7.5 high (3.1) |
+
+Version ordering for `maven/com.fasterxml.jackson.core/jackson-core` (Maven): `2.17.2` < `2.17.3` < `2.17.3.rhlw-00005` < `2.17.3.rhlw-00006` < `2.18.0` < `2.18.10` < `2.22.2`.
+
+## SBOMs
+
+| SBOM file | Component | purl | Purpose |
 |---|---|---|---|
-| CVE-2026-18401 | 2.15.0-2.18.5, 2.19.0-2.21.1 | 2.18.6, 2.21.1 | `advisories/CVE-2026-18401.cve.json` + `GHSA-72hv-8253-57qq.json` |
-| CVE-2026-68494 | 2.15.0-2.18.7, 2.19.0-2.21.3 | 2.18.8, 2.21.4 | `advisories/CVE-2026-68494.cve.json` + `GHSA-r7wm-3cxj-wff9.json` |
-| CVE-2026-68498 | 2.16.0-2.18.9, 2.19.0-2.21.5, 2.22.0-2.22.2 | 2.18.10, 2.21.6, 2.22.2 | `advisories/CVE-2026-68498.cve.json` + `GHSA-7hhh-6rmp-j9qf.json` (covers `CVE-2026-68498` via `RHLW-2026-18cc190ee66fb1ed`) |
-| CVE-2026-89407 | 2.17.0-2.18.10, 2.19.0-2.21.6, 2.22.0-2.22.2 | 2.18.11, 2.21.7, 2.22.3 | `advisories/CVE-2026-89407.cve.json` + `GHSA-p6pp-m3f8-5c89.json` |
-| CVE-2026-89425 | 2.8.0-2.18.10, 2.19.0-2.21.6, 2.22.0-2.22.2 | 2.18.11, 2.21.7, 2.22.3 | `advisories/CVE-2026-89425.cve.json` + `GHSA-7hhh-6rmp-j9qf.json` |
+| `sbom_2_17_2.cdx.json` | `jackson-core-2.17.2` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2` | Below the base, not a base: every CVE `affected` by upstream, no Lightwell build |
+| `sbom_2_17_3.cdx.json` | `jackson-core-2.17.3` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3` | The base: two report rows, `00005` (4 CVEs) and `00006` (CVE-2026-68498) |
+| `sbom_2_17_3_rhlw_00005.cdx.json` | `jackson-core-2.17.3-rhlw-00005` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005` | Installed build: its 4 CVEs Applied; CVE-2026-68498 still affected, recommended `00006` |
+| `sbom_2_17_3_rhlw_00006.cdx.json` | `jackson-core-2.17.3-rhlw-00006` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006` | Top build: carries all 5 CVEs (cumulative), report `applied` |
+| `sbom_2_18_0.cdx.json` | `jackson-core-2.18.0` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0` | Newer line, not a base: all 5 CVEs affected by upstream, no Lightwell build |
+| `sbom_2_18_10.cdx.json` | `jackson-core-2.18.10` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10` | Upstream-fixed for 3 CVEs; CVE-2026-89407 / CVE-2026-89425 still affected (fixed in 2.18.11) |
+| `sbom_2_22_2.cdx.json` | `jackson-core-2.22.2` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2` | Upstream-fixed for 3 CVEs; CVE-2026-89407 / CVE-2026-89425 still affected (fixed in 2.22.3) |
 
-Maven ordering: `2.17.3` < `2.17.3.rhlw-00005` < `2.17.3.rhlw-00006` < `2.18.0` < `2.18.10` < `2.22.2`.
+## Expected — per component
 
-Package: `com.fasterxml.jackson.core:jackson-core`. Ecosystem: `Red Hat Lightwell:Maven`.
-
-SBOMs — one component per file (one-to-one mapping), CDX only:
-
-| SBOM file | Component | Purpose | Version boundary |
+| Version | LW base | Remediation report | Vulnerabilities |
 |---|---|---|---|
-| `sbom_2_17_2.cdx.json` | `jackson-core@2.17.2` | Lower than LW base — affected | Lesser + affected (in `[0, fixed)`) |
-| `sbom_2_17_3.cdx.json` | `jackson-core@2.17.3` | LW base — affected | On base, needs highest fix |
-| `sbom_2_17_3_rhlw_00005.cdx.json` | `jackson-core@2.17.3.rhlw-00005` | Intermediate rhlw — partial fix | 4 CVEs fixed at this version (status `fixed`), 1 CVE still `affected` — needs `00006` |
-| `sbom_2_17_3_rhlw_00006.cdx.json` | `jackson-core@2.17.3.rhlw-00006` | Final rhlw — Applied | All fixed |
-| `sbom_2_18_0.cdx.json` | `jackson-core@2.18.0` | Higher than LW fix — still affected | Higher + affected (all 5, LW not applicable) |
-| `sbom_2_18_10.cdx.json` | `jackson-core@2.18.10` | Higher than LW fix — at upstream boundary | Higher + partially fixed (3 fixed, 2 affected) |
-| `sbom_2_22_2.cdx.json` | `jackson-core@2.22.2` | Higher than LW fix — partially affected | Higher + unaffected for 2 CVEs, affected for 2 (CVE-2026-68498 already fixed at 2.22.2) |
+| `2.17.2` | — | `none` | <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-68498` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
+| `2.17.3` | `2.17.3` | `2.17.3.rhlw-00005` fixes CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425<br>`2.17.3.rhlw-00006` fixes CVE-2026-68498 (`recommended`) | <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: [2.17.3.rhlw-00005]` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `affected` → `lw_fixed: [2.17.3.rhlw-00005]` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-68498` `affected` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `affected` → `lw_fixed: [2.17.3.rhlw-00005]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: [2.17.3.rhlw-00005]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
+| `2.17.3.rhlw-00005` | `2.17.3` | `2.17.3.rhlw-00006` fixes CVE-2026-68498 (`recommended`) | <ul><li>`CVE-2026-18401` `fixed` (Applied)</li><li>`CVE-2026-68494` `fixed` (Applied)</li><li>`CVE-2026-68498` `affected` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `fixed` (Applied)</li><li>`CVE-2026-89425` `fixed` (Applied)</li></ul> |
+| `2.17.3.rhlw-00006` | `2.17.3` | `Applied` (`applied`) | <ul><li>`CVE-2026-18401` `fixed` (Applied)</li><li>`CVE-2026-68494` `fixed` (Applied)</li><li>`CVE-2026-68498` `fixed` (Applied)</li><li>`CVE-2026-89407` `fixed` (Applied)</li><li>`CVE-2026-89425` `fixed` (Applied)</li></ul> |
+| `2.18.0` | — | `none` | <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-68498` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
+| `2.18.10` | — | `none` | <ul><li>`CVE-2026-18401` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68494` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68498` `fixed` (Fixed (upstream))</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
+| `2.22.2` | — | `none` | <ul><li>`CVE-2026-18401` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68494` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68498` `fixed` (Fixed (upstream))</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
 
-## Expected — Remediation report + Vulnerabilities tab
+## Expected — UI pages
 
- - Validated via `GET /sbom/{uuid}/advisory` (`SbomStatus.fixed_versions` → `fixed_in`) and `POST /purl/recommend` (`remediations[].data.fixed`). 
- - **Remediation report is backport-only** — package version must equal `backport_base_version`; `rhlw` already-installed may upgrade to higher `rhlw` on same base (Rule 2).
- - **Vulnerabilities tab** adds visuals: **blue chip** = `Applied`, **blue border** = on base, **green border** = `rhlw` needing higher `rhlw` / cross-branch.
+Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
 
-| Package name | Version | CVE ID | LW base | LW fixed | Expected outcome |
-|---|---|---|---|---|---|
-| `com.fasterxml.jackson.core:jackson-core` | `2.17.2` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 | `2.17.3` | — (cross-branch) |<ul><li>**Remediation report:** `none` (no LW remediation — package version `2.17.2` ≠ `backport_base_version` `2.17.3`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-89407` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-68498` `affected` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]` — all green border — per `expected-remediation.json#sbom_2_17_2`</li></ul></li></ul>|
-| `com.fasterxml.jackson.core:jackson-core` | `2.17.3` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 | `2.17.3` | `2.17.3.rhlw-00006` (highest of `…00005` + `…00006`) |<ul><li>**Remediation report:** `2.17.3.rhlw-00006` (`recommended`, highest backport per Rule 2) **blue border** (on base `2.17.3`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.6, 2.21.1]` **blue border** (on base `2.17.3`; `2.17.3.rhlw-00006` is the **highest/recommended**)</li><li>`CVE-2026-68494` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.8, 2.21.4]` **blue border** (on base `2.17.3`; `00006` = highest)</li><li>`CVE-2026-89407` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]` **blue border** (on base `2.17.3`; `00006` highest)</li><li>`CVE-2026-89425` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]` **blue border** (on base `2.17.3`; **`2.17.3.rhlw-00006` is the blue-border/highest**)</li><li>`CVE-2026-68498` `affected` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]` **blue border** (on base `2.17.3`; sole LW fix `00006`) — per `expected-remediation.json#sbom_2_17_3`</li></ul></li></ul>|
-| `com.fasterxml.jackson.core:jackson-core` | `2.17.3.rhlw-00005` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 | `2.17.3` | — |<ul><li>**Remediation report:** `2.17.3.rhlw-00006` (`recommended` — new backport on same base per Rule 3, not `Applied`)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401` `fixed` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `fixed` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-89407` `fixed` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `fixed` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]` — all **green border** (higher `rhlw` on same base — cumulative-build: `00006` carries earlier fixes)</li><li>`CVE-2026-68498` `affected` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]` **green border** — per `expected-remediation.json#sbom_2_17_3_rhlw_00005` (previously mis-documented as `Applied` blue chip for first 4 CVEs)</li></ul></li></ul>|
-| `com.fasterxml.jackson.core:jackson-core` | `2.17.3.rhlw-00006` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 | `2.17.3` | — |<ul><li>**Remediation report:** `Applied` (`status: applied`, `lw_fixed: []`)</li><li>**Vulnerabilities tab:** <ul><li>all 5 `fixed` → `display: Applied` **blue chip**, `lw_fixed: []`, `upstream_fixed` per CVE as above — per `expected-remediation.json#sbom_2_17_3_rhlw_00006`</li></ul></li></ul>|
-| `com.fasterxml.jackson.core:jackson-core` | `2.18.0` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425, CVE-2026-68498 | — (higher, no LW base) | — |<ul><li>**Remediation report:** `none` (higher than LW fix, base `2.18.0` ≠ `2.17.3` — LW remediation not applicable)</li><li>**Vulnerabilities tab:** <ul><li>all 5 `affected` → `lw_fixed: []` + `upstream_fixed` per CVE: `18401 → [2.18.6, 2.21.1]`, `68494 → [2.18.8, 2.21.4]`, `68498 → [2.18.10, 2.21.6, 2.22.2]`, `89407 → [2.18.11, 2.21.7, 2.22.3]`, `89425 → [2.18.11, 2.21.7, 2.22.3]` — still affected, no LW candidate — per `expected-remediation.json#sbom_2_18_0`</li></ul></li></ul>|
-| `com.fasterxml.jackson.core:jackson-core` | `2.18.10` | CVE-2026-89407, CVE-2026-89425 (plus 18401/68494/68498 already upstream-fixed) | — (higher) | — |<ul><li>**Remediation report:** `none`</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401` `fixed` → `display: Fixed (upstream)`, `lw_fixed: []`, `upstream_fixed: []`</li><li>`CVE-2026-68494` `fixed` → `display: Fixed (upstream)`, `lw_fixed: []`</li><li>`CVE-2026-68498` `fixed` → `display: Fixed (upstream)`</li><li>`CVE-2026-89407/89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]` — per `expected-remediation.json#sbom_2_18_10`</li></ul></li></ul>|
-| `com.fasterxml.jackson.core:jackson-core` | `2.22.2` | CVE-2026-89407, CVE-2026-89425 (plus 18401/68494 upstream-fixed, CVE-2026-68498 already fixed at 2.22.2 — no row) | — (higher) | — |<ul><li>**Remediation report:** `none` (higher, base mismatch)</li><li>**Vulnerabilities tab:** <ul><li>`CVE-2026-18401/68494` `fixed` → `display: Fixed (upstream)`</li><li>`CVE-2026-89407/89425` `affected` → `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]` — per `expected-remediation.json#sbom_2_22_2` (CVE-2026-68498 omitted — `2.22.2` is its fixed version, so not `affected`)</li></ul></li></ul>|
+- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
+- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
+- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+
+Full values are under `pages` in `expected-remediation.json`.
+
+### SBOM list (vulnerabilities column)
+
+| SBOM | Vulnerabilities |
+|---|---|
+| `sbom_2_17_2.cdx.json` | 5 (4 high, 1 medium) |
+| `sbom_2_17_3.cdx.json` | 5 (4 high, 1 medium) |
+| `sbom_2_17_3_rhlw_00005.cdx.json` | 1 (1 high) |
+| `sbom_2_17_3_rhlw_00006.cdx.json` | 0 (0) |
+| `sbom_2_18_0.cdx.json` | 5 (4 high, 1 medium) |
+| `sbom_2_18_10.cdx.json` | 2 (2 high) |
+| `sbom_2_22_2.cdx.json` | 2 (2 high) |
+
+### SBOM details — Packages tab
+
+| SBOM | Component | Vulnerabilities | Remediations |
+|---|---|---|---|
+| `sbom_2_17_2.cdx.json` | `2.17.2` | 5 (4 high, 1 medium) | 5 |
+| `sbom_2_17_3.cdx.json` | `2.17.3` | 5 (4 high, 1 medium) | 5 |
+| `sbom_2_17_3_rhlw_00005.cdx.json` | `2.17.3.rhlw-00005` | 1 (1 high) | 1 |
+| `sbom_2_17_3_rhlw_00006.cdx.json` | `2.17.3.rhlw-00006` | 0 (0) | 0 |
+| `sbom_2_18_0.cdx.json` | `2.18.0` | 5 (4 high, 1 medium) | 5 |
+| `sbom_2_18_10.cdx.json` | `2.18.10` | 2 (2 high) | 2 |
+| `sbom_2_22_2.cdx.json` | `2.22.2` | 2 (2 high) | 2 |
+
+### SBOM details — Vulnerabilities tab
+
+Donut = the SBOM's total. One row per affected CVE: Sources are the upstream advisories stating it affected (the RHLW advisory is listed separately, as a remediation), Affected dependencies and Remediations count components.
+
+| SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
+|---|---|---|---|---|---|---|---|---|
+| `sbom_2_17_2.cdx.json` | 5 (4 high, 1 medium) | CVE-2026-18401 | 6.9 medium (4.0, CVE-2026-18401) | CVE-2026-18401, GHSA-72hv-8253-57qq | — | 1 | 1 | `2.17.2`: vendor —, upstream `2.18.6`, `2.21.1` |
+|  |  | CVE-2026-68494 | 8.7 high (4.0, CVE-2026-68494) | CVE-2026-68494, GHSA-r7wm-3cxj-wff9 | — | 1 | 1 | `2.17.2`: vendor —, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-68498 | 7.5 high (3.1, CVE-2026-68498) | CVE-2026-68498 | — | 1 | 1 | `2.17.2`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+|  |  | CVE-2026-89407 | 7.5 high (3.1, GHSA-p6pp-m3f8-5c89) | GHSA-p6pp-m3f8-5c89 | — | 1 | 1 | `2.17.2`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+|  |  | CVE-2026-89425 | 7.5 high (3.1, GHSA-7hhh-6rmp-j9qf) | GHSA-7hhh-6rmp-j9qf | — | 1 | 1 | `2.17.2`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_17_3.cdx.json` | 5 (4 high, 1 medium) | CVE-2026-18401 | 6.9 medium (4.0, CVE-2026-18401) | CVE-2026-18401, GHSA-72hv-8253-57qq | RHLW-2026-7dcb1a44e2edeb0e | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00005`, upstream `2.18.6`, `2.21.1` |
+|  |  | CVE-2026-68494 | 8.7 high (4.0, CVE-2026-68494) | CVE-2026-68494, GHSA-r7wm-3cxj-wff9 | RHLW-2026-7dcb1a44e2edeb0e | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00005`, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-68498 | 7.5 high (3.1, CVE-2026-68498) | CVE-2026-68498 | RHLW-2026-18cc190ee66fb1ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00006`, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+|  |  | CVE-2026-89407 | 7.5 high (3.1, GHSA-p6pp-m3f8-5c89) | GHSA-p6pp-m3f8-5c89 | RHLW-2026-7dcb1a44e2edeb0e | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00005`, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+|  |  | CVE-2026-89425 | 7.5 high (3.1, GHSA-7hhh-6rmp-j9qf) | GHSA-7hhh-6rmp-j9qf | RHLW-2026-7dcb1a44e2edeb0e | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00005`, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_17_3_rhlw_00005.cdx.json` | 1 (1 high) | CVE-2026-68498 | 7.5 high (3.1, CVE-2026-68498) | CVE-2026-68498 | RHLW-2026-18cc190ee66fb1ed | 1 | 1 | `2.17.3.rhlw-00005`: vendor `2.17.3.rhlw-00006`, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+| `sbom_2_17_3_rhlw_00006.cdx.json` | 0 | — | | | | | | |
+| `sbom_2_18_0.cdx.json` | 5 (4 high, 1 medium) | CVE-2026-18401 | 6.9 medium (4.0, CVE-2026-18401) | CVE-2026-18401, GHSA-72hv-8253-57qq | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.6`, `2.21.1` |
+|  |  | CVE-2026-68494 | 8.7 high (4.0, CVE-2026-68494) | CVE-2026-68494, GHSA-r7wm-3cxj-wff9 | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-68498 | 7.5 high (3.1, CVE-2026-68498) | CVE-2026-68498 | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+|  |  | CVE-2026-89407 | 7.5 high (3.1, GHSA-p6pp-m3f8-5c89) | GHSA-p6pp-m3f8-5c89 | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+|  |  | CVE-2026-89425 | 7.5 high (3.1, GHSA-7hhh-6rmp-j9qf) | GHSA-7hhh-6rmp-j9qf | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_18_10.cdx.json` | 2 (2 high) | CVE-2026-89407 | 7.5 high (3.1, GHSA-p6pp-m3f8-5c89) | GHSA-p6pp-m3f8-5c89 | — | 1 | 1 | `2.18.10`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+|  |  | CVE-2026-89425 | 7.5 high (3.1, GHSA-7hhh-6rmp-j9qf) | GHSA-7hhh-6rmp-j9qf | — | 1 | 1 | `2.18.10`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_22_2.cdx.json` | 2 (2 high) | CVE-2026-89407 | 7.5 high (3.1, GHSA-p6pp-m3f8-5c89) | GHSA-p6pp-m3f8-5c89 | — | 1 | 1 | `2.22.2`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+|  |  | CVE-2026-89425 | 7.5 high (3.1, GHSA-7hhh-6rmp-j9qf) | GHSA-7hhh-6rmp-j9qf | — | 1 | 1 | `2.22.2`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+
+### Package list
+
+| Package | Vulnerabilities | Remediations |
+|---|---|---|
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2` | 5 (4 high, 1 medium) | 5 |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3` | 5 (4 high, 1 medium) | 5 |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005` | 1 (1 high) | 1 |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006` | 0 (0) | 0 |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0` | 5 (4 high, 1 medium) | 5 |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10` | 2 (2 high) | 2 |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2` | 2 (2 high) | 2 |
+
+### Package details — affected CVEs with remediation
+
+| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+|---|---|---|---|---|
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2` | CVE-2026-18401 | 6.9 medium | — | `2.18.6`, `2.21.1` |
+|  | CVE-2026-68494 | 8.7 high | — | `2.18.8`, `2.21.4` |
+|  | CVE-2026-68498 | 7.5 high | — | `2.18.10`, `2.21.6`, `2.22.2` |
+|  | CVE-2026-89407 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+|  | CVE-2026-89425 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3` | CVE-2026-18401 | 6.9 medium | `2.17.3.rhlw-00005` | `2.18.6`, `2.21.1` |
+|  | CVE-2026-68494 | 8.7 high | `2.17.3.rhlw-00005` | `2.18.8`, `2.21.4` |
+|  | CVE-2026-68498 | 7.5 high | `2.17.3.rhlw-00006` | `2.18.10`, `2.21.6`, `2.22.2` |
+|  | CVE-2026-89407 | 7.5 high | `2.17.3.rhlw-00005` | `2.18.11`, `2.21.7`, `2.22.3` |
+|  | CVE-2026-89425 | 7.5 high | `2.17.3.rhlw-00005` | `2.18.11`, `2.21.7`, `2.22.3` |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005` | CVE-2026-68498 | 7.5 high | `2.17.3.rhlw-00006` | `2.18.10`, `2.21.6`, `2.22.2` |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006` | none affected | | | |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0` | CVE-2026-18401 | 6.9 medium | — | `2.18.6`, `2.21.1` |
+|  | CVE-2026-68494 | 8.7 high | — | `2.18.8`, `2.21.4` |
+|  | CVE-2026-68498 | 7.5 high | — | `2.18.10`, `2.21.6`, `2.22.2` |
+|  | CVE-2026-89407 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+|  | CVE-2026-89425 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10` | CVE-2026-89407 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+|  | CVE-2026-89425 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+| `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2` | CVE-2026-89407 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+|  | CVE-2026-89425 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
+
+### Vulnerability details
+
+| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+|---|---|---|---|---|
+| CVE-2026-18401 | 6.9 medium | CVE-2026-18401 (CVE record), GHSA-72hv-8253-57qq (OSV) | RHLW-2026-7dcb1a44e2edeb0e | `sbom_2_17_2.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_17_3_rhlw_00005.cdx.json` fixed<br>`sbom_2_17_3_rhlw_00006.cdx.json` fixed<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-68494 | 8.7 high | CVE-2026-68494 (CVE record), GHSA-r7wm-3cxj-wff9 (OSV) | RHLW-2026-7dcb1a44e2edeb0e | `sbom_2_17_2.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_17_3_rhlw_00005.cdx.json` fixed<br>`sbom_2_17_3_rhlw_00006.cdx.json` fixed<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-68498 | 7.5 high | CVE-2026-68498 (CVE record) | RHLW-2026-18cc190ee66fb1ed | `sbom_2_17_2.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_17_3_rhlw_00005.cdx.json` affected<br>`sbom_2_17_3_rhlw_00006.cdx.json` fixed<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-89407 | 7.5 high | CVE-2026-89407 (CVE record), GHSA-p6pp-m3f8-5c89 (OSV) | RHLW-2026-7dcb1a44e2edeb0e | `sbom_2_17_2.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_17_3_rhlw_00005.cdx.json` fixed<br>`sbom_2_17_3_rhlw_00006.cdx.json` fixed<br>`sbom_2_18_0.cdx.json` affected<br>`sbom_2_18_10.cdx.json` affected<br>`sbom_2_22_2.cdx.json` affected |
+| CVE-2026-89425 | 7.5 high | CVE-2026-89425 (CVE record), GHSA-7hhh-6rmp-j9qf (OSV) | RHLW-2026-7dcb1a44e2edeb0e | `sbom_2_17_2.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_17_3_rhlw_00005.cdx.json` fixed<br>`sbom_2_17_3_rhlw_00006.cdx.json` fixed<br>`sbom_2_18_0.cdx.json` affected<br>`sbom_2_18_10.cdx.json` affected<br>`sbom_2_22_2.cdx.json` affected |
+
+### Remediation report (all SBOMs selected)
+
+Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+
+| SBOM | Addressable packages | Vulnerabilities |
+|---|---|---|
+| `sbom_2_17_2.cdx.json` | 0 | 0 |
+| `sbom_2_17_3.cdx.json` | 1 | 5 |
+| `sbom_2_17_3_rhlw_00005.cdx.json` | 1 | 5 |
+| `sbom_2_17_3_rhlw_00006.cdx.json` | 1 | 5 |
+| `sbom_2_18_0.cdx.json` | 0 | 0 |
+| `sbom_2_18_10.cdx.json` | 0 | 0 |
+| `sbom_2_22_2.cdx.json` | 0 | 0 |
+
+| Package | Recommended | Advisory | Vulnerabilities | Found in |
+|---|---|---|---|---|
+| `2.17.3` | `2.17.3.rhlw-00005` | `RHLW-2026-7dcb1a44e2edeb0e` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 | `sbom_2_17_3.cdx.json` |
+| `2.17.3` | `2.17.3.rhlw-00006` | `RHLW-2026-18cc190ee66fb1ed` | CVE-2026-68498 | `sbom_2_17_3.cdx.json` |
+| `2.17.3.rhlw-00005` | Applied | `RHLW-2026-7dcb1a44e2edeb0e` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 | `sbom_2_17_3_rhlw_00005.cdx.json` |
+| `2.17.3.rhlw-00005` | `2.17.3.rhlw-00006` | `RHLW-2026-18cc190ee66fb1ed` | CVE-2026-68498 | `sbom_2_17_3_rhlw_00005.cdx.json` |
+| `2.17.3.rhlw-00006` | Applied | `RHLW-2026-7dcb1a44e2edeb0e` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 | `sbom_2_17_3_rhlw_00006.cdx.json` |
+| `2.17.3.rhlw-00006` | Applied | `RHLW-2026-18cc190ee66fb1ed` | CVE-2026-68498 | `sbom_2_17_3_rhlw_00006.cdx.json` |
 
 ## Cases
 
-- **C-1 — Base affected, needs highest fix:** `jackson-core@2.17.3` is affected by both LW advisories (all 5 CVEs via union). Remediation report must show `2.17.3.rhlw-00006` (highest of `00005` + `00006`, `status: recommended`); vulnerabilities tab: `18401/68494/89407/89425` → `lw_fixed: [00005, 00006]` + `upstream_fixed`, `68498` → `lw_fixed: [00006]` (all `affected`, blue border — per `expected-remediation.json`).
-- **C-2 — Lower than base, still affected:** `jackson-core@2.17.2` is below `2.17.3` but in `[0, fixed)` — cross-branch. **Remediation report:** `none` (no LW remediation — `2.17.2` ≠ `backport_base_version` `2.17.3`); **Vulnerabilities tab** still shows per-CVE `affected` with `lw_fixed` + `upstream_fixed` for reference, but report correctly shows no backport (Rule 1).
-- **C-3 — Intermediate rhlw, partial fix (corrected):** `jackson-core@2.17.3.rhlw-00005` was previously documented as "4 CVEs `Applied`" but `expected-remediation.json#sbom_2_17_3_rhlw_00005` is the source of truth: remediation report is `2.17.3.rhlw-00006` (`recommended`, not `Applied` — Rule 3: new backport on same base supersedes); vulnerabilities tab: `18401/68494/89407/89425` are `fixed` (already fixed at `00005`) but still list `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed` (cumulative-build: later `rhlw` carries earlier fixes, so highest on base is `00006`); `68498` is `affected` → `lw_fixed: [00006]` + `upstream_fixed: [2.18.10 …]` — both **green border** (installed is `rhlw` needing higher `rhlw`). The `Applied` blue-chip claim for the first 4 CVEs was wrong.
-- **C-4 — Final rhlw, fully Applied:** `jackson-core@2.17.3.rhlw-00006` is at/above all fixed bounds → `Applied` on both report and vulnerabilities tab.
-- **C-5 — Higher than LW fix, still affected:** `jackson-core@2.18.0` is higher than LW fix but in upstream affected ranges — no LW remediation (base mismatch), upstream `fixed_in` (2.18.6-2.18.11) shows affected. Tests LW fix doesn't leak to higher bases.
-- **C-6 — Higher than LW fix, at upstream boundary:** `jackson-core@2.18.10` is at/past some upstream fixes (`18401` fixed in 2.18.6, etc.) — 3 CVEs fixed, 2 still need `2.18.11`.
-- **C-7 — Higher than LW fix, partially affected:** `jackson-core@2.22.2` is out of range for `18401`/`68494`/`68498` (fixed — `2.22.2` is the fixed version for `68498`), but affected for `89407`/`89425` (need `2.22.3`). No LW remediation. No `CVE-2026-68498` row at this version.
+- **C-1 — Cross-build report (the reported bug):** `2.17.3` → report rows `2.17.3.rhlw-00005` for CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 and `2.17.3.rhlw-00006` for CVE-2026-68498. A report that shows only `00006` with one CVE, or only `00006` with all five, is wrong.
+- **C-2 — Installed build is offered the next fix:** `2.17.3.rhlw-00005` → the four CVEs it carries are `fixed` (Applied); CVE-2026-68498 is `affected` with `lw_fixed: [2.17.3.rhlw-00006]`; report `recommended` `00006`.
+- **C-3 — Cumulative top build:** `2.17.3.rhlw-00006` carries the CVEs of both advisories on `2.17.3`, so all five are Applied and the report is `applied`.
+- **C-4 — Not a base:** `2.17.2`, `2.18.0`, `2.18.10`, `2.22.2` get no Lightwell build even though both advisories use `introduced: "0"` ranges. Status and fixes come from upstream only.
+- **C-5 — Upstream fixed:** `2.18.10` is past the upstream fix for CVE-2026-18401, CVE-2026-68494 and CVE-2026-68498, so those are `fixed` (Fixed (upstream)) and do not count on any page.
+
+## Notes and open questions
+
+- The RHLW advisory for CVE-2026-68498 also names `GHSA-649p-m576-vr99`, which is not vendored (see `upstream_bug.md`). CVE-2026-68498 is therefore covered by its CVE record alone, which is the only Sources entry on the Vulnerabilities tab. It does not change any verdict.
+- Upstream lists several fix branches per CVE (`2.18.x`, `2.21.x`, `2.22.x`). `upstream_fixed` lists every branch, as Trustify returns them per advisory.
 
 ## References
-- LW Advisories: [`RHLW-2026-7dcb1a44e2edeb0e`](https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-7dcb1a44e2edeb0e.json), [`RHLW-2026-18cc190ee66fb1ed`](https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-18cc190ee66fb1ed.json)
-- Upstream CVE/GHSA: `advisories/CVE-*.cve.json` + `advisories/GHSA-*.json` (vendored CVE JSON + GHSA — not `upstream_CVE-*.osv.json`)
-
+- LW advisories: `advisories/RHLW-2026-18cc190ee66fb1ed.json`, `advisories/RHLW-2026-7dcb1a44e2edeb0e.json`
+- Upstream CVE/GHSA/CSAF: `advisories/CVE-2026-18401.cve.json`, `advisories/CVE-2026-68494.cve.json`, `advisories/CVE-2026-68498.cve.json`, `advisories/CVE-2026-89407.cve.json`, `advisories/CVE-2026-89425.cve.json`, `advisories/GHSA-72hv-8253-57qq.json`, `advisories/GHSA-7hhh-6rmp-j9qf.json`, `advisories/GHSA-p6pp-m3f8-5c89.json`, `advisories/GHSA-r7wm-3cxj-wff9.json`
+- SBOMs: `sbom_2_17_2.cdx.json`, `sbom_2_17_3.cdx.json`, `sbom_2_17_3_rhlw_00005.cdx.json`, `sbom_2_17_3_rhlw_00006.cdx.json`, `sbom_2_18_0.cdx.json`, `sbom_2_18_10.cdx.json`, `sbom_2_22_2.cdx.json`
+- Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)
