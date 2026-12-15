@@ -3,6 +3,27 @@ use crate::version_scheme::VersionScheme::{self, *};
 use rstest::rstest;
 use std::cmp::Ordering::{Equal, Less};
 
+#[rstest]
+#[case("pypi", Python, "1!2.0")]
+#[case("gem", Gem, "1.2")]
+#[case("maven", Maven, "2.2")]
+fn an_explicit_semver_declaration_keeps_native_ordering_available(
+    #[case] package: &str,
+    #[case] native: VersionScheme,
+    #[case] native_version: &str,
+) {
+    assert_eq!(super::advisory_scheme(package, Semver), Ok(Some(Semver)));
+    assert_eq!(super::advisory_scheme(package, Custom), Ok(Some(native)));
+    assert!(matches!(
+        encode(native, native_version),
+        Ok(VersionKey::Ordered(_))
+    ));
+    assert_eq!(
+        encode(Semver, native_version),
+        Err(VersionKeyError::InvalidVersion)
+    );
+}
+
 fn key(scheme: VersionScheme, value: &str) -> OrderedVersionKey {
     match encode(scheme, value) {
         Ok(VersionKey::Ordered(key)) => key,
@@ -182,6 +203,31 @@ fn semantic_build_metadata_is_ignored(
 #[case::maven_numeric_qualifier(Maven, "1-foo", "1-1")]
 #[case::maven_dot_numeric(Maven, "1-1", "1.0.1")]
 #[case::maven_minor(Maven, "1.0.1", "1.1")]
+#[case::maven_base_before_redhat(Maven, "2.11.0", "2.11.0.redhat-00001")]
+#[case::maven_build_number(Maven, "2.11.0.redhat-00002", "2.11.0.redhat-00010")]
+#[case::maven_redhat_before_upstream_patch(Maven, "2.11.0.redhat-00010", "2.11.1")]
+#[case::maven_vendor_preserves_core_zero(Maven, "1.2.redhat-1", "1.2.0.redhat-1")]
+#[case::maven_final_before_vendor_build(Maven, "6.4.8.Final", "6.4.8.Final-redhat-00001")]
+#[case::maven_vendor_build_number(Maven, "6.4.8.Final-acme-2", "6.4.8.Final-acme-10")]
+#[case::maven_vendor_build_before_next_release(Maven, "6.4.8.Final-acme-10", "6.4.9")]
+#[case::maven_prerelease_before_release_vendor(Maven, "1-alpha", "1.redhat-1")]
+#[case::maven_snapshot_before_release_vendor(Maven, "1.snapshot", "1.redhat-1")]
+#[case::maven_prerelease_before_vendor_build(Maven, "1.2.3-rc1", "1.2.3.RC1-acme-2")]
+#[case::maven_prerelease_vendor_build_before_next_candidate(Maven, "1.2.3.RC1-acme-2", "1.2.3-rc2")]
+#[case::maven_prerelease_vendor_build_before_release(Maven, "1.2.3.RC1-acme-2", "1.2.3")]
+#[case::maven_service_pack_before_its_vendor_build(Maven, "6.0.23.SP2", "6.0.23.SP2-acme-1")]
+#[case::maven_service_pack_vendor_build_number(Maven, "6.0.23.SP2-acme-2", "6.0.23.SP2-acme-10")]
+#[case::maven_vendor_build_before_next_service_pack(Maven, "6.0.23.SP2-acme-10", "6.0.23.SP3")]
+#[case::maven_platform_before_its_vendor_build(Maven, "32.0.1-jre", "32.0.1.jre-acme-1")]
+#[case::maven_qualified_vendor_before_next_qualifier_number(
+    Maven,
+    "1.2.0.jre-acme-1",
+    "1.2.0-jre1"
+)]
+#[case::maven_vendor_across_core_versions(Maven, "2.12.6.1-acme-3", "2.19.2.acme-3")]
+#[case::rpm_base_before_redhat(Rpm, "2.11.0", "2.11.0.redhat-00001")]
+#[case::rpm_build_number(Rpm, "2.11.0.redhat-00002", "2.11.0.redhat-00010")]
+#[case::rpm_redhat_before_upstream_patch(Rpm, "2.11.0.redhat-00010", "2.11.1")]
 fn ecosystem_precedence(#[case] scheme: VersionScheme, #[case] lower: &str, #[case] higher: &str) {
     assert_eq!(key(scheme, lower).compare(&key(scheme, higher)), Ok(Less));
 }
@@ -211,11 +257,34 @@ fn ecosystem_precedence(#[case] scheme: VersionScheme, #[case] lower: &str, #[ca
 #[case::maven_empty_revision(Maven, "1-0", "1")]
 #[case::maven_alpha_alias(Maven, "1.0.a1", "1-ALPHA-1")]
 #[case::maven_rc_alias(Maven, "1-rc", "1-CR")]
+#[case::maven_vendor_build_padding(Maven, "1.2.0.redhat-00002", "1.2.0.redhat-2")]
+#[case::maven_final_vendor_alias(Maven, "6.4.8.Final-redhat-00002", "6.4.8.redhat-2")]
+#[case::maven_ga_vendor_alias(Maven, "6.4.8.GA-acme-00002", "6.4.8.acme-2")]
+#[case::maven_release_vendor_alias(Maven, "6.4.8.release-acme-2", "6.4.8.acme-2")]
+#[case::maven_vendor_separator(Maven, "2.12.6.1-acme-00003", "2.12.6.1.acme-3")]
+#[case::maven_compound_vendor_separator(Maven, "6.0.23.SP2-acme-00001", "6.0.23-sp2-acme-1")]
 fn equivalent_keys(#[case] scheme: VersionScheme, #[case] a: &str, #[case] b: &str) {
     let left = key(scheme, a);
     let right = key(scheme, b);
     assert_eq!(left.compare(&right), Ok(Equal));
     assert_eq!(left.tokens(), right.tokens());
+}
+
+#[test]
+fn explicit_semver_ranges_for_go_use_the_go_version_prefix() {
+    assert_eq!(super::advisory_scheme("golang", Semver), Ok(Some(Semver)));
+    assert_eq!(
+        super::encode_package_version("golang", Semver, "v1.2.3"),
+        encode(Semver, "1.2.3")
+    );
+}
+
+#[test]
+fn rpm_order_for_maven_accepts_both_redhat_delimiters() {
+    assert_eq!(
+        super::encode_package_version("maven", Rpm, "4.2.16.Final-redhat-1"),
+        encode(Rpm, "4.2.16.Final.redhat-1"),
+    );
 }
 
 #[rstest]
@@ -231,6 +300,7 @@ fn equivalent_keys(#[case] scheme: VersionScheme, #[case] a: &str, #[case] b: &s
 #[case::maven_nested_prerelease(Maven, "1-0-alpha", VersionKeyError::UnsupportedOrdering)]
 #[case::maven_dotted_prerelease(Maven, "1.alpha.1", VersionKeyError::UnsupportedOrdering)]
 #[case::maven_qualified_release(Maven, "1-ga1", VersionKeyError::UnsupportedOrdering)]
+#[case::maven_dotted_known_qualifier(Maven, "1.2.3.alpha-2", VersionKeyError::UnsupportedOrdering)]
 fn versions_without_keys(
     #[case] scheme: VersionScheme,
     #[case] version: &str,

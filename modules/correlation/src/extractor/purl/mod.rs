@@ -1,8 +1,8 @@
 //! Correlation by PURL: `sbom_node_purl_ref` ↔ `purl_status`.
 //!
 //! Unlike digest/product_identifier which use exact value matching, PURL
-//! matching requires version-range evaluation via the `version_matches()`
-//! PostgreSQL function.
+//! matching evaluates advisory ranges with ordered version keys when available,
+//! and falls back to the PostgreSQL `version_matches()` function.
 //!
 //! Matches are additionally scoped by the [`ecosystem`] of the package: the qualifiers of the
 //! advisory's PURL (e.g. the architecture of an RPM), and the stream of the release.
@@ -32,8 +32,13 @@
 //! which its evidence then records (`enabled_by`).
 
 pub mod ecosystem;
+pub mod ordered;
 pub mod rule;
 
+#[cfg(test)]
+mod bench;
+#[cfg(test)]
+mod bulk;
 #[cfg(test)]
 pub(crate) mod test;
 
@@ -92,6 +97,8 @@ const PLAIN: &str = "purl";
 const STREAM: &str = "purl_stream";
 /// Type of the evidence of a default status.
 const DEFAULT: &str = "purl_default";
+// An internal row used by the comparator-free path to suppress an unsafe default.
+const UNEVALUABLE: &str = "__unevaluable";
 
 /// Confidence of a default status: it covers all versions not listed, which is less specific than a
 /// listed version or range.
@@ -110,6 +117,24 @@ fn map_status(slug: &str) -> Option<AssertionStatus> {
     }
 }
 
+/// A rule can match a one-sided range with an indexed comparison against its source bound.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Boundary {
+    From,
+    Before,
+    Through,
+}
+
+impl Boundary {
+    fn lookup(self) -> &'static str {
+        match self {
+            Self::From => "purl_ordered_range.boundary_key <= input_order_keys.order_key",
+            Self::Before => "purl_ordered_range.boundary_key > input_order_keys.order_key",
+            Self::Through => "purl_ordered_range.boundary_key >= input_order_keys.order_key",
+        }
+    }
+}
+
 /// Candidate version ranges to match, as SQL over the stated `purl_status` rows (with their
 /// joined `status`, `version_range`, `base_purl`, and the stated publisher namespace).
 ///
@@ -120,6 +145,7 @@ fn map_status(slug: &str) -> Option<AssertionStatus> {
 /// constants. Matching evaluates `version_matches()` once per stated range and SBOM version,
 /// shared by all rows (e.g. of different advisories) stating that range.
 pub struct Candidates {
+    pub(crate) boundary: Option<Boundary>,
     /// The stated rows to derive candidates from.
     pub condition: SimpleExpr,
     /// The status (slug) of the candidate.
@@ -140,6 +166,7 @@ impl Candidates {
     /// The stated rows, as they are.
     fn stated() -> Self {
         Self {
+            boundary: None,
             condition: Expr::value(true),
             status: Expr::col((status::Entity, status::Column::Slug)),
             scheme: stated_scheme(),
@@ -154,7 +181,10 @@ impl Candidates {
     /// lateral union over all sources.
     fn branch(&self, source: i32) -> SelectStatement {
         Query::select()
-            .expr_as(Expr::val(source), Alias::new("source"))
+            .expr_as(
+                Expr::cust_with_expr("$1::integer", Expr::val(source)),
+                Alias::new("source"),
+            )
             .expr_as(self.status.clone(), Alias::new("slug"))
             .expr_as(self.scheme.clone(), Alias::new("range_scheme"))
             .expr_as(self.low_version.clone(), Alias::new("range_low_version"))
@@ -372,7 +402,8 @@ impl PurlStatusRow {
     /// If [`group`] can use the row for any target: it is of the target's stream (or unscoped),
     /// and of a known status. Rows failing this are dropped before they are copied or grouped.
     fn is_relevant(&self) -> bool {
-        self.stream_match().is_some() && map_status(&self.matched.slug).is_some()
+        self.stream_match().is_some()
+            && (map_status(&self.matched.slug).is_some() || self.matched.slug == UNEVALUABLE)
     }
 
     /// If the qualifiers of the SBOM package are compatible with the ones of the advisory PURL.
@@ -484,7 +515,10 @@ fn group<'a, K: Ord + Clone>(
             if !row.qualifiers_match() {
                 return None;
             }
-            let status = map_status(&row.matched.slug)?;
+            let status = map_status(&row.matched.slug);
+            if status.is_none() && row.matched.slug != UNEVALUABLE {
+                return None;
+            }
             let stream = row.stream_match()?;
             Some((target, source, row, status, stream))
         })
@@ -492,7 +526,9 @@ fn group<'a, K: Ord + Clone>(
     // the vulnerabilities an advisory states something about in a target's own stream
     let own_stream = rows
         .iter()
-        .filter(|(.., stream)| matches!(stream, StreamMatch::Exact | StreamMatch::Major))
+        .filter(|(.., status, stream)| {
+            status.is_some() && matches!(stream, StreamMatch::Exact | StreamMatch::Major)
+        })
         .map(|(target, _, row, ..)| {
             (
                 target.clone(),
@@ -504,36 +540,46 @@ fn group<'a, K: Ord + Clone>(
         .collect::<BTreeSet<_>>();
 
     // the packages of a target with a listed status, shadowing their defaults
-    let listed = rows
+    let mut listed = BTreeSet::new();
+    let mut unevaluable = BTreeSet::new();
+    for (target, source, row, status, _) in &rows {
+        if row.stated.is_default
+            || source.is_some_and(|rule| rule.origin() != AssertionOrigin::Stated)
+        {
+            continue;
+        }
+        let key = (
+            target.clone(),
+            row.package(),
+            row.stated.provider_key.clone(),
+        );
+        if status.is_some() {
+            listed.insert(key);
+        } else {
+            unevaluable.insert(key);
+        }
+    }
+
+    let shadowed = rows
         .iter()
-        .filter(|(_, source, row, ..)| {
-            !row.stated.is_default
-                && source.is_none_or(|rule| rule.origin() == AssertionOrigin::Stated)
-        })
-        .map(|(target, _, row, ..)| {
-            (
+        .map(|(target, _, row, status, _)| {
+            if !row.stated.is_default {
+                return false;
+            }
+            let key = (
                 target.clone(),
                 row.package(),
                 row.stated.provider_key.clone(),
-            )
-        })
-        .collect::<BTreeSet<_>>();
-    let shadowed = rows
-        .iter()
-        .map(|(target, _, row, ..)| {
-            row.stated.is_default
-                && listed.contains(&(
-                    target.clone(),
-                    row.package(),
-                    row.stated.provider_key.clone(),
-                ))
+            );
+            listed.contains(&key)
+                || (*status == Some(AssertionStatus::NotAffected) && unevaluable.contains(&key))
         })
         .collect::<Vec<_>>();
 
     for ((target, source, row, status, stream), shadowed) in rows.into_iter().zip(shadowed) {
-        if shadowed {
+        let Some(status) = status.filter(|_| !shadowed) else {
             continue;
-        }
+        };
         if stream == StreamMatch::Minor
             && own_stream.contains(&(
                 target.clone(),
@@ -776,6 +822,8 @@ async fn match_batched(
     sink: &mut (dyn MatchSink + Send),
     tx: &DatabaseTransaction,
 ) -> Result<(), Error> {
+    #[cfg(test)]
+    let mut cursor = cursor;
     let mut targets = Targets::new();
     let mut batches = Batches::default();
     let mut inputs = HashMap::new();
@@ -792,10 +840,14 @@ async fn match_batched(
                 continue;
             }
             let version = purl.version_uuid();
-            inputs.entry(version).or_insert_with(|| InputVersion {
-                id: version,
-                package: purl.package_uuid(),
-                version: purl.effective_version(),
+            inputs.entry(version).or_insert_with(|| {
+                let raw = purl.effective_version();
+                InputVersion {
+                    id: version,
+                    package: purl.package_uuid(),
+                    keys: ordered::keys(&purl.ty, &raw),
+                    version: raw,
+                }
             });
             batches.add(version, purl.package_uuid());
             keys.insert((version, Ecosystem::matched_qualifiers(&purl.qualifiers)));
@@ -853,6 +905,10 @@ async fn match_batched(
             tx,
         )
         .await?;
+        #[cfg(test)]
+        {
+            cursor.explain_plan = false;
+        }
     }
     Ok(())
 }
@@ -918,12 +974,20 @@ enum Grouping {
 struct Cursor {
     fetch: usize,
     grouping: Grouping,
+    #[cfg(test)]
+    benchmark: Option<bench::Mode>,
+    #[cfg(test)]
+    explain_plan: bool,
 }
 
 impl Cursor {
     fn before_rules() -> Self {
         Self {
             fetch: FETCH,
+            #[cfg(test)]
+            benchmark: None,
+            #[cfg(test)]
+            explain_plan: false,
             grouping: Grouping::BeforeRules,
         }
     }
@@ -931,6 +995,10 @@ impl Cursor {
     fn after_rules() -> Self {
         Self {
             fetch: FETCH,
+            #[cfg(test)]
+            benchmark: None,
+            #[cfg(test)]
+            explain_plan: false,
             grouping: Grouping::AfterRules,
         }
     }
@@ -967,11 +1035,45 @@ async fn match_batch(
     sink: &mut (dyn MatchSink + Send),
     tx: &DatabaseTransaction,
 ) -> Result<(), Error> {
-    let Some(query) = purl_status_matches(&Scope::Versions(versions, cursor.grouping), sources)
-    else {
+    let scope = Scope::Versions(versions, cursor.grouping);
+    #[cfg(not(test))]
+    let query = purl_status_matches(&scope, sources, true);
+    #[cfg(test)]
+    let query = match cursor.benchmark {
+        Some(bench::Mode::Indexed | bench::Mode::Complete) => bulk::matches(
+            &scope,
+            sources,
+            bulk::Projection::Benchmark {
+                complete: cursor.benchmark == Some(bench::Mode::Complete),
+            },
+        ),
+        Some(bench::Mode::Normalized | bench::Mode::Strict) => bulk::matches(
+            &scope,
+            sources,
+            bulk::Projection::Normalized {
+                strict: cursor.benchmark == Some(bench::Mode::Strict),
+            },
+        ),
+        Some(bench::Mode::Current) => purl_status_matches(&scope, sources, false),
+        Some(bench::Mode::PackageFirst) | None => purl_status_matches(&scope, sources, true),
+    };
+    let Some(query) = query else {
         return Ok(());
     };
     let (query, values) = query.build(PostgresQueryBuilder);
+    #[cfg(test)]
+    if cursor.benchmark == Some(bench::Mode::Strict) {
+        assert!(
+            !query.contains("version_matches"),
+            "strict benchmark SQL must not call version_matches",
+        );
+    }
+    #[cfg(test)]
+    if cursor.explain_plan
+        && let Some(mode) = cursor.benchmark
+    {
+        bench::explain(mode, &query, &values, tx).await?;
+    }
     // SAFETY: `query` is built by sea-query, with all values bound as parameters. A cursor can't
     // be declared with a parameterized name or query.
     tx.execute_raw(Statement::from_sql_and_values(
@@ -1197,6 +1299,7 @@ struct InputVersion {
     id: Uuid,
     package: Uuid,
     version: String,
+    keys: Vec<trustify_entity::version_key::OrderedVersionKey>,
 }
 
 /// What a PURL match statement matches the stated rows against.
@@ -1204,7 +1307,7 @@ enum Scope {
     /// The given versioned PURLs (SBOM direction).
     Versions(Vec<InputVersion>, Grouping),
     /// The versioned PURLs of all SBOM nodes, for the rows of one advisory (advisory direction).
-    Advisory(Uuid),
+    Advisory(Uuid, bool),
 }
 
 /// The statement of [`match_batch`] and [`load_advisory_purl_matches`], `None`
@@ -1214,12 +1317,17 @@ enum Scope {
 ///    share the same inputs, so group them first. Other queries group the resulting candidates.
 /// 2. `versioned_purl`: the requested versions, or the SBOM-observed versions of the advisory's
 ///    candidate packages.
-/// 3. `matched`: `version_matches()` once per group and version, skipping ranges of another
-///    RPM stream first.
+/// 3. `matched`: evaluate ordered containment or the legacy comparison once per group and
+///    version, skipping ranges of another RPM stream.
 /// 4. The rows of the matching groups, by primary key. For an advisory, joined with the SBOM
 ///    nodes of each matched version.
-fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> Option<WithQuery> {
+fn purl_status_matches(
+    scope: &Scope,
+    sources: &[(Source<'_>, Candidates)],
+    use_shared_ranges: bool,
+) -> Option<WithQuery> {
     let candidate = Alias::new("candidate");
+    let input_keys = Alias::new("input_order_keys");
     let matched = Alias::new("matched");
     let source = Alias::new("candidate_source");
     let range = [
@@ -1230,10 +1338,59 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
         "range_high_inclusive",
     ];
 
+    // A concrete point lookup can avoid expanding all ranges of a package. For batches, the
+    // package join and direct comparisons share the same candidate groups across versions.
+    let point = match scope {
+        Scope::Versions(versions, _) if versions.len() == 1 => versions.first(),
+        _ => None,
+    };
+    let use_exact = point.is_some();
+    let indexed_schemes = point
+        .into_iter()
+        .flat_map(|version| &version.keys)
+        .map(|key| key.scheme().to_string())
+        .collect::<Vec<_>>();
+    let point_domain = point
+        .into_iter()
+        .flat_map(|version| &version.keys)
+        .find(|key| key.scheme() == VersionScheme::Maven)
+        .map_or(0, |key| key.maven_domain() as i16);
+    let use_index = !indexed_schemes.is_empty();
     let union = sources
         .iter()
         .zip(0..)
-        .map(|((_, candidates), index)| candidates.branch(index))
+        .map(|((_, candidates), index)| {
+            let mut branch = candidates.branch(index);
+            if use_exact && index == 0 {
+                branch.and_where(Expr::cust(
+                    "NOT (stated.exact_indexed AND stated.scheme = 'generic')",
+                ));
+            }
+            if use_index {
+                let routed = if index == 0 {
+                    Some("stated.indexed")
+                } else if candidates.boundary.is_some() {
+                    Some("stated.boundary_indexed")
+                } else {
+                    None
+                };
+                if let Some(routed) = routed {
+                    branch.and_where(Expr::cust_with_exprs(
+                        format!("NOT ({routed} AND stated.scheme = ANY($1::text[]) AND ($2))"),
+                        [
+                            Expr::val(indexed_schemes.clone()),
+                            Expr::cust("stated.scheme <> 'maven'").or(
+                                ordered::compatible_maven_domains(
+                                    Expr::cust("stated.maven_domain"),
+                                    Expr::val(point_domain),
+                                ),
+                            ),
+                        ],
+                    ));
+                }
+            }
+            branch
+        })
         .reduce(|mut union, branch| {
             union.union(UnionType::All, branch);
             union
@@ -1241,6 +1398,7 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
 
     let stated = Alias::new("stated");
     let group_first = matches!(scope, Scope::Versions(_, Grouping::BeforeRules));
+    let use_shared_ranges = use_shared_ranges && matches!(scope, Scope::Versions(..));
     let package = purl_status::Column::BasePurlId;
     let range_id = purl_status::Column::VersionRangeId;
     let status_id = purl_status::Column::StatusId;
@@ -1248,12 +1406,38 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
         "rtrim($1, '/')",
         Expr::col((advisory::Entity, advisory::Column::PublisherNamespace)),
     );
+    let projection = Alias::new("purl_ordered_range");
+    let projection_columns = [
+        "scheme",
+        "lower_key",
+        "upper_key",
+        "maven_domain",
+        "indexed",
+        "boundary_indexed",
+        "exact_indexed",
+    ];
+    let projected = |name| Expr::col((projection.clone(), Alias::new(name)));
+    let indexed = projected("affected_range").is_not_null();
+    let boundary_indexed = projected("boundary_key").is_not_null();
+    let exact_indexed = projected("exact_version").is_not_null();
     let status_ids = Alias::new("status_ids");
     let mut inputs = Query::select();
     inputs
         .columns([package, range_id, status_id].map(|col| (purl_status::Entity, col)))
         .expr_as(publisher.clone(), advisory::Column::PublisherNamespace)
+        .columns(
+            projection_columns[..4]
+                .iter()
+                .map(|name| (projection.clone(), Alias::new(*name))),
+        )
+        .expr_as(indexed.clone(), Alias::new("indexed"))
+        .expr_as(boundary_indexed.clone(), Alias::new("boundary_indexed"))
+        .expr_as(exact_indexed.clone(), Alias::new("exact_indexed"))
         .from(purl_status::Entity)
+        .left_join(
+            projection.clone(),
+            projected("purl_status_id").equals((purl_status::Entity, purl_status::Column::Id)),
+        )
         .inner_join(
             advisory::Entity,
             Expr::col((advisory::Entity, advisory::Column::Id))
@@ -1268,15 +1452,37 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
             .add_group_by(
                 [package, range_id, status_id].map(|col| Expr::col((purl_status::Entity, col))),
             )
-            .add_group_by([publisher]);
+            .add_group_by([publisher, indexed, boundary_indexed, exact_indexed])
+            .add_group_by(
+                projection_columns[..4]
+                    .iter()
+                    .map(|name| projected(*name).into()),
+            );
     } else {
         inputs.expr_as(id, purl_status::Column::Id);
     }
 
+    let effective_key = |name| {
+        Expr::cust(format!(
+            "CASE candidate_source.{name}
+                 WHEN version_range.low_version THEN stated.lower_key
+                 WHEN version_range.high_version THEN stated.upper_key END"
+        ))
+    };
     let mut candidates = Query::select();
     candidates
         .column((stated.clone(), package))
         .expr_as(range_col(version_range::Column::Id), Alias::new("range_id"))
+        .expr_as(
+            Expr::col((stated.clone(), Alias::new("scheme"))),
+            Alias::new("key_scheme"),
+        )
+        .expr_as(effective_key("range_low_version"), Alias::new("key_low"))
+        .expr_as(effective_key("range_high_version"), Alias::new("key_high"))
+        .column((stated.clone(), Alias::new("maven_domain")))
+        .column((stated.clone(), Alias::new("indexed")))
+        .column((stated.clone(), Alias::new("boundary_indexed")))
+        .column((stated.clone(), Alias::new("exact_indexed")))
         .columns(
             ["source", "slug"]
                 .into_iter()
@@ -1313,6 +1519,10 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
                 ]
                 .into_iter()
                 .chain(
+                    projection_columns
+                        .map(|name| Expr::col((Alias::new("stated"), Alias::new(name)))),
+                )
+                .chain(
                     ["source", "slug"]
                         .into_iter()
                         .chain(range)
@@ -1322,6 +1532,78 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
     }
 
     let column = |table: &Alias, name: &str| Expr::col((table.clone(), Alias::new(name)));
+    let legacy = version_matches(
+        Expr::col((versioned_purl::Entity, versioned_purl::Column::Version)),
+        [
+            "range_id",
+            "range_scheme",
+            "range_low_version",
+            "range_low_inclusive",
+            "range_high_version",
+            "range_high_inclusive",
+        ]
+        .map(|name| column(&candidate, name)),
+    );
+    // Only the stated SBOM branch can use the persisted interval index. The other branch
+    // derives rule intervals at query time and also handles unsupported/legacy pairs.
+    let boundary_sources = sources
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (_, candidate))| candidate.boundary.map(|_| index as i32))
+        .collect::<Vec<_>>();
+    // Generic matching uses either inclusive endpoint, or accepts all versions for an
+    // unbounded assertion such as a versionless publisher policy or a default status.
+    // Upper-bound wildcards still need the legacy evaluator's scheme-specific checks.
+    let typed = Expr::cust_with_exprs(
+        "CASE WHEN candidate.range_scheme = 'generic'
+                  AND (candidate.range_high_version = '*' OR right(candidate.range_high_version, 1) IS DISTINCT FROM '*')
+              THEN (candidate.range_low_version IS NULL
+                     AND (candidate.range_high_version IS NULL OR candidate.range_high_version = '*'))
+                 OR (candidate.range_low_inclusive IS TRUE
+                     AND versioned_purl.version = candidate.range_low_version)
+                 OR (candidate.range_high_inclusive IS TRUE
+                     AND candidate.range_high_version <> '*'
+                     AND versioned_purl.version = candidate.range_high_version)
+         WHEN candidate.source = 0 AND candidate.range_scheme = 'maven'
+              AND candidate.exact_indexed AND versioned_purl.version = candidate.range_low_version
+              THEN NOT $4
+         WHEN input_order_keys.order_key IS NOT NULL
+            AND candidate.key_scheme = candidate.range_scheme
+            AND $5
+            AND (candidate.range_low_version IS NULL OR candidate.key_low IS NOT NULL)
+            AND (candidate.range_high_version IS NULL OR candidate.range_high_version = '*' OR candidate.key_high IS NOT NULL)
+            AND (candidate.key_low IS NULL OR candidate.key_high IS NULL
+                 OR candidate.key_low COLLATE \"C\" <= candidate.key_high)
+         THEN CASE WHEN $1 AND ((candidate.source = 0 AND candidate.indexed)
+                                OR (candidate.boundary_indexed AND candidate.source = ANY($2::integer[])))
+                   THEN false
+            ELSE (candidate.key_low IS NULL OR
+                  CASE WHEN candidate.range_low_inclusive
+                       THEN input_order_keys.order_key COLLATE \"C\" >= candidate.key_low
+                       ELSE input_order_keys.order_key COLLATE \"C\" > candidate.key_low END)
+                AND (candidate.key_high IS NULL OR
+                  CASE WHEN candidate.range_high_inclusive AND right(candidate.range_high_version, 1) <> '*'
+                       THEN input_order_keys.order_key COLLATE \"C\" <= candidate.key_high
+                       ELSE input_order_keys.order_key COLLATE \"C\" < candidate.key_high END) END
+         ELSE $3 END",
+        [
+            Expr::val(use_index), Expr::val(boundary_sources), legacy, Expr::val(use_exact),
+            ordered::compatible_maven_domains(
+                Expr::cust("candidate.maven_domain"),
+                Expr::cust("input_order_keys.maven_domain"),
+            ),
+        ],
+    );
+    let shared_checks = Alias::new("shared_range_checks");
+    let typed = if use_shared_ranges {
+        Expr::cust_with_expr(
+            "CASE WHEN shared_range_checks.matches IS NOT NULL
+                   THEN shared_range_checks.matches ELSE $1 END",
+            typed,
+        )
+    } else {
+        typed
+    };
     let mut matches = Query::select();
     matches
         .expr_as(
@@ -1349,35 +1631,58 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
             Expr::col((base_purl::Entity, base_purl::Column::Id))
                 .equals((candidate.clone(), purl_status::Column::BasePurlId)),
         )
-        // Ranges of another stream, which [`group`] would drop anyway, before the costly match.
-        .and_where(
-            Ecosystem::is_rpm(
-                Expr::col((base_purl::Entity, base_purl::Column::Type)),
-                Expr::col((base_purl::Entity, base_purl::Column::Namespace)),
-            )
-            .and(ecosystem::rpm::other_stream(
-                Expr::col((versioned_purl::Entity, versioned_purl::Column::Version)),
-                Expr::cust_with_exprs(
-                    "coalesce($1, $2)",
-                    [
-                        column(&candidate, "range_high_version"),
-                        column(&candidate, "range_low_version"),
-                    ],
+        .left_join(
+            input_keys.clone(),
+            column(&input_keys, "id")
+                .equals((versioned_purl::Entity, versioned_purl::Column::Id))
+                .and(
+                    column(&input_keys, "scheme")
+                        .equals((candidate.clone(), Alias::new("key_scheme"))),
                 ),
-            ))
-            .not(),
         )
-        .and_where(version_matches(
-            Expr::col((versioned_purl::Entity, versioned_purl::Column::Version)),
-            [
-                column(&candidate, "range_id"),
-                column(&candidate, "range_scheme"),
-                column(&candidate, "range_low_version"),
-                column(&candidate, "range_low_inclusive"),
-                column(&candidate, "range_high_version"),
-                column(&candidate, "range_high_inclusive"),
-            ],
-        ));
+        .and_where(same_stream(
+            column(&candidate, "range_low_version"),
+            column(&candidate, "range_high_version"),
+        ))
+        .and_where(typed);
+    if use_shared_ranges {
+        matches.left_join(
+            shared_checks.clone(),
+            Expr::cust(
+                "candidate.source = 0 AND shared_range_checks.range_id = candidate.range_id
+                 AND shared_range_checks.versioned_purl_id = versioned_purl.id",
+            ),
+        );
+    }
+    if use_exact {
+        matches.union(
+            UnionType::All,
+            indexed_matches(&input_keys, Candidates::stated().branch(0), Lookup::Exact),
+        );
+    }
+    if use_index {
+        matches.union(
+            UnionType::All,
+            indexed_matches(&input_keys, Candidates::stated().branch(0), Lookup::Stated),
+        );
+        for boundary in [Boundary::From, Boundary::Before, Boundary::Through] {
+            let rules = sources
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, candidate))| candidate.boundary == Some(boundary))
+                .map(|(index, (_, candidate))| candidate.branch(index as i32))
+                .reduce(|mut rules, rule| {
+                    rules.union(UnionType::All, rule);
+                    rules
+                });
+            if let Some(rules) = rules {
+                matches.union(
+                    UnionType::All,
+                    indexed_matches(&input_keys, rules, Lookup::Boundary(boundary)),
+                );
+            }
+        }
+    }
 
     // One row per matched group, with its stated rows' IDs: they are expanded, and their own
     // columns loaded once per row (see [`load_stated`]), as each one matches many versions and
@@ -1425,7 +1730,13 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
                 versioned_purl::Column::Version,
             )
             .to_owned(),
-        Scope::Advisory(_) => advisory_versions(&candidate),
+        Scope::Advisory(advisory, staged) => {
+            let mut observed = advisory_versions(&candidate);
+            if *staged {
+                observed.and_where(ordered::staged_or_legacy(*advisory));
+            }
+            observed
+        }
     };
     // Shadow the persisted versioned_purl table for the matching statement.
     let mut versions_cte = CommonTableExpression::new();
@@ -1434,24 +1745,230 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
         .table_name(versioned_purl::Entity);
     let mut matched_cte = CommonTableExpression::new();
     matched_cte.query(matches).table_name(matched.clone());
-    if matches!(scope, Scope::Advisory(_)) {
+    if matches!(scope, Scope::Advisory(..)) {
         // Check for SBOM references once per version, before matching the ranges.
         versions_cte.materialized(true);
         // Keep range checks on the version/range pairs. Inlining this CTE lets PostgreSQL
         // move the checks past the join that expands each version to its SBOM nodes.
         matched_cte.materialized(true);
     }
+    let keys = match scope {
+        Scope::Versions(versions, _) => ordered::input_keys(
+            versions
+                .iter()
+                .flat_map(|version| version.keys.iter().map(|key| (version.id, key))),
+        ),
+        Scope::Advisory(_, true) => Query::select()
+            .columns(["id", "scheme", "maven_domain", "order_key"].map(Alias::new))
+            .from((
+                Alias::new("pg_temp"),
+                Alias::new("correlation_advisory_version_keys"),
+            ))
+            .to_owned(),
+        Scope::Advisory(_, false) => ordered::input_keys(std::iter::empty()),
+    };
     let mut with = WithClause::new();
     with.cte(
+        CommonTableExpression::new()
+            .query(keys)
+            .table_name(input_keys)
+            .to_owned(),
+    )
+    .cte(
         CommonTableExpression::new()
             .query(candidates)
             .table_name(candidate)
             .to_owned(),
     )
-    .cte(versions_cte)
-    .cte(matched_cte);
+    .cte(versions_cte);
+    if use_shared_ranges {
+        // Check each package/version/range once before expanding the evidence to
+        // statuses and publishers. The range key is fetched by range ID.
+        let checks = Query::select()
+            .expr(Expr::cust(
+                "p.range_id, v.id AS versioned_purl_id, k.affected_range @> i.order_key AS matches
+                 FROM (SELECT DISTINCT base_purl_id, range_id, range_scheme FROM candidate
+                       WHERE source = 0) p
+                 JOIN versioned_purl v ON v.base_purl_id = p.base_purl_id
+                 JOIN version_range_key k ON k.version_range_id = p.range_id
+                      AND k.scheme = p.range_scheme AND k.affected_range IS NOT NULL
+                 JOIN input_order_keys i ON i.id = v.id AND i.scheme = k.scheme
+                      AND (k.maven_domain = i.maven_domain OR k.maven_domain = 1 OR i.maven_domain = 1)",
+            ))
+            .to_owned();
+        with.cte(
+            CommonTableExpression::new()
+                .table_name(shared_checks)
+                .materialized(true)
+                .query(checks)
+                .to_owned(),
+        );
+    }
+    with.cte(matched_cte);
     scope.targets(&mut rows, &matched, &mut with);
     Some(rows.with(with))
+}
+
+/// Drop unrelated RPM streams before expansion; the original bounds also determine evidence scope.
+fn same_stream(low: SimpleExpr, high: SimpleExpr) -> SimpleExpr {
+    Ecosystem::is_rpm(
+        Expr::col((base_purl::Entity, base_purl::Column::Type)),
+        Expr::col((base_purl::Entity, base_purl::Column::Namespace)),
+    )
+    .and(ecosystem::rpm::other_stream(
+        Expr::col((versioned_purl::Entity, versioned_purl::Column::Version)),
+        Expr::cust_with_exprs("coalesce($1, $2)", [high, low]),
+    ))
+    .not()
+}
+
+enum Lookup {
+    Exact,
+    Stated,
+    Boundary(Boundary),
+}
+
+/// Look up eligible assertions by the concrete package version before grouping their evidence.
+fn indexed_matches(keys: &Alias, candidates: SelectStatement, lookup: Lookup) -> SelectStatement {
+    let v = |column| (versioned_purl::Entity, column);
+    let status_id = Alias::new("purl_status_id");
+    let hit = Alias::new("ordered_hit");
+    let source = Alias::new("indexed_source");
+    let mut hits = Query::select();
+    hits.column(status_id.clone())
+        .from(Alias::new("purl_ordered_range"))
+        .and_where(Expr::cust(
+            "purl_ordered_range.base_purl_id = versioned_purl.base_purl_id",
+        ));
+    match lookup {
+        Lookup::Exact => {
+            hits.and_where(Expr::cust(
+                "purl_ordered_range.exact_version IS NOT NULL AND purl_ordered_range.exact_version = versioned_purl.version",
+            ));
+        }
+        Lookup::Stated => {
+            hits.and_where(Expr::cust(
+                "purl_ordered_range.affected_range IS NOT NULL AND purl_ordered_range.affected_range @> input_order_keys.order_key",
+            ));
+        }
+        Lookup::Boundary(boundary) => {
+            hits.and_where(Expr::cust("purl_ordered_range.boundary_key IS NOT NULL"))
+                .and_where(Expr::cust(boundary.lookup()));
+        }
+    }
+    let mut query = Query::select();
+    query.from(versioned_purl::Entity);
+    if !matches!(lookup, Lookup::Exact) {
+        hits.and_where(Expr::cust(
+            "purl_ordered_range.scheme = input_order_keys.scheme",
+        ))
+        .and_where(ordered::compatible_maven_domains(
+            Expr::cust("purl_ordered_range.maven_domain"),
+            Expr::cust("input_order_keys.maven_domain"),
+        ));
+        query.inner_join(
+            keys.clone(),
+            Expr::col(v(versioned_purl::Column::Id)).equals((keys.clone(), Alias::new("id"))),
+        );
+    }
+    query
+        .expr_as(
+            Expr::col(v(versioned_purl::Column::Id)),
+            Alias::new("versioned_purl_id"),
+        )
+        .expr_as(
+            Expr::col(v(versioned_purl::Column::Version)),
+            Alias::new("sbom_version"),
+        )
+        .expr_as(range_col(version_range::Column::Id), Alias::new("range_id"))
+        .columns(["source", "slug"].map(|column| (source.clone(), Alias::new(column))))
+        .expr_as(
+            Expr::cust("array_agg(purl_status.id)"),
+            Alias::new("status_ids"),
+        )
+        .columns(
+            [
+                "range_scheme",
+                "range_low_version",
+                "range_low_inclusive",
+                "range_high_version",
+                "range_high_inclusive",
+            ]
+            .map(|column| (source.clone(), Alias::new(column))),
+        )
+        .join_lateral(
+            JoinType::InnerJoin,
+            hits.offset(0).to_owned(),
+            hit.clone(),
+            Expr::val(true),
+        )
+        .inner_join(
+            purl_status::Entity,
+            Expr::col((purl_status::Entity, purl_status::Column::Id)).equals((hit, status_id)),
+        )
+        .inner_join(
+            version_range::Entity,
+            range_col(version_range::Column::Id)
+                .equals((purl_status::Entity, purl_status::Column::VersionRangeId)),
+        )
+        .inner_join(
+            status::Entity,
+            Expr::col((status::Entity, status::Column::Id))
+                .equals((purl_status::Entity, purl_status::Column::StatusId)),
+        )
+        .inner_join(
+            base_purl::Entity,
+            Expr::col((base_purl::Entity, base_purl::Column::Id))
+                .equals(v(versioned_purl::Column::BasePurlId)),
+        );
+    if matches!(lookup, Lookup::Boundary(_)) {
+        let publisher = Query::select()
+            .expr_as(
+                Expr::cust("rtrim(advisory.publisher_namespace, '/')"),
+                advisory::Column::PublisherNamespace,
+            )
+            .from(advisory::Entity)
+            .and_where(
+                Expr::col((advisory::Entity, advisory::Column::Id))
+                    .equals((purl_status::Entity, purl_status::Column::AdvisoryId)),
+            )
+            .to_owned();
+        query.join_lateral(
+            JoinType::InnerJoin,
+            publisher,
+            Alias::new("stated"),
+            Expr::val(true),
+        );
+    }
+    query
+        .join_lateral(
+            JoinType::InnerJoin,
+            candidates,
+            source.clone(),
+            Expr::val(true),
+        )
+        .and_where(same_stream(
+            Expr::col((source.clone(), Alias::new("range_low_version"))).into(),
+            Expr::col((source.clone(), Alias::new("range_high_version"))).into(),
+        ))
+        .add_group_by([
+            Expr::col(v(versioned_purl::Column::Id)),
+            Expr::col(v(versioned_purl::Column::Version)),
+            range_col(version_range::Column::Id),
+        ])
+        .add_group_by(
+            [
+                "source",
+                "slug",
+                "range_scheme",
+                "range_low_version",
+                "range_low_inclusive",
+                "range_high_version",
+                "range_high_inclusive",
+            ]
+            .map(|column| Expr::col((source.clone(), Alias::new(column)))),
+        )
+        .to_owned()
 }
 
 impl Scope {
@@ -1463,7 +1980,7 @@ impl Scope {
                     &inputs.iter().map(|input| input.package).collect::<Vec<_>>(),
                 ))
             }
-            Self::Advisory(id) => {
+            Self::Advisory(id, _) => {
                 Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId)).eq(*id)
             }
         }
@@ -1481,7 +1998,7 @@ impl Scope {
                         Order::Asc,
                     );
             }
-            Self::Advisory(_) => {
+            Self::Advisory(..) => {
                 let targets = Alias::new("targets");
                 with.cte(
                     CommonTableExpression::new()
@@ -1720,7 +2237,9 @@ async fn load_advisory_purl_matches(
     stated: &StatedRows,
     tx: &DatabaseTransaction,
 ) -> Result<Vec<NodeMatch>, Error> {
-    let Some(query) = purl_status_matches(&Scope::Advisory(advisory_id), sources) else {
+    let staged = ordered::stage_advisory_keys(advisory_id, tx).await?;
+    let Some(query) = purl_status_matches(&Scope::Advisory(advisory_id, staged), sources, false)
+    else {
         return Ok(Vec::new());
     };
     let (sql, values) = query.build(PostgresQueryBuilder);

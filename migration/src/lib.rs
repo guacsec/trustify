@@ -133,6 +133,12 @@ mod m0002850_correlation_processing;
 mod m0002860_advisory_deprecated_not_null;
 mod m0002870_adv_vuln_score_vulnerability_id_index;
 mod m0002870_version_key_range;
+mod m0002880_purl_ordered_range;
+mod m0002910_version_range_key;
+mod m0002920_observed_version_keys;
+mod m0002930_backfill_version_keys;
+mod m0002940_refresh_semver_range_keys;
+mod m0002950_refresh_semver_prefix_keys;
 
 pub trait MigratorExt: Send {
     fn build_migrations() -> Migrations;
@@ -281,6 +287,12 @@ impl MigratorExt for Migrator {
             .normal(m0002860_advisory_deprecated_not_null::Migration)
             .normal(m0002870_adv_vuln_score_vulnerability_id_index::Migration)
             .normal(m0002870_version_key_range::Migration)
+            .normal(m0002880_purl_ordered_range::Migration)
+            .normal(m0002910_version_range_key::Migration)
+            .normal(m0002920_observed_version_keys::Migration)
+            .normal(m0002930_backfill_version_keys::Migration)
+            .normal(m0002940_refresh_semver_range_keys::Migration)
+            .normal(m0002950_refresh_semver_prefix_keys::Migration)
     }
 }
 

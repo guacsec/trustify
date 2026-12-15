@@ -33,7 +33,8 @@ use std::{
 use tracing::{Instrument, info_span, instrument};
 use trustify_common::cpe::Cpe;
 use trustify_entity::{
-    correlation_evidence::AssertionStatus, cpe, query::ForNodes, sbom_node_cpe_ref, version_range,
+    correlation_evidence::AssertionStatus, cpe, query::ForNodes, sbom_node_cpe_ref,
+    version_key::range::query_keys, version_range,
 };
 use uuid::Uuid;
 
@@ -93,7 +94,19 @@ const MATCH_CONDITION: &str = r#"
     AND CASE
         WHEN ac.version IS NULL THEN false
         WHEN ac.version <> '*' THEN cpe_attribute_matches(ac.version, sc.version)
-        WHEN a.version_range_id IS NOT NULL THEN version_matches(sc.version, vr)
+        WHEN a.version_range_id IS NOT NULL THEN CASE vk.state
+            WHEN 'all' THEN true
+            WHEN 'empty' THEN false
+            WHEN 'exact' THEN CASE WHEN ik.exact_value IS NOT NULL
+                 THEN ik.exact_value = ANY(vk.exact_versions)
+                 ELSE version_matches(sc.version, vr) END
+            WHEN 'interval' THEN CASE WHEN ik.order_key IS NOT NULL AND
+                  (vk.maven_domain = ik.maven_domain OR vk.maven_domain = 1 OR ik.maven_domain = 1)
+                 THEN coalesce(vk.affected_range, public.version_key_range(vk.lower_key, vk.upper_key, vk.bounds))
+                      @> ik.order_key
+                 ELSE version_matches(sc.version, vr) END
+            ELSE version_matches(sc.version, vr)
+        END
         ELSE true
     END
 "#;
@@ -278,6 +291,8 @@ impl Extractor for CpeExtractor {
                 "part": c.part,
                 "vendor": c.vendor,
                 "product": c.product,
+                "version_keys": c.version.as_deref().filter(|version| *version != "*")
+                    .map_or_else(|| serde_json::Value::Array(Vec::new()), |version| query_keys(None, version)),
                 "version": c.version,
                 "update": c.update,
                 "edition": c.edition,
@@ -300,7 +315,7 @@ impl Extractor for CpeExtractor {
                 r#"
 WITH sc AS (
     SELECT * FROM jsonb_to_recordset($1) AS t(
-        i int8, part text, vendor text, product text, version text, "update" text, edition text,
+        i int8, part text, vendor text, product text, version text, version_keys jsonb, "update" text, edition text,
         language text, sw_edition text, target_sw text, target_hw text, other text
     )
 )
@@ -309,6 +324,10 @@ FROM sc
 JOIN cpe ac ON lower(ac.product) = lower(sc.product)
 JOIN advisory_vulnerability_cpe a ON a.cpe_id = ac.id
 LEFT JOIN version_range vr ON vr.id = a.version_range_id
+LEFT JOIN version_range_key vk ON vk.version_range_id = vr.id
+LEFT JOIN jsonb_to_recordset(sc.version_keys) AS ik(
+    scheme text, maven_domain smallint, order_key text[], exact_value text
+) ON ik.scheme = vr.version_scheme_id
 WHERE {MATCH_CONDITION}
 "#
             ),
@@ -349,20 +368,53 @@ WHERE {MATCH_CONDITION}
         advisory_id: Uuid,
         tx: &DatabaseTransaction,
     ) -> Result<Vec<NodeMatch>, Error> {
+        let comparison_versions = tx
+            .query_all_raw(trustify_common::db::sql(
+                "SELECT DISTINCT sc.version
+             FROM advisory_vulnerability_cpe a JOIN cpe ac ON ac.id = a.cpe_id
+             JOIN cpe sc ON lower(sc.product) = lower(ac.product)
+             JOIN version_range_key vk ON vk.version_range_id = a.version_range_id
+             WHERE a.advisory_id = $1 AND ac.version = '*' AND vk.state IN ('interval', 'exact')
+               AND sc.version IS NOT NULL AND sc.version <> '*'
+               AND EXISTS (SELECT 1 FROM sbom_node_cpe_ref r WHERE r.cpe_id = sc.id)",
+                [advisory_id.into()],
+            ))
+            .await?
+            .into_iter()
+            .map(|row| row.try_get::<String>("", "version"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let version_keys = crate::compute::on_worker(move || {
+            Ok(serde_json::Value::Array(
+                comparison_versions
+                    .into_iter()
+                    .map(|version| json!({"version": version, "keys": query_keys(None, &version)}))
+                    .collect(),
+            ))
+        })
+        .await?;
         let rows = NodeRow::find_by_statement(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
                 r#"
+WITH observed_keys AS (
+    SELECT v.version, k.*
+    FROM jsonb_to_recordset($2::jsonb) AS v(version text, keys jsonb)
+    CROSS JOIN LATERAL jsonb_to_recordset(v.keys) AS k(
+        scheme text, maven_domain smallint, order_key text[], exact_value text
+    )
+)
 SELECT DISTINCT r.sbom_id, r.node_id, {ASSERTION_COLUMNS}
 FROM advisory_vulnerability_cpe a
 JOIN cpe ac ON ac.id = a.cpe_id
 JOIN cpe sc ON lower(sc.product) = lower(ac.product)
 JOIN sbom_node_cpe_ref r ON r.cpe_id = sc.id
 LEFT JOIN version_range vr ON vr.id = a.version_range_id
+LEFT JOIN version_range_key vk ON vk.version_range_id = vr.id
+LEFT JOIN observed_keys ik ON ik.version = sc.version AND ik.scheme = vr.version_scheme_id
 WHERE a.advisory_id = $1 AND {MATCH_CONDITION}
 "#
             ),
-            [advisory_id.into()],
+            [advisory_id.into(), version_keys.into()],
         ))
         .all(tx)
         .instrument(info_span!("matching cpes"))

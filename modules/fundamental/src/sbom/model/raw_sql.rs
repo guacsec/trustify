@@ -60,6 +60,7 @@ pub fn batch_severity_counts_sql() -> String {
     sbom_purl_info AS MATERIALIZED (
         SELECT
             spr.sbom_id,
+            vp.id AS versioned_purl_id,
             vp.version,
             vp.base_purl_id,
             bp.name,
@@ -97,10 +98,10 @@ pub fn batch_severity_counts_sql() -> String {
 
     -- Share range matching across SBOMs with the same package version.
     sbom_purl_versions AS (
-        SELECT DISTINCT base_purl_id, version FROM sbom_purl_info
+        SELECT DISTINCT versioned_purl_id, base_purl_id, version FROM sbom_purl_info
     ),
     purl_version_matches AS MATERIALIZED (
-        SELECT pv.base_purl_id, pv.version, m.*
+        SELECT pv.versioned_purl_id, m.*
         FROM sbom_purl_versions pv
         CROSS JOIN LATERAL (
             SELECT DISTINCT
@@ -114,9 +115,22 @@ pub fn batch_severity_counts_sql() -> String {
             JOIN version_range_effective vr
                 ON pst.version_range_id = vr.id AND pst.derived = vr.derived
             JOIN status ON pst.status_id = status.id
+            LEFT JOIN purl_ordered_range pk ON pk.purl_status_id = pst.stated_id
+            LEFT JOIN versioned_purl_key ik ON ik.versioned_purl_id = pv.versioned_purl_id
+                AND ik.scheme = pk.scheme
             WHERE pst.base_purl_id = pv.base_purl_id
               AND status.slug = 'affected'
-              AND version_matches(pv.version, vr.*)
+              AND CASE WHEN vr.derived THEN
+                       CASE WHEN pk.boundary_key IS NOT NULL AND ik.order_key IS NOT NULL
+                            AND (pk.maven_domain = ik.maven_domain OR pk.maven_domain = 1 OR ik.maven_domain = 1)
+                            THEN ik.order_key COLLATE "C" < pk.boundary_key
+                            ELSE version_matches(pv.version, vr.*) END
+                       WHEN pk.affected_range IS NOT NULL AND ik.order_key IS NOT NULL
+                            AND (pk.maven_domain = ik.maven_domain OR pk.maven_domain = 1 OR ik.maven_domain = 1)
+                            THEN pk.affected_range @> ik.order_key
+                       WHEN pk.exact_version = pv.version THEN true
+                       ELSE version_matches(pv.version, vr.*)
+                  END
             -- An optimization fence, not pagination: without it PostgreSQL can
             -- flatten the lookup into a hash join scanning all purl_status rows.
             OFFSET 0
@@ -129,7 +143,7 @@ pub fn batch_severity_counts_sql() -> String {
             pm.vulnerability_id
         FROM sbom_purl_info sp
         JOIN purl_version_matches pm
-            ON pm.base_purl_id = sp.base_purl_id AND pm.version = sp.version
+            ON pm.versioned_purl_id = sp.versioned_purl_id
         WHERE NOT EXISTS (
               SELECT 1 FROM advisory a
               WHERE a.id = pm.advisory_id AND a.deprecated

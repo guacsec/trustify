@@ -10,10 +10,10 @@ use sea_orm::{
     ColumnTrait, ConnectionTrait, LoaderTrait, ModelTrait, QueryFilter, QuerySelect, RelationTrait,
     prelude::Uuid,
 };
-use sea_query::{Asterisk, Expr, Func, JoinType, SimpleExpr};
+use sea_query::{Expr, JoinType};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use trustify_common::{db::VersionMatches, memo::Memo};
+use trustify_common::memo::Memo;
 use trustify_entity::{
     advisory, base_purl, organization, purl_status, qualified_purl, remediation,
     remediation_purl_status, status, version_range, versioned_purl, vulnerability,
@@ -68,10 +68,9 @@ impl VersionedPurlDetails {
             )
             .join(JoinType::LeftJoin, purl_status::effective_version_range())
             .filter(purl_status::Column::BasePurlId.eq(package.id))
-            .filter(SimpleExpr::FunctionCall(
-                Func::cust(VersionMatches)
-                    .arg(Expr::col(versioned_purl::Column::Version))
-                    .arg(Expr::col((version_range::Entity, Asterisk))),
+            .filter(purl_status::matches_effective_version(
+                Expr::col((versioned_purl::Entity, versioned_purl::Column::Id)),
+                Expr::col((versioned_purl::Entity, versioned_purl::Column::Version)),
             ))
             .all(tx)
             .await?;

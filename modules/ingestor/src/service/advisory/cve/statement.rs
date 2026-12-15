@@ -12,12 +12,12 @@ use crate::{
     service::Warnings,
 };
 use cve::common::{self, Product, Status, VersionRange};
-use sea_orm::{
-    ConnectionTrait, DbBackend, DbErr, FromQueryResult, Statement as SqlStatement, TransactionTrait,
-};
 use std::str::FromStr;
 use trustify_common::purl::Purl;
-use trustify_entity::version_scheme::VersionScheme;
+use trustify_entity::{
+    version_key::{MavenKeyDomain, VersionKey, encode},
+    version_scheme::VersionScheme,
+};
 
 use super::divination::divine_purl;
 
@@ -75,13 +75,8 @@ fn single_scheme(version_type: Option<&str>) -> VersionScheme {
 
 /// The statements of the listed versions of an entry.
 ///
-/// The `changes` of a range are sorted with the database's comparison of its version type, see
-/// [`sort_versions`].
-pub async fn listed_statements<C: ConnectionTrait + TransactionTrait>(
-    product: &Product,
-    warnings: &Warnings,
-    connection: &C,
-) -> Result<Vec<Statement>, DbErr> {
+/// The `changes` of a range are sorted by its scheme's keys.
+pub fn listed_statements(product: &Product, warnings: &Warnings) -> Vec<Statement> {
     let mut result = Vec::new();
 
     for version in &product.versions {
@@ -98,7 +93,7 @@ pub async fn listed_statements<C: ConnectionTrait + TransactionTrait>(
             }
             common::Version::Range(range) => {
                 let scheme = range_scheme(&range.version_type);
-                let changes = sorted_changes(range, scheme, warnings, connection).await?;
+                let changes = sorted_changes(range, scheme, warnings);
                 result.extend(split(range, &changes).into_iter().filter_map(
                     |(low, high, status)| {
                         Some(Statement {
@@ -115,7 +110,7 @@ pub async fn listed_statements<C: ConnectionTrait + TransactionTrait>(
         }
     }
 
-    Ok(result)
+    result
 }
 
 /// The default status of an entry (`defaultStatus`): the status of all versions it doesn't list,
@@ -135,22 +130,21 @@ pub fn default_statement(product: &Product) -> Option<Statement> {
 ///
 /// The spec requires clients to sort them. If they can't be sorted (an unknown version type, or
 /// versions the type can't compare), they are taken in the listed order, with a warning.
-async fn sorted_changes<'a, C: ConnectionTrait + TransactionTrait>(
+fn sorted_changes<'a>(
     range: &'a common::Range,
     scheme: VersionScheme,
     warnings: &Warnings,
-    connection: &C,
-) -> Result<Vec<&'a common::Change>, DbErr> {
+) -> Vec<&'a common::Change> {
     let mut changes = range.changes.iter().collect::<Vec<_>>();
     if changes.len() < 2 {
-        return Ok(changes);
+        return changes;
     }
 
     let versions = changes
         .iter()
         .map(|change| change.at.clone())
         .collect::<Vec<_>>();
-    match sort_versions(&versions, scheme, connection).await? {
+    match sort_versions(&versions, scheme) {
         Some(sorted) => {
             changes.sort_by_key(|change| sorted.iter().position(|v| *v == change.at));
         }
@@ -161,7 +155,7 @@ async fn sorted_changes<'a, C: ConnectionTrait + TransactionTrait>(
         )),
     }
 
-    Ok(changes)
+    changes
 }
 
 /// Split a range at its (sorted) changes into consecutive ranges with their status.
@@ -188,63 +182,61 @@ fn split<'a>(
     result
 }
 
-#[derive(FromQueryResult)]
-struct Ranked {
-    version: String,
-    rank: i64,
-}
-
-/// Sort versions with the database's comparison of the scheme (`version_matches`), `None` if they
-/// can't be sorted: the scheme can't compare them, or they are equal.
-///
-/// The comparison runs in a nested transaction, so that a version the scheme fails to parse doesn't
-/// abort the caller's transaction.
-pub async fn sort_versions<C: ConnectionTrait + TransactionTrait>(
-    versions: &[String],
-    scheme: VersionScheme,
-    connection: &C,
-) -> Result<Option<Vec<String>>, DbErr> {
-    // the rank of a version: the number of versions lower than it
-    const SQL: &str = r#"
-SELECT v AS version, (
-    SELECT count(*) FROM unnest($1::text[]) AS o
-    WHERE version_matches(o, ROW(NULL, $2, NULL, false, v, false)::version_range)
-) AS rank
-FROM unnest($1::text[]) AS v
-"#;
-    let statement = SqlStatement::from_sql_and_values(
-        DbBackend::Postgres,
-        SQL,
-        [versions.to_vec().into(), scheme.to_string().into()],
-    );
-
-    let ranked = connection
-        .transaction::<_, _, DbErr>(|tx| {
-            Box::pin(async move { Ranked::find_by_statement(statement).all(tx).await })
-        })
-        .await;
-    let mut ranked = match ranked {
-        Ok(ranked) => ranked,
-        Err(err) => {
-            tracing::debug!("Unable to compare versions as '{scheme}': {err}");
-            return Ok(None);
-        }
-    };
-
-    ranked.sort_by_key(|r| r.rank);
-    // a total order: ranks 0, 1, 2, …
-    let total = ranked
+/// Sort by the same bytewise keys used by PostgreSQL's version indexes. A change-point set
+/// must have a strict total ordering to split a range without ambiguity.
+pub(super) fn sort_versions(versions: &[String], scheme: VersionScheme) -> Option<Vec<String>> {
+    let mut ranked = versions
         .iter()
-        .enumerate()
-        .all(|(n, r)| usize::try_from(r.rank).is_ok_and(|rank| rank == n));
-
-    Ok(total.then(|| ranked.into_iter().map(|r| r.version).collect()))
+        .map(|version| match encode(scheme, version).ok()? {
+            VersionKey::Ordered(key) => Some((version, key)),
+            VersionKey::EqualityOnly(_) => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    ranked
+        .iter()
+        .try_fold(MavenKeyDomain::Shared, |domain, (_, key)| {
+            domain.intersect(key.maven_domain())
+        })?;
+    ranked.sort_unstable_by(|(_, a), (_, b)| a.tokens().cmp(b.tokens()));
+    if ranked
+        .windows(2)
+        .any(|pair| pair[0].1.tokens() == pair[1].1.tokens())
+    {
+        return None;
+    }
+    Some(
+        ranked
+            .into_iter()
+            .map(|(version, _)| version.clone())
+            .collect(),
+    )
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
     use rstest::rstest;
+
+    #[rstest]
+    #[case::semver_numeric(VersionScheme::Semver, &["1.10.0", "1.2.0", "1.9.1"], Some(["1.2.0", "1.9.1", "1.10.0"].as_slice()))]
+    #[case::semver_equal(VersionScheme::Semver, &["1.0.0+a", "1.0.0+b"], None)]
+    #[case::unorderable(VersionScheme::Generic, &["b", "a"], None)]
+    #[case::invalid(VersionScheme::Semver, &["FP3", "11.0.1"], None)]
+    #[case::rpm(VersionScheme::Rpm, &["2", "1"], Some(["1", "2"].as_slice()))]
+    #[case::unsupported_maven(VersionScheme::Maven, &["1-0-alpha", "1.vendor-1"], None)]
+    fn sort_changes_by_version_keys(
+        #[case] scheme: VersionScheme,
+        #[case] input: &[&str],
+        #[case] output: Option<&[&str]>,
+    ) {
+        let strings = |values: &[&str]| {
+            values
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(sort_versions(&strings(input), scheme), output.map(strings));
+    }
 
     fn range(json: &str) -> common::Range {
         match serde_json::from_str::<common::Version>(json) {

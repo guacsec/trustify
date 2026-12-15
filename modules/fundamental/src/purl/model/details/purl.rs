@@ -21,13 +21,11 @@ use sea_orm::{
     Select,
 };
 use sea_query::{
-    Alias, Asterisk, ColumnRef, Expr, ExprTrait, Func, IntoIden, JoinType, PgFunc, SimpleExpr,
-    UnionType,
+    Alias, ColumnRef, Expr, ExprTrait, Func, IntoIden, JoinType, PgFunc, SimpleExpr, UnionType,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, hash_map::Entry};
 use trustify_common::{
-    db::VersionMatches,
     db::multi_model::{FromQueryResultMultiModel, SelectIntoMultiModel},
     memo::Memo,
     purl::Purl,
@@ -99,10 +97,9 @@ impl PurlDetails {
             .filter(purl_status::Column::BasePurlId.eq(package.id))
             .join(JoinType::LeftJoin, purl_status::effective_version_range())
             .left_join(base_purl::Entity)
-            .filter(SimpleExpr::FunctionCall(
-                Func::cust(VersionMatches)
-                    .arg(Expr::value(package_version.version.clone()))
-                    .arg(Expr::col((version_range::Entity, Asterisk))),
+            .filter(purl_status::matches_effective_version(
+                Expr::val(package_version.id),
+                Expr::val(package_version.version.clone()),
             ))
             .filter(package_context_filter(
                 "purl_status.context_cpe_id",

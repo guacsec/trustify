@@ -48,6 +48,40 @@ use trustify_test_context::TrustifyContext;
     ("1.0.post1.dev1", true),
     ("1.0.post1", false),
 ])]
+#[case::maven_redhat(Maven, "2.11.0".."2.11.0.redhat-00010", &[
+    ("2.10.9", false),
+    ("2.11.0", true),
+    ("2.11.0.redhat-00001", true),
+    ("2.11.0.redhat-00002", true),
+    ("2.11.0.redhat-00010", false),
+    ("2.11.1", false),
+])]
+#[case::rpm_redhat(Rpm, "2.11.0".."2.11.0.redhat-00010", &[
+    ("2.10.9", false),
+    ("2.11.0", true),
+    ("2.11.0.redhat-00001", true),
+    ("2.11.0.redhat-00002", true),
+    ("2.11.0.redhat-00010", false),
+    ("2.11.1", false),
+])]
+#[case::maven_vendor_alias(Maven, "6.4.8.Final".."6.4.8.Final-acme-10", &[
+    ("6.4.7", false),
+    ("6.4.8", true),
+    ("6.4.8.Final", true),
+    ("6.4.8.Final-acme-2", true),
+    ("6.4.8.acme-2", true),
+    ("6.4.8.acme-10", false),
+    ("6.4.9", false),
+])]
+#[case::maven_service_pack_vendor(Maven, "6.0.23.SP2-acme-2".."6.0.23.SP3", &[
+    ("6.0.23.SP1-acme-99", false),
+    ("6.0.23.SP2", false),
+    ("6.0.23.SP2-acme-1", false),
+    ("6.0.23-sp2-acme-02", true),
+    ("6.0.23.SP2-acme-2", true),
+    ("6.0.23.SP2-acme-10", true),
+    ("6.0.23.SP3", false),
+])]
 #[case::maven(Maven, "1-rc1"..="1-final", &[
     ("1-beta", false),
     ("1-CR1", true),

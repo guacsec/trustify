@@ -1,6 +1,9 @@
 //! Support for packages.
 
 pub mod creator;
+mod observed_keys;
+pub use observed_keys::backfill_observed_purl_keys;
+pub(crate) mod ordered_range;
 pub mod package_version;
 pub mod qualified_package;
 pub mod status_creator;
@@ -259,20 +262,19 @@ impl<'g> PackageContext<'g> {
         purl: &Purl,
         connection: &C,
     ) -> Result<PackageVersionContext<'g>, Error> {
-        if let Some(version) = &purl.version {
+        if purl.version.is_some() {
             if let Some(found) = self.get_package_version(purl, connection).await? {
                 Ok(found)
             } else {
                 let model = entity::versioned_purl::ActiveModel {
                     id: Set(purl.version_uuid()),
                     base_purl_id: Set(self.base_purl.id),
-                    version: Set(version.clone()),
+                    version: Set(purl.effective_version()),
                 };
 
-                Ok(PackageVersionContext::new(
-                    self,
-                    model.insert(connection).await?,
-                ))
+                let version = model.insert(connection).await?;
+                observed_keys::project(vec![version.id], connection).await?;
+                Ok(PackageVersionContext::new(self, version))
             }
         } else {
             Err(Error::Purl(PurlErr::MissingVersion(purl.to_string())))
@@ -287,15 +289,19 @@ impl<'g> PackageContext<'g> {
         purl: &Purl,
         connection: &C,
     ) -> Result<Option<PackageVersionContext<'g>>, Error> {
-        Ok(entity::versioned_purl::Entity::find()
-            .filter(entity::versioned_purl::Column::BasePurlId.eq(self.base_purl.id))
-            .filter(entity::versioned_purl::Column::Version.eq(purl.version.clone()))
-            .one(connection)
-            .await
-            .map(|package_version| {
-                package_version
-                    .map(|package_version| PackageVersionContext::new(self, package_version))
-            })?)
+        if purl.version.is_none() {
+            return Ok(None);
+        }
+        Ok(
+            entity::versioned_purl::Entity::find_by_id(purl.version_uuid())
+                .filter(entity::versioned_purl::Column::BasePurlId.eq(self.base_purl.id))
+                .one(connection)
+                .await
+                .map(|package_version| {
+                    package_version
+                        .map(|package_version| PackageVersionContext::new(self, package_version))
+                })?,
+        )
     }
 
     /// Retrieve known versions of this package.

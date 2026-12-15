@@ -15,14 +15,14 @@ use sea_orm::{
     ConnectionTrait, DbBackend, DbErr, EntityTrait, FromQueryResult, JoinType, ModelTrait,
     QueryFilter, QueryOrder, QueryResult, QuerySelect, RelationTrait, Statement,
 };
-use sea_query::{Asterisk, Expr, ExprTrait, Func, PgFunc, SimpleExpr};
+use sea_query::{Expr, ExprTrait, PgFunc};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
 use tracing::{Instrument, info_span, instrument};
-use trustify_common::{db::VersionMatches, memo::Memo};
+use trustify_common::memo::Memo;
 use trustify_entity::{
     advisory, advisory_vulnerability, advisory_vulnerability_score, base_purl, cpe, organization,
     purl_status, qualified_purl, sbom, sbom_node, sbom_node_purl_ref, sbom_package,
@@ -152,7 +152,7 @@ impl SbomDetails {
         // Dual query strategy to collect vulnerability matches by both PURL and CPE:
         // 1. SeaORM query: PURL-based vulnerability matching through purl_status table
         //    - Matches packages by Package URL (e.g., pkg:maven/org.example/lib@1.2.3)
-        //    - Uses version_matches() function to check if package version falls in vulnerable range
+        //    - Uses projected version keys to check whether the version falls in a vulnerable range
         // 2. Raw SQL query: CPE-based vulnerability matching through product_status table
         //    - Matches packages by Common Platform Enumeration (e.g., cpe:2.3:a:vendor:product:1.0)
         //    - Handles products identified by CPE rather than PURL
@@ -161,13 +161,9 @@ impl SbomDetails {
         // Collect only IDs from the first query
         let mut id_sets: Vec<IdSet> = query
             .join(JoinType::LeftJoin, purl_status::effective_version_range())
-            .filter(SimpleExpr::FunctionCall(
-                Func::cust(VersionMatches)
-                    .arg(Expr::col((
-                        versioned_purl::Entity,
-                        versioned_purl::Column::Version,
-                    )))
-                    .arg(Expr::col((version_range::Entity, Asterisk))),
+            .filter(purl_status::matches_effective_version(
+                Expr::col((versioned_purl::Entity, versioned_purl::Column::Id)),
+                Expr::col((versioned_purl::Entity, versioned_purl::Column::Version)),
             ))
             .join(JoinType::LeftJoin, purl_status::Relation::ContextCpe.def())
             .join(JoinType::Join, purl_status::Relation::Advisory.def())

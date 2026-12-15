@@ -10174,6 +10174,7 @@ dependencies = [
  "rstest",
  "schemars 1.2.3",
  "sea-orm",
+ "semver",
  "serde",
  "serde_json",
  "strum 0.28.0",

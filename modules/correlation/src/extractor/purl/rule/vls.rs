@@ -74,6 +74,7 @@ impl RangeRule for SchemelessRange {
 
         let range = |column| Expr::col((version_range::Entity, column));
         Candidates {
+            boundary: None,
             condition: Expr::expr(stated_scheme()).eq(self.stored().to_string()),
             status: Expr::col((status::Entity, status::Column::Slug)),
             scheme: SimpleExpr::Case(Box::new(scheme)),

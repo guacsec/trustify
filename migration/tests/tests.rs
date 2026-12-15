@@ -36,6 +36,126 @@ async fn since(
     Ok(u32::try_from(names.len() - position)?)
 }
 
+#[test_context(TrustifyContext)]
+#[test(tokio::test)]
+async fn version_key_backfill_migration(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    use sea_orm::ConnectionTrait;
+    use trustify_common::db::sql;
+
+    ctx.ingest_document("scenarios/S25_cve_package_url/cve/CVE-2026-2950.json")
+        .await?;
+    ctx.ingest_document("scenarios/S25_cve_package_url/sbom_lodash_4.17.23.cdx.json")
+        .await?;
+
+    let projections = async || -> anyhow::Result<(i64, i64, i64)> {
+        let row = ctx
+            .db
+            .query_one_raw(sql(
+                "SELECT
+                    (SELECT count(*) FROM version_range_key) AS ranges,
+                    (SELECT count(*) FROM versioned_purl_key) AS versions,
+                    (SELECT count(*) FROM purl_ordered_range) AS assertion_keys",
+                [],
+            ))
+            .await?
+            .expect("projection counts");
+        Ok((
+            row.try_get("", "ranges")?,
+            row.try_get("", "versions")?,
+            row.try_get("", "assertion_keys")?,
+        ))
+    };
+    let expected = projections().await?;
+    assert!(expected.0 > 0 && expected.1 > 0 && expected.2 > 0);
+
+    let migrator = Migrator::new(ctx.storage.clone(), Options::default());
+    let steps = since(&migrator, &ctx.db, "m0002930_backfill_version_keys").await?;
+    migrator.down(&ctx.db, Some(steps)).await?;
+    ctx.db
+        .execute_unprepared(
+            "DELETE FROM version_range_key;
+             DELETE FROM versioned_purl_key;
+             DELETE FROM purl_ordered_range",
+        )
+        .await?;
+    assert_eq!(projections().await?, (0, 0, 0));
+
+    migrator.up(&ctx.db, Some(steps)).await?;
+    assert_eq!(projections().await?, (expected.0, expected.1, 0));
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::zero_start("0", "5.10", None, "5.10.0-0")]
+#[case::minor_series("5.10", "5.10", Some("5.10.0"), "5.11.0-0")]
+#[case::major_series("1", "1.x", Some("1.0.0"), "2.0.0-0")]
+#[test_log::test(tokio::test)]
+async fn semver_range_key_refresh(
+    ctx: &TrustifyContext,
+    #[case] raw_lower: &str,
+    #[case] raw_upper: &str,
+    #[case] lower: Option<&str>,
+    #[case] exclusive_upper: &str,
+) -> anyhow::Result<()> {
+    use sea_orm::ConnectionTrait;
+    use trustify_common::db::sql;
+    use trustify_entity::{
+        version_key::{VersionKey, encode},
+        version_scheme::VersionScheme,
+    };
+    use uuid::Uuid;
+
+    let tokens = |version| match encode(VersionScheme::Semver, version).unwrap() {
+        VersionKey::Ordered(key) => key.tokens().to_vec(),
+        VersionKey::EqualityOnly(_) => panic!("expected an ordered key"),
+    };
+    let migrator = Migrator::new(ctx.storage.clone(), Options::default());
+    let steps = since(&migrator, &ctx.db, "m0002940_refresh_semver_range_keys").await?;
+    migrator.down(&ctx.db, Some(steps)).await?;
+    let id = Uuid::new_v4();
+    ctx.db
+        .execute_raw(sql(
+            "INSERT INTO version_range
+                 (id, version_scheme_id, low_version, low_inclusive, high_version, high_inclusive)
+             VALUES ($1, 'semver', $2, true, $3, $4)",
+            [
+                id.into(),
+                raw_lower.into(),
+                raw_upper.into(),
+                lower.is_some().into(),
+            ],
+        ))
+        .await?;
+    ctx.db
+        .execute_raw(sql(
+            "INSERT INTO version_range_key (version_range_id, scheme, state, reason)
+             VALUES ($1, 'semver', 'unevaluable', 'invalid concrete version')",
+            [id.into()],
+        ))
+        .await?;
+
+    migrator.up(&ctx.db, Some(steps)).await?;
+    let row = ctx
+        .db
+        .query_one_raw(sql(
+            "SELECT k.state, r.low_version, r.high_version,
+                    lower(k.affected_range) IS NOT DISTINCT FROM $2::text[] AS lower_matches,
+                    upper(k.affected_range) = $3::text[] AND NOT upper_inc(k.affected_range) AS upper_matches
+             FROM version_range_key k JOIN version_range r ON r.id = k.version_range_id
+             WHERE r.id = $1",
+            [id.into(), lower.map(tokens).into(), tokens(exclusive_upper).into()],
+        ))
+        .await?
+        .expect("projected range");
+    assert_eq!(row.try_get::<String>("", "state")?, "interval");
+    assert_eq!(row.try_get::<String>("", "low_version")?, raw_lower);
+    assert_eq!(row.try_get::<String>("", "high_version")?, raw_upper);
+    assert!(row.try_get::<bool>("", "lower_matches")?);
+    assert!(row.try_get::<bool>("", "upper_matches")?);
+    Ok(())
+}
+
 /// The concurrent CPE index is valid, covers the ID, rolls back, and tolerates a manual index.
 #[test_context(TrustifyContext)]
 #[test(tokio::test)]
