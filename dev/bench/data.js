@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797270783280,
+  "lastUpdate": 1797316798091,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -26929,6 +26929,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/611b4eda42b188aa87437c1501e521c6f3ae5984"
         },
         "date": 1797270781385,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "rico.lang@think-ahead.tech",
+            "name": "Rico Lang",
+            "username": "rlang-ta"
+          },
+          "committer": {
+            "email": "jfuller@redhat.com",
+            "name": "James Fuller",
+            "username": "rh-jfuller"
+          },
+          "distinct": true,
+          "id": "ab8a0700a2e54209a8cfd58bc83c23df047fba0d",
+          "message": "perf(migration): build the vulnerability_id score index concurrently\n\nA plain CREATE INDEX blocks writes to advisory_vulnerability_score\nuntil the build finishes, which stalls advisory ingestion on large\ntables. Build it concurrently outside a transaction, and drop an\ninvalid index left by a failed concurrent build before retrying,\nas m0002791 does.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-15T05:25:59Z",
+          "tree_id": "32ddf92f7ad00435020fdb8d04323d27a6e9f900",
+          "url": "https://github.com/guacsec/trustify/commit/ab8a0700a2e54209a8cfd58bc83c23df047fba0d"
+        },
+        "date": 1797316795590,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
