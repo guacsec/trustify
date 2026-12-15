@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797338003132,
+  "lastUpdate": 1797339805655,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27050,6 +27050,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "9cc74d790cf77b14ca9ff78ba81fcb9901613257",
+          "message": "fix(deps): update ecdsa to 0.17.1",
+          "timestamp": "2026-12-15T11:42:22Z",
+          "tree_id": "2f29c6f695239da89067b095377c8ec10e6f677b",
+          "url": "https://github.com/guacsec/trustify/commit/9cc74d790cf77b14ca9ff78ba81fcb9901613257"
+        },
+        "date": 1797339803248,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
