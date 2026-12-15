@@ -52,8 +52,7 @@ jobs:
         include:
           - os: windows-2025
             install: |
-              git config --system core.longpaths true
-              echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Append
+              export VCPKG_BINARY_SOURCES="clear;files,$RUNNER_TEMP/vcpkg-cache,readwrite"
               vcpkg install openssl:x64-windows-static-md
 
     steps:
@@ -73,8 +72,16 @@ jobs:
           path: ~/.theseus/postgresql
           key: ${{ runner.os }}-theseus-postgresql-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Restore vcpkg binary cache
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-${{ matrix.os }}-openssl
+
       - name: Install dependencies
         if: matrix.install != ''
+        shell: bash
         run: ${{ matrix.install }}
 
       - uses: ./.github/actions/setup-console
