@@ -43,6 +43,9 @@ FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::uuid[], $5::text[], $6::text
             $12::jsonb[], $13::timestamptz[])
     AS incoming(id, sbom_id, node_id, advisory_id, vulnerability_id, status, confidence, extractor,
                 matched_value_id, confidence_factors_id, context_set_id, source_assertions, created_at)
+"#;
+
+const FILTER_UNCHANGED: &str = r#"
 LEFT JOIN LATERAL (
     SELECT id, source_assertions FROM correlation_evidence WHERE id = incoming.id OFFSET 0
 ) existing ON TRUE
@@ -53,6 +56,9 @@ WHERE existing.id IS NULL OR (
         SELECT jsonb_array_elements(existing.source_assertions)
     )
 )
+"#;
+
+const MERGE_EVIDENCE: &str = r#"
 ORDER BY incoming.id
 ON CONFLICT (id) DO UPDATE SET source_assertions = (
     SELECT COALESCE(jsonb_agg(source ORDER BY source), '[]'::jsonb)
@@ -527,6 +533,35 @@ impl EvidenceWriter {
     pub async fn write(self, target: Target<'_>) -> Result<usize, Error> {
         let count = self.evidence.len();
 
+        let ids = self.evidence.keys().copied().collect::<Vec<_>>();
+        let source_assertions = self
+            .evidence
+            .values()
+            .map(|p| serde_json::to_value(&p.assertion.source_assertions))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(Error::MatchedValue)?;
+        let existing = match target.contexts {
+            ContextStorage::Advisory(advisory) => {
+                existing_advisory_evidence(advisory, &ids, &source_assertions, target.tx).await?
+            }
+            _ => HashMap::new(),
+        };
+        // A replay can match an entire batch of unchanged rows. Context links may
+        // still be new, but the matched values and confidence factors are immutable.
+        if existing.len() == count && existing.values().all(|unchanged| *unchanged) {
+            let links = self
+                .evidence
+                .into_iter()
+                .flat_map(|(id, pending)| {
+                    pending
+                        .links
+                        .into_iter()
+                        .map(move |link| context_model(id, link))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            insert_contexts(links, target.tx).await?;
+            return Ok(count);
+        }
         let ((matched_slots, matched_values), (factor_slots, factor_sets)) = {
             let span = info_span!(
                 "serializing evidence details",
@@ -555,19 +590,6 @@ impl EvidenceWriter {
         let factor_sets = store_details(DetailTable::ConfidenceFactors, factor_sets, target)
             .instrument(info_span!("storing confidence factors"))
             .await?;
-        let ids = self.evidence.keys().copied().collect::<Vec<_>>();
-        let source_assertions = self
-            .evidence
-            .values()
-            .map(|p| serde_json::to_value(&p.assertion.source_assertions))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(Error::MatchedValue)?;
-        let existing = match target.contexts {
-            ContextStorage::Advisory(advisory) => {
-                existing_advisory_evidence(advisory, &ids, &source_assertions, target.tx).await?
-            }
-            _ => HashMap::new(),
-        };
         let context_sets = store_context_sets(&self.evidence, target, &existing).await?;
 
         let (models, links) = {
@@ -591,15 +613,7 @@ impl EvidenceWriter {
                 let confidence_factors_id = factor_sets[factor_slot];
                 let context_set_id = context_sets.get(&id).copied();
                 for link in contexts.into_iter().filter(|_| context_set_id.is_none()) {
-                    links.push(correlation_evidence_context::Model {
-                        evidence_id: id,
-                        context_id: link.context_id,
-                        source: link.source,
-                        distance: i32::try_from(link.distance)?,
-                        node_identifier: link.node_identifier,
-                        context_identifier: link.context_identifier,
-                        confidence: link.confidence,
-                    });
+                    links.push(context_model(id, link)?);
                 }
                 if existing.get(&id) == Some(&true) {
                     continue;
@@ -623,17 +637,41 @@ impl EvidenceWriter {
             (models, links)
         };
 
-        insert_evidence(models, target.tx).await?;
+        insert_evidence(models, target).await?;
         insert_contexts(links, target.tx).await?;
 
         Ok(count)
     }
 }
 
+fn context_model(
+    id: Uuid,
+    link: ContextLink,
+) -> Result<correlation_evidence_context::Model, Error> {
+    Ok(correlation_evidence_context::Model {
+        evidence_id: id,
+        context_id: link.context_id,
+        source: link.source,
+        distance: i32::try_from(link.distance)?,
+        node_identifier: link.node_identifier,
+        context_identifier: link.context_identifier,
+        confidence: link.confidence,
+    })
+}
+
 async fn insert_evidence(
     rows: Vec<correlation_evidence::Model>,
-    tx: &DatabaseTransaction,
+    target: Target<'_>,
 ) -> Result<(), Error> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    // Advisory batches already filtered unchanged IDs under the pair guard.
+    let filter = match target.contexts {
+        ContextStorage::Advisory(_) => "",
+        _ => FILTER_UNCHANGED,
+    };
+    let statement = [INSERT_EVIDENCE, filter, MERGE_EVIDENCE].concat();
     let mut rows = rows.into_iter().peekable();
     while rows.peek().is_some() {
         let size = rows.len().min(EVIDENCE_BATCH_SIZE);
@@ -675,26 +713,28 @@ async fn insert_evidence(
             source_assertions.push(row.source_assertions);
             created_at.push(row.created_at);
         }
-        tx.execute_raw(sql(
-            INSERT_EVIDENCE,
-            [
-                ids.into(),
-                sbom_ids.into(),
-                node_ids.into(),
-                advisory_ids.into(),
-                vulnerability_ids.into(),
-                statuses.into(),
-                confidences.into(),
-                extractors.into(),
-                matched_value_ids.into(),
-                confidence_factors_ids.into(),
-                context_set_ids.into(),
-                source_assertions.into(),
-                created_at.into(),
-            ],
-        ))
-        .instrument(info_span!("inserting evidence"))
-        .await?;
+        target
+            .tx
+            .execute_raw(sql(
+                &statement,
+                [
+                    ids.into(),
+                    sbom_ids.into(),
+                    node_ids.into(),
+                    advisory_ids.into(),
+                    vulnerability_ids.into(),
+                    statuses.into(),
+                    confidences.into(),
+                    extractors.into(),
+                    matched_value_ids.into(),
+                    confidence_factors_ids.into(),
+                    context_set_ids.into(),
+                    source_assertions.into(),
+                    created_at.into(),
+                ],
+            ))
+            .instrument(info_span!("inserting evidence"))
+            .await?;
     }
     Ok(())
 }
