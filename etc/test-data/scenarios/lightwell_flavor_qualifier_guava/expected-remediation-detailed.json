@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     base_score points at the CVE record's entry ({advisory, version}). Where one advisory has two scores of the same version the vector is kept on those entries (see callouts). (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = that build's recommend entry CVEs that are affected here). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2018-10237.cve.json",
@@ -180,7 +180,7 @@
     "sbom_19_0.cdx.json": {
       "sbom_list": {"high":1,"medium":2,"low":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":3,"low":1},
+        "donut": {"high":1,"medium":2,"low":1},
         "rows": [
           {
             "id": "CVE-2018-10237",
@@ -201,7 +201,7 @@
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -212,7 +212,7 @@
             "severity": "medium",
             "score": 5.5,
             "version": "3.1",
-            "from": "GHSA-7g45-4rm6-3mm3",
+            "from": "CVE-2023-2976",
             "sources": ["GHSA-7g45-4rm6-3mm3"],
             "lightwell_remediation": ["RHLW-2026-19a4c1f478f28da2"],
             "affected_dependencies": 1,
@@ -223,10 +223,10 @@
           },
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "lightwell_remediation": ["RHLW-2026-19a4c1f478f28da2"],
             "affected_dependencies": 1,
@@ -251,7 +251,7 @@
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -266,14 +266,14 @@
     "sbom_28_2_jre.cdx.json": {
       "sbom_list": {"high":1,"medium":1,"low":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":2,"low":1},
+        "donut": {"high":1,"medium":1,"low":1},
         "rows": [
           {
             "id": "CVE-2020-8908",
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -284,7 +284,7 @@
             "severity": "medium",
             "score": 5.5,
             "version": "3.1",
-            "from": "GHSA-7g45-4rm6-3mm3",
+            "from": "CVE-2023-2976",
             "sources": ["GHSA-7g45-4rm6-3mm3"],
             "lightwell_remediation": ["RHLW-2026-ec31891abee5e153"],
             "affected_dependencies": 1,
@@ -295,10 +295,10 @@
           },
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "lightwell_remediation": ["RHLW-2026-ec31891abee5e153"],
             "affected_dependencies": 1,
@@ -323,7 +323,7 @@
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -338,14 +338,14 @@
     "sbom_30_1_1_android.cdx.json": {
       "sbom_list": {"high":1,"medium":1,"low":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":2,"low":1},
+        "donut": {"high":1,"medium":1,"low":1},
         "rows": [
           {
             "id": "CVE-2020-8908",
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -356,21 +356,21 @@
             "severity": "medium",
             "score": 5.5,
             "version": "3.1",
-            "from": "GHSA-7g45-4rm6-3mm3",
+            "from": "CVE-2023-2976",
             "sources": ["GHSA-7g45-4rm6-3mm3"],
             "lightwell_remediation": ["RHLW-2026-5c305d26ad407498","RHLW-2026-650b83ecb6900404"],
             "affected_dependencies": 1,
             "remediations": 1,
             "fixes": {
-              "guava-30_1_1_android": {"vendor":["30.1.1.android-rhlw-00001"],"upstream":["32.0.0-android"]}
+              "guava-30_1_1_android": {"vendor":["30.1.1.android-rhlw-00001","30.1.1.android-rhlw-00002"],"upstream":["32.0.0-android"]}
             }
           },
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -385,14 +385,14 @@
     "sbom_30_1_1_android_rhlw_00001.cdx.json": {
       "sbom_list": {"high":1,"low":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":1,"low":1},
+        "donut": {"high":1,"low":1},
         "rows": [
           {
             "id": "CVE-2020-8908",
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -400,10 +400,10 @@
           },
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -418,14 +418,14 @@
     "sbom_30_1_1_android_rhlw_00002.cdx.json": {
       "sbom_list": {"high":1,"low":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":1,"low":1},
+        "donut": {"high":1,"low":1},
         "rows": [
           {
             "id": "CVE-2020-8908",
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -433,10 +433,10 @@
           },
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -451,14 +451,14 @@
     "sbom_30_1_1_jre.cdx.json": {
       "sbom_list": {"high":1,"medium":1,"low":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":2,"low":1},
+        "donut": {"high":1,"medium":1,"low":1},
         "rows": [
           {
             "id": "CVE-2020-8908",
             "severity": "low",
             "score": 3.3,
             "version": "3.1",
-            "from": "GHSA-5mg8-w23w-74h3",
+            "from": "CVE-2020-8908",
             "sources": ["GHSA-5mg8-w23w-74h3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -469,7 +469,7 @@
             "severity": "medium",
             "score": 5.5,
             "version": "3.1",
-            "from": "GHSA-7g45-4rm6-3mm3",
+            "from": "CVE-2023-2976",
             "sources": ["GHSA-7g45-4rm6-3mm3"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -477,10 +477,10 @@
           },
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -495,14 +495,14 @@
     "sbom_32_0_0_android.cdx.json": {
       "sbom_list": {"high":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":1},
+        "donut": {"high":1},
         "rows": [
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -517,14 +517,14 @@
     "sbom_32_0_0_jre.cdx.json": {
       "sbom_list": {"high":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":1},
+        "donut": {"high":1},
         "rows": [
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "lightwell_remediation": ["RHLW-2026-027c7c2e848a6613"],
             "affected_dependencies": 1,
@@ -542,14 +542,14 @@
     "sbom_33_2_1_jre.cdx.json": {
       "sbom_list": {"high":1},
       "vulnerabilities_tab": {
-        "donut": {"medium":1},
+        "donut": {"high":1},
         "rows": [
           {
             "id": "CVE-2026-102554",
-            "severity": "medium",
-            "score": 5.9,
-            "version": "3.1",
-            "from": "GHSA-xxph-c9ww-hj94",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-102554",
             "sources": ["GHSA-xxph-c9ww-hj94"],
             "lightwell_remediation": ["RHLW-2026-a17aafb21bdd3161"],
             "affected_dependencies": 1,
@@ -589,9 +589,9 @@
           "CVE-2023-2976": {"status":"affected","lw_fixed":["19.0.0.rhlw-00001"],"upstream_fixed":["32.0.0-android"]},
           "CVE-2026-102554": {"status":"affected","lw_fixed":["19.0.0.rhlw-00001"],"upstream_fixed":["33.7.2-android"]}
         },
-        "package_list": {"vulnerabilities":{"high":1,"medium":1,"low":1,"unknown":1},"remediations":4},
+        "package_list": {"vulnerabilities":{"high":1,"medium":2,"low":1},"remediations":4},
         "package_details": [
-          {"id":"CVE-2018-10237","severity":"unknown","score":null,"vendor":["19.0.0.rhlw-00001"],"upstream":["24.1.1-android"]},
+          {"id":"CVE-2018-10237","severity":"medium","score":5.9,"vendor":["19.0.0.rhlw-00001"],"upstream":["24.1.1-android"]},
           {"id":"CVE-2020-8908","severity":"low","score":3.3,"upstream":["32.0.0-android"]},
           {"id":"CVE-2023-2976","severity":"medium","score":5.5,"vendor":["19.0.0.rhlw-00001"],"upstream":["32.0.0-android"]},
           {"id":"CVE-2026-102554","severity":"high","score":8.2,"vendor":["19.0.0.rhlw-00001"],"upstream":["33.7.2-android"]}
@@ -639,17 +639,23 @@
         "recommend": [{"version":"28.2.0.jre-rhlw-00001","Fixed":["CVE-2023-2976","CVE-2026-102554"]}]
       },
       "30.1.1-android": {
-        "purpose": "`-android` base: `30.1.1.android-rhlw-00001` for CVE-2023-2976 (lowest of two rebuilds)",
+        "purpose": "`-android` base: offered `30.1.1.android-rhlw-00001` and `00002` for CVE-2023-2976; report row `00001` (the lowest)",
         "vulnerabilities": {
           "CVE-2018-10237": {"status":"fixed","display":"Fixed (upstream)"},
           "CVE-2020-8908": {"status":"affected","upstream_fixed":["32.0.0-android"]},
-          "CVE-2023-2976": {"status":"affected","lw_fixed":["30.1.1.android-rhlw-00001"],"upstream_fixed":["32.0.0-android"]},
+          "CVE-2023-2976": {"status":"affected","lw_fixed":["30.1.1.android-rhlw-00001","30.1.1.android-rhlw-00002"],"upstream_fixed":["32.0.0-android"]},
           "CVE-2026-102554": {"status":"affected","upstream_fixed":["33.7.2-android"]}
         },
         "package_list": {"vulnerabilities":{"high":1,"medium":1,"low":1},"remediations":3},
         "package_details": [
           {"id":"CVE-2020-8908","severity":"low","score":3.3,"upstream":["32.0.0-android"]},
-          {"id":"CVE-2023-2976","severity":"medium","score":5.5,"vendor":["30.1.1.android-rhlw-00001"],"upstream":["32.0.0-android"]},
+          {
+            "id": "CVE-2023-2976",
+            "severity": "medium",
+            "score": 5.5,
+            "vendor": ["30.1.1.android-rhlw-00001","30.1.1.android-rhlw-00002"],
+            "upstream": ["32.0.0-android"]
+          },
           {"id":"CVE-2026-102554","severity":"high","score":8.2,"upstream":["33.7.2-android"]}
         ],
         "recommend": [{"version":"30.1.1.android-rhlw-00001","Fixed":["CVE-2023-2976"]}]
@@ -765,10 +771,10 @@
   "vulnerabilities": {
     "CVE-2018-10237": {
       "scores": {
-        "base_score": null,
+        "selected": {"advisory":"GHSA-mvr2-9pj6-7w5j","version":"3.1"},
         "by_advisory": {"GHSA-mvr2-9pj6-7w5j":[{"score":5.9,"version":"3.1","severity":"medium"}]}
       },
-      "severity": "unknown",
+      "severity": "medium",
       "related_advisories": {
         "upstream": [{"id":"CVE-2018-10237","type":"cve"},{"id":"GHSA-mvr2-9pj6-7w5j","type":"osv"}],
         "remediation": ["RHLW-2026-19a4c1f478f28da2","RHLW-2026-2659983f02741e63"]
@@ -780,7 +786,7 @@
     },
     "CVE-2020-8908": {
       "scores": {
-        "base_score": {"advisory":"CVE-2020-8908","version":"3.1"},
+        "selected": {"advisory":"CVE-2020-8908","version":"3.1"},
         "by_advisory": {
           "CVE-2020-8908": [{"score":3.3,"version":"3.1","severity":"low"}],
           "GHSA-5mg8-w23w-74h3": [{"score":3.3,"version":"3.1","severity":"low"}]
@@ -804,7 +810,7 @@
     },
     "CVE-2023-2976": {
       "scores": {
-        "base_score": {"score":5.5,"severity":"medium","version":"3.1","vector":"CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"},
+        "selected": {"advisory":"CVE-2023-2976","version":"3.1"},
         "by_advisory": {
           "CVE-2023-2976": [
             {"score":5.5,"version":"3.1","severity":"medium","vector":"CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"},
@@ -837,7 +843,7 @@
     },
     "CVE-2026-102554": {
       "scores": {
-        "base_score": {"advisory":"CVE-2026-102554","version":"4.0"},
+        "selected": {"advisory":"CVE-2026-102554","version":"4.0"},
         "by_advisory": {
           "CVE-2026-102554": [{"score":8.2,"version":"4.0","severity":"high"}],
           "GHSA-xxph-c9ww-hj94": [{"score":5.9,"version":"3.1","severity":"medium"},{"score":8.2,"version":"4.0","severity":"high"}]
@@ -971,77 +977,112 @@
   },
   "cases": [
     {
-      "id": "build-sorts-below-its-base",
+      "id": "build-sorts-below-base",
       "title": "Build sorts below its base",
       "text": "`33.2.1-jre` → `lw_fixed: [33.2.1.jre-rhlw-00001]`, although Maven orders the build below the base. Comparing versions alone would drop it or treat it as a downgrade.",
-      "covers": ["33.2.1-jre"]
+      "covers": ["33.2.1-jre"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/com.google.guava/guava@33.2.1-jre",
+          "cve": "CVE-2026-102554",
+          "expect": {"status":"affected","lw_fixed":["33.2.1.jre-rhlw-00001"]},
+          "why": "Offered although Maven orders the build below the base."
+        }
+      ]
     },
     {
       "id": "flavours-never-cross",
       "title": "Flavours never cross",
       "text": "`30.1.1-jre` gets no `30.1.1.android-*` build, and `32.0.0-android` gets no `32.0.0.jre-*` build. No separate flavour rule is needed.",
-      "covers": ["30.1.1-jre","32.0.0-android"]
+      "covers": ["30.1.1-jre","32.0.0-android"],
+      "assertions": [
+        {
+          "kind": "lw_fixed_excludes",
+          "purls": ["pkg:maven/com.google.guava/guava@30.1.1-jre"],
+          "prefix": "30.1.1.android-",
+          "why": "No android build for a jre version."
+        },
+        {
+          "kind": "lw_fixed_excludes",
+          "purls": ["pkg:maven/com.google.guava/guava@32.0.0-android"],
+          "prefix": "32.0.0.jre-",
+          "why": "No jre build for an android version."
+        }
+      ]
     },
     {
       "id": "rebuild",
       "title": "Rebuild",
-      "text": "`30.1.1-android` is offered `30.1.1.android-rhlw-00001`, the lowest of the two builds for CVE-2023-2976.",
-      "covers": ["30.1.1-android","30.1.1.android-rhlw-00001"]
+      "text": "`30.1.1-android` is offered both `30.1.1.android-rhlw-00001` and `00002` for CVE-2023-2976; the report files it under `00001`, the lowest.",
+      "covers": ["30.1.1-android"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/com.google.guava/guava@30.1.1-android",
+          "cve": "CVE-2023-2976",
+          "expect": {"status":"affected","lw_fixed":["30.1.1.android-rhlw-00001","30.1.1.android-rhlw-00002"]},
+          "why": "Both rebuilds are offered, lowest first."
+        },
+        {
+          "kind": "report_has_row",
+          "purl": "pkg:maven/com.google.guava/guava@30.1.1-android",
+          "row": {"recommended":"30.1.1.android-rhlw-00001","vulnerabilities":["CVE-2023-2976"]},
+          "why": "The report files it under the lowest."
+        },
+        {"kind":"not_recommended","build":"30.1.1.android-rhlw-00002","why":"00002 is never the report row."}
+      ]
     },
     {
       "id": "padded-flavourless-base",
       "title": "Padded flavourless base",
       "text": "`19.0` → `19.0.0.rhlw-00001`, matched through `backport_base_version` / `remediated_version`.",
-      "covers": ["19.0","19.0.0.rhlw-00001"]
+      "covers": ["19.0"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/com.google.guava/guava@19.0",
+          "cves": ["CVE-2018-10237","CVE-2023-2976","CVE-2026-102554"],
+          "expect": {"status":"affected","lw_fixed":["19.0.0.rhlw-00001"]},
+          "why": "Matched through backport_base_version / remediated_version."
+        }
+      ]
     },
     {
       "id": "upstream-only-cve",
       "title": "Upstream-only CVE",
       "text": "CVE-2020-8908 is named by no RHLW advisory. It stays `affected` with `lw_fixed: []` until `32.0.0-android`, even on Lightwell builds.",
-      "covers": ["32.0.0-android"]
+      "covers": ["19.0","28.2-jre","30.1.1-android","30.1.1-jre","32.0.0-android"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purls": [
+            "pkg:maven/com.google.guava/guava@19.0",
+            "pkg:maven/com.google.guava/guava@19.0.0.rhlw-00001",
+            "pkg:maven/com.google.guava/guava@28.2-jre",
+            "pkg:maven/com.google.guava/guava@28.2.0.jre-rhlw-00001",
+            "pkg:maven/com.google.guava/guava@30.1.1-android",
+            "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001",
+            "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002",
+            "pkg:maven/com.google.guava/guava@30.1.1-jre"
+          ],
+          "cve": "CVE-2020-8908",
+          "expect": {"status":"affected"},
+          "why": "No RHLW advisory names it; affected until 32.0.0-android, even on Lightwell builds."
+        },
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/com.google.guava/guava@32.0.0-android",
+          "cve": "CVE-2020-8908",
+          "expect": {"status":"fixed","display":"Fixed (upstream)"},
+          "why": "Fixed upstream from 32.0.0-android."
+        }
+      ]
     }
   ],
   "notes": [
     "The GHSA fix versions are the `-android` strings (`32.0.0-android`, `33.7.2-android`), so `-jre` versions show an `-android` upstream fix. That is the upstream data as published.",
     "The `20.0`, `32.0.1-jre`, `32.1.2-jre`, `33.3.1-jre` and `33.5.0-jre` advisories have no SBOM here; they are vendored so the whole package is loaded."
   ],
-  "callouts": [
-    {
-      "kind": "two-scores-same-version",
-      "text": "CVE-2023-2976 CVE-2023-2976: 2 CVSS 3.1 scores (CNA and ADP?); vectors kept on those entries. The UI shows whichever the API returns first."
-    },
-    {
-      "kind": "base-score-not-pointer",
-      "text": "CVE-2023-2976: base_score 5.5 (3.1) is not a single entry under by_advisory[\"CVE-2023-2976\"] (2 entries of that version), so it is kept in full."
-    },
-    {
-      "kind": "cumulative-credit",
-      "text": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002: applied row under RHLW-2026-5c305d26ad407498, whose remediated_version is 30.1.1.android-rhlw-00001, not 30.1.1.android-rhlw-00002 (carried by the cumulative-builds rule). Open: add fixed_in_build to such rows?"
-    },
-    {
-      "kind": "case-covers-derived",
-      "text": "case 1 \"Build sorts below its base\": covers taken from the versions named in its text (33.2.1-jre)."
-    },
-    {
-      "kind": "case-no-assertions",
-      "text": "case 1 \"Build sorts below its base\": no assertions; its prose rules are not machine-checked yet."
-    },
-    {
-      "kind": "case-covers-derived",
-      "text": "case 2 \"Flavours never cross\": covers taken from the versions named in its text (30.1.1-jre, 32.0.0-android)."
-    },
-    {"kind":"case-no-assertions","text":"case 2 \"Flavours never cross\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 3 \"Rebuild\": covers taken from the versions named in its text (30.1.1-android, 30.1.1.android-rhlw-00001)."
-    },
-    {"kind":"case-no-assertions","text":"case 3 \"Rebuild\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 4 \"Padded flavourless base\": covers taken from the versions named in its text (19.0, 19.0.0.rhlw-00001)."
-    },
-    {"kind":"case-no-assertions","text":"case 4 \"Padded flavourless base\": no assertions; its prose rules are not machine-checked yet."},
-    {"kind":"case-covers-derived","text":"case 5 \"Upstream-only CVE\": covers taken from the versions named in its text (32.0.0-android)."},
-    {"kind":"case-no-assertions","text":"case 5 \"Upstream-only CVE\": no assertions; its prose rules are not machine-checked yet."}
-  ]
+  "callouts": []
 }

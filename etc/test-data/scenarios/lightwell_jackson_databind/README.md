@@ -9,9 +9,10 @@ Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-dec
 - **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
 - **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
 - **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
-- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **What is offered:** for each affected CVE, every active build on the same base (and flavour) above the installed version that carries it (`lw_fixed`, lowest first). Any one of them resolves the finding, so a package with several fixing builds still counts as one package with a remediation. This applies to the base and to an installed build alike: an installed build is offered the higher builds for the CVEs it does not carry.
+- **Remediation report:** each CVE sits under the lowest build that fixes it (the first `lw_fixed` entry), so the report lists each such build with the CVEs it is the lowest fix for.
 - **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
-- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
+- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only; Trustify ignores CSAF `cvss_v4`). Lightwell never supplies a severity.
 
 ## Data
 
@@ -96,11 +97,9 @@ Version ordering for `maven/com.fasterxml.jackson.core/jackson-databind` (Maven)
 
 ## Expected — UI pages
 
-Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+Counts are distinct vulnerability ids with status `affected`. Every view uses the same severity for a CVE: across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it. This applies to the SBOM list, the SBOM Vulnerabilities tab and donut, the Packages tab, the Package list, package details and the vulnerability details header.
 
-- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
-- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
-- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+Trustify today picks severity differently per page (SBOM list: highest score of any advisory stating affected; Vulnerabilities tab: trustify-ui prefers CVSS 3.1 over 4.0 and shows `unknown` when one advisory has no score; package views: `base_score` only), so those pages can disagree with these expectations until the views follow this rule.
 
 Full values are under `pages` in `expected-remediation.json`.
 
@@ -108,12 +107,12 @@ Full values are under `pages` in `expected-remediation.json`.
 
 | SBOM | Vulnerabilities |
 |---|---|
-| `sbom_2_11_2.cdx.json` | 13 (7 high, 6 medium) |
-| `sbom_2_11_3.cdx.json` | 13 (7 high, 6 medium) |
-| `sbom_2_13_4.cdx.json` | 10 (4 high, 6 medium) |
-| `sbom_2_13_4_1.cdx.json` | 10 (4 high, 6 medium) |
-| `sbom_2_13_4_2.cdx.json` | 10 (4 high, 6 medium) |
-| `sbom_2_13_4_2_rhlw_00004.cdx.json` | 9 (3 high, 6 medium) |
+| `sbom_2_11_2.cdx.json` | 13 (6 high, 7 medium) |
+| `sbom_2_11_3.cdx.json` | 13 (6 high, 7 medium) |
+| `sbom_2_13_4.cdx.json` | 10 (3 high, 7 medium) |
+| `sbom_2_13_4_1.cdx.json` | 10 (3 high, 7 medium) |
+| `sbom_2_13_4_2.cdx.json` | 10 (3 high, 7 medium) |
+| `sbom_2_13_4_2_rhlw_00004.cdx.json` | 9 (2 high, 7 medium) |
 | `sbom_2_17_3.cdx.json` | 10 (3 high, 7 medium) |
 | `sbom_2_18_0.cdx.json` | 10 (3 high, 7 medium) |
 
@@ -136,91 +135,91 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 | SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
 |---|---|---|---|---|---|---|---|---|
-| `sbom_2_11_2.cdx.json` | 13 (7 high, 6 medium) | CVE-2020-36518 | 7.5 high (3.1, GHSA-57j2-w4cx-62h2) | GHSA-57j2-w4cx-62h2 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.12.6.1`, `2.13.2.1` |
-|  |  | CVE-2021-46877 | 7.5 high (3.1, GHSA-3x8x-79m2-3w2w) | GHSA-3x8x-79m2-3w2w | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.12.6`, `2.13.1` |
-|  |  | CVE-2022-42004 | 7.5 high (3.1, GHSA-rgv9-q543-rqg4) | GHSA-rgv9-q543-rqg4 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.12.7.1`, `2.13.4` |
+| `sbom_2_11_2.cdx.json` | 13 (6 high, 7 medium) | CVE-2020-36518 | 7.5 high (3.1, CVE-2020-36518) | GHSA-57j2-w4cx-62h2 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.12.6.1`, `2.13.2.1` |
+|  |  | CVE-2021-46877 | 7.5 high (3.1, CVE-2021-46877) | GHSA-3x8x-79m2-3w2w | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.12.6`, `2.13.1` |
+|  |  | CVE-2022-42004 | 8.2 high (4.0, GHSA-rgv9-q543-rqg4) | GHSA-rgv9-q543-rqg4 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.12.7.1`, `2.13.4` |
 |  |  | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-50193 | 7.5 high (3.1, GHSA-3wrr-7qpf-2prh) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.14.0` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-50193 | 6.3 medium (4.0, CVE-2026-50193) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.14.0` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-91776 | 7.5 high (3.1, GHSA-wv8q-qhhj-9h54) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
-| `sbom_2_11_3.cdx.json` | 13 (7 high, 6 medium) | CVE-2020-36518 | 7.5 high (3.1, GHSA-57j2-w4cx-62h2) | GHSA-57j2-w4cx-62h2 | RHLW-2026-dd1828f1f23f1ae5 | 1 | 1 | `2.11.3`: vendor `2.11.3.rhlw-00004`, upstream `2.12.6.1`, `2.13.2.1` |
-|  |  | CVE-2021-46877 | 7.5 high (3.1, GHSA-3x8x-79m2-3w2w) | GHSA-3x8x-79m2-3w2w | RHLW-2026-dd1828f1f23f1ae5 | 1 | 1 | `2.11.3`: vendor `2.11.3.rhlw-00004`, upstream `2.12.6`, `2.13.1` |
-|  |  | CVE-2022-42004 | 7.5 high (3.1, GHSA-rgv9-q543-rqg4) | GHSA-rgv9-q543-rqg4 | RHLW-2026-dd1828f1f23f1ae5 | 1 | 1 | `2.11.3`: vendor `2.11.3.rhlw-00004`, upstream `2.12.7.1`, `2.13.4` |
+|  |  | CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.11.2`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_11_3.cdx.json` | 13 (6 high, 7 medium) | CVE-2020-36518 | 7.5 high (3.1, CVE-2020-36518) | GHSA-57j2-w4cx-62h2 | RHLW-2026-dd1828f1f23f1ae5 | 1 | 1 | `2.11.3`: vendor `2.11.3.rhlw-00004`, upstream `2.12.6.1`, `2.13.2.1` |
+|  |  | CVE-2021-46877 | 7.5 high (3.1, CVE-2021-46877) | GHSA-3x8x-79m2-3w2w | RHLW-2026-dd1828f1f23f1ae5 | 1 | 1 | `2.11.3`: vendor `2.11.3.rhlw-00004`, upstream `2.12.6`, `2.13.1` |
+|  |  | CVE-2022-42004 | 8.2 high (4.0, GHSA-rgv9-q543-rqg4) | GHSA-rgv9-q543-rqg4 | RHLW-2026-dd1828f1f23f1ae5 | 1 | 1 | `2.11.3`: vendor `2.11.3.rhlw-00004`, upstream `2.12.7.1`, `2.13.4` |
 |  |  | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-50193 | 7.5 high (3.1, GHSA-3wrr-7qpf-2prh) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.14.0` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-50193 | 6.3 medium (4.0, CVE-2026-50193) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.14.0` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-91776 | 7.5 high (3.1, GHSA-wv8q-qhhj-9h54) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
-| `sbom_2_13_4.cdx.json` | 10 (4 high, 6 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-50193 | 7.5 high (3.1, GHSA-3wrr-7qpf-2prh) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.14.0` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | RHLW-2026-f50c19633c98b180 | 1 | 1 | `2.13.4`: vendor `2.13.4.rhlw-00027`, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.11.3`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_13_4.cdx.json` | 10 (3 high, 7 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+|  |  | CVE-2026-50193 | 6.3 medium (4.0, CVE-2026-50193) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.14.0` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | RHLW-2026-f50c19633c98b180 | 1 | 1 | `2.13.4`: vendor `2.13.4.rhlw-00027`, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-91776 | 7.5 high (3.1, GHSA-wv8q-qhhj-9h54) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
-| `sbom_2_13_4_1.cdx.json` | 10 (4 high, 6 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-50193 | 7.5 high (3.1, GHSA-3wrr-7qpf-2prh) | GHSA-3wrr-7qpf-2prh | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.14.0` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.13.4`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_13_4_1.cdx.json` | 10 (3 high, 7 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+|  |  | CVE-2026-50193 | 6.3 medium (4.0, CVE-2026-50193) | GHSA-3wrr-7qpf-2prh | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.14.0` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | RHLW-2026-bad5ca0773255e9e | 1 | 1 | `2.13.4.1`: vendor `2.13.4.1-rhlw-00013`, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-91776 | 7.5 high (3.1, GHSA-wv8q-qhhj-9h54) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
-| `sbom_2_13_4_2.cdx.json` | 10 (4 high, 6 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-50193 | 7.5 high (3.1, GHSA-3wrr-7qpf-2prh) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.14.0` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.13.4.1`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_13_4_2.cdx.json` | 10 (3 high, 7 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+|  |  | CVE-2026-50193 | 6.3 medium (4.0, CVE-2026-50193) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.14.0` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | — | 1 | 1 | `2.13.4.2`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-91776 | 7.5 high (3.1, GHSA-wv8q-qhhj-9h54) | GHSA-wv8q-qhhj-9h54 | RHLW-2026-bcaf0a0ae0978229 | 1 | 1 | `2.13.4.2`: vendor `2.13.4.2-rhlw-00004`, upstream `2.18.11`, `2.21.7`, `2.22.3` |
-| `sbom_2_13_4_2_rhlw_00004.cdx.json` | 9 (3 high, 6 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-50193 | 7.5 high (3.1, GHSA-3wrr-7qpf-2prh) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.14.0` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | GHSA-wv8q-qhhj-9h54 | RHLW-2026-bcaf0a0ae0978229 | 1 | 1 | `2.13.4.2`: vendor `2.13.4.2-rhlw-00004`, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+| `sbom_2_13_4_2_rhlw_00004.cdx.json` | 9 (2 high, 7 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
+|  |  | CVE-2026-50193 | 6.3 medium (4.0, CVE-2026-50193) | GHSA-3wrr-7qpf-2prh | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.14.0` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | — | 1 | 1 | `2.13.4.2-rhlw-00004`: vendor —, upstream `2.18.10`, `2.21.6`, `2.22.2` |
 | `sbom_2_17_3.cdx.json` | 10 (3 high, 7 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59888 | 6.5 medium (3.1, GHSA-3pjw-73gf-8qr5) | GHSA-3pjw-73gf-8qr5 | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.17.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59888 | 6.5 medium (3.1, CVE-2026-59888) | GHSA-3pjw-73gf-8qr5 | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | — | 1 | 1 | `2.17.3`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | RHLW-2026-09128b29f89dc8ed | 1 | 1 | `2.17.3`: vendor `2.17.3.rhlw-00013`, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-91776 | 7.5 high (3.1, GHSA-wv8q-qhhj-9h54) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.17.3`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+|  |  | CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.17.3`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
 | `sbom_2_18_0.cdx.json` | 10 (3 high, 7 medium) | CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032, GHSA-wjgm-6hv5-3cvf | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-54512 | 8.1 high (3.1, GHSA-j3rv-43j4-c7qm) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54513 | 8.1 high (3.1, GHSA-rmj7-2vxq-3g9f) | GHSA-rmj7-2vxq-3g9f | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
-|  |  | CVE-2026-54514 | 5.3 medium (3.1, GHSA-hgj6-7826-r7m5) | GHSA-hgj6-7826-r7m5 | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-54515 | 5.3 medium (3.1, GHSA-5jmj-h7xm-6q6v) | GHSA-5jmj-h7xm-6q6v | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
-|  |  | CVE-2026-59888 | 6.5 medium (3.1, GHSA-3pjw-73gf-8qr5) | GHSA-3pjw-73gf-8qr5 | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.8`, `2.21.4` |
-|  |  | CVE-2026-59889 | 6.5 medium (3.1, GHSA-5gvw-p9qm-jgwh) | GHSA-5gvw-p9qm-jgwh | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.9`, `2.21.5`, `2.22.1` |
-|  |  | CVE-2026-77310 | 5.3 medium (3.1, GHSA-vvgp-rfg2-7rr6) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | GHSA-j3rv-43j4-c7qm | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | GHSA-rmj7-2vxq-3g9f | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.8`, `2.21.4`, `3.1.4` |
+|  |  | CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | GHSA-hgj6-7826-r7m5 | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | GHSA-5jmj-h7xm-6q6v | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.9`, `2.21.5`, `2.22.1`, `3.1.4` |
+|  |  | CVE-2026-59888 | 6.5 medium (3.1, CVE-2026-59888) | GHSA-3pjw-73gf-8qr5 | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.8`, `2.21.4` |
+|  |  | CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | GHSA-5gvw-p9qm-jgwh | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.9`, `2.21.5`, `2.22.1` |
+|  |  | CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | GHSA-vvgp-rfg2-7rr6 | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.9`, `2.21.5`, `2.22.1` |
 |  |  | CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557, GHSA-gx83-3vf8-gh7j | RHLW-2026-804d65df1a73952a | 1 | 1 | `2.18.0`: vendor `2.18.0.rhlw-00010`, upstream `2.18.10`, `2.21.6`, `2.22.2` |
-|  |  | CVE-2026-91776 | 7.5 high (3.1, GHSA-wv8q-qhhj-9h54) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
+|  |  | CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | GHSA-wv8q-qhhj-9h54 | — | 1 | 1 | `2.18.0`: vendor —, upstream `2.18.11`, `2.21.7`, `2.22.3` |
 
 ### Package list
 
@@ -237,11 +236,11 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Package details — affected CVEs with remediation
 
-| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+| Package | CVE | CVSS | Vendor (Lightwell) | Upstream |
 |---|---|---|---|---|
 | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.11.2` | CVE-2020-36518 | 7.5 high | — | `2.12.6.1`, `2.13.2.1` |
 |  | CVE-2021-46877 | 7.5 high | — | `2.12.6`, `2.13.1` |
-|  | CVE-2022-42004 | 7.5 high | — | `2.12.7.1`, `2.13.4` |
+|  | CVE-2022-42004 | 8.2 high | — | `2.12.7.1`, `2.13.4` |
 |  | CVE-2026-19032 | 5.3 medium | — | `2.18.10`, `2.21.6`, `2.22.2` |
 |  | CVE-2026-50193 | 6.3 medium | — | `2.14.0` |
 |  | CVE-2026-54512 | 8.1 high | — | `2.18.8`, `2.21.4`, `3.1.4` |
@@ -254,7 +253,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 |  | CVE-2026-91776 | 7.5 high | — | `2.18.11`, `2.21.7`, `2.22.3` |
 | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.11.3` | CVE-2020-36518 | 7.5 high | `2.11.3.rhlw-00004` | `2.12.6.1`, `2.13.2.1` |
 |  | CVE-2021-46877 | 7.5 high | `2.11.3.rhlw-00004` | `2.12.6`, `2.13.1` |
-|  | CVE-2022-42004 | 7.5 high | `2.11.3.rhlw-00004` | `2.12.7.1`, `2.13.4` |
+|  | CVE-2022-42004 | 8.2 high | `2.11.3.rhlw-00004` | `2.12.7.1`, `2.13.4` |
 |  | CVE-2026-19032 | 5.3 medium | — | `2.18.10`, `2.21.6`, `2.22.2` |
 |  | CVE-2026-50193 | 6.3 medium | — | `2.14.0` |
 |  | CVE-2026-54512 | 8.1 high | — | `2.18.8`, `2.21.4`, `3.1.4` |
@@ -327,22 +326,22 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Vulnerability details
 
-| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+| CVE | Severity | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
 |---|---|---|---|---|
-| CVE-2020-36518 | 7.5 high | CVE-2020-36518 (CVE record), GHSA-57j2-w4cx-62h2 (OSV) | RHLW-2026-dd1828f1f23f1ae5 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected |
-| CVE-2021-46877 | 7.5 high | CVE-2021-46877 (CVE record), GHSA-3x8x-79m2-3w2w (OSV) | RHLW-2026-dd1828f1f23f1ae5 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected |
-| CVE-2022-42004 | 7.5 high | CVE-2022-42004 (CVE record), GHSA-rgv9-q543-rqg4 (OSV) | RHLW-2026-dd1828f1f23f1ae5 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected |
-| CVE-2026-19032 | 5.3 medium | CVE-2026-19032 (CVE record), GHSA-wjgm-6hv5-3cvf (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-50193 | 6.3 medium | CVE-2026-50193 (CVE record), GHSA-3wrr-7qpf-2prh (OSV) | RHLW-2026-bad5ca0773255e9e | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected |
-| CVE-2026-54512 | 8.1 high | CVE-2026-54512 (CVE record), GHSA-j3rv-43j4-c7qm (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-bad5ca0773255e9e | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-54513 | 8.1 high | CVE-2026-54513 (CVE record), GHSA-rmj7-2vxq-3g9f (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a, RHLW-2026-bad5ca0773255e9e | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-54514 | 5.3 medium | CVE-2026-54514 (CVE record), GHSA-hgj6-7826-r7m5 (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a, RHLW-2026-bad5ca0773255e9e, RHLW-2026-f50c19633c98b180 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-54515 | 5.3 medium | CVE-2026-54515 (CVE record), GHSA-5jmj-h7xm-6q6v (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-59888 | 6.5 medium | CVE-2026-59888 (CVE record), GHSA-3pjw-73gf-8qr5 (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-59889 | 6.5 medium | CVE-2026-59889 (CVE record), GHSA-5gvw-p9qm-jgwh (OSV) | RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-77310 | 5.3 medium | CVE-2026-77310 (CVE record), GHSA-vvgp-rfg2-7rr6 (OSV) | RHLW-2026-09128b29f89dc8ed | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-83557 | 5.6 medium | CVE-2026-83557 (CVE record), GHSA-gx83-3vf8-gh7j (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
-| CVE-2026-91776 | 7.5 high | CVE-2026-91776 (CVE record), GHSA-wv8q-qhhj-9h54 (OSV) | RHLW-2026-bcaf0a0ae0978229 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` fixed<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2020-36518 | 7.5 high (3.1, CVE-2020-36518) | CVE-2020-36518 (CVE record), GHSA-57j2-w4cx-62h2 (OSV) | RHLW-2026-dd1828f1f23f1ae5 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected |
+| CVE-2021-46877 | 7.5 high (3.1, CVE-2021-46877) | CVE-2021-46877 (CVE record), GHSA-3x8x-79m2-3w2w (OSV) | RHLW-2026-dd1828f1f23f1ae5 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected |
+| CVE-2022-42004 | 8.2 high (4.0, GHSA-rgv9-q543-rqg4) | CVE-2022-42004 (CVE record), GHSA-rgv9-q543-rqg4 (OSV) | RHLW-2026-dd1828f1f23f1ae5 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected |
+| CVE-2026-19032 | 5.3 medium (3.1, CVE-2026-19032) | CVE-2026-19032 (CVE record), GHSA-wjgm-6hv5-3cvf (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-50193 | 6.3 medium (4.0, CVE-2026-50193) | CVE-2026-50193 (CVE record), GHSA-3wrr-7qpf-2prh (OSV) | RHLW-2026-bad5ca0773255e9e | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected |
+| CVE-2026-54512 | 8.1 high (3.1, CVE-2026-54512) | CVE-2026-54512 (CVE record), GHSA-j3rv-43j4-c7qm (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-bad5ca0773255e9e | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-54513 | 8.1 high (3.1, CVE-2026-54513) | CVE-2026-54513 (CVE record), GHSA-rmj7-2vxq-3g9f (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a, RHLW-2026-bad5ca0773255e9e | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-54514 | 5.3 medium (3.1, CVE-2026-54514) | CVE-2026-54514 (CVE record), GHSA-hgj6-7826-r7m5 (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a, RHLW-2026-bad5ca0773255e9e, RHLW-2026-f50c19633c98b180 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-54515 | 5.3 medium (3.1, CVE-2026-54515) | CVE-2026-54515 (CVE record), GHSA-5jmj-h7xm-6q6v (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-59888 | 6.5 medium (3.1, CVE-2026-59888) | CVE-2026-59888 (CVE record), GHSA-3pjw-73gf-8qr5 (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-59889 | 6.5 medium (3.1, CVE-2026-59889) | CVE-2026-59889 (CVE record), GHSA-5gvw-p9qm-jgwh (OSV) | RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-77310 | 5.3 medium (3.1, CVE-2026-77310) | CVE-2026-77310 (CVE record), GHSA-vvgp-rfg2-7rr6 (OSV) | RHLW-2026-09128b29f89dc8ed | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-83557 | 5.6 medium (3.1, CVE-2026-83557) | CVE-2026-83557 (CVE record), GHSA-gx83-3vf8-gh7j (OSV) | RHLW-2026-09128b29f89dc8ed, RHLW-2026-804d65df1a73952a | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` affected<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
+| CVE-2026-91776 | 7.5 high (3.1, CVE-2026-91776) | CVE-2026-91776 (CVE record), GHSA-wv8q-qhhj-9h54 (OSV) | RHLW-2026-bcaf0a0ae0978229 | `sbom_2_11_2.cdx.json` affected<br>`sbom_2_11_3.cdx.json` affected<br>`sbom_2_13_4.cdx.json` affected<br>`sbom_2_13_4_1.cdx.json` affected<br>`sbom_2_13_4_2.cdx.json` affected<br>`sbom_2_13_4_2_rhlw_00004.cdx.json` fixed<br>`sbom_2_17_3.cdx.json` affected<br>`sbom_2_18_0.cdx.json` affected |
 
 ### Remediation report (all SBOMs selected)
 
@@ -373,7 +372,7 @@ Impact summary: **7** SBOMs with recommendations, **7** addressable packages. Ea
 
 - **C-1 — One build per base:** `2.13.4`, `2.13.4.1` and `2.13.4.2` are three different bases with three different builds. Each is offered only its own build, matched by string, never a neighbour's.
 - **C-2 — Partial coverage:** on every base, CVEs its advisory does not name keep `lw_fixed: []` and stay in `unremediated_cves`, for example CVE-2026-59889 on `2.17.3` and CVE-2026-54512 on `2.18.0`.
-- **C-3 — Applied build keeps upstream CVEs:** `2.13.4.2-rhlw-00004` → CVE-2026-91776 `fixed` (Applied); the other 10 upstream-affected CVEs stay `affected`.
+- **C-3 — Applied build keeps upstream CVEs:** `2.13.4.2-rhlw-00004` → CVE-2026-91776 `fixed` (Applied); the other 9 upstream-affected CVEs stay `affected`.
 - **C-4 — Upstream not affected:** CVE-2026-59888 does not reach `2.11.x` / `2.13.x` upstream, so it is `fixed` (Not affected (upstream)) there even though `2.17.3` / `2.18.0` advisories name it.
 
 ## Notes and open questions

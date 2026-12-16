@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     base_score points at the CVE record's entry ({advisory, version}). Where one advisory has two scores of the same version the vector is kept on those entries (see callouts). (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = that build's recommend entry CVEs that are affected here). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2021-37533.cve.json",
@@ -139,7 +139,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": ["GHSA-cgp8-4m63-fhh5"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -161,7 +161,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": ["GHSA-cgp8-4m63-fhh5"],
             "lightwell_remediation": ["RHLW-2026-93c3daf552b9d6bc"],
             "affected_dependencies": 1,
@@ -191,7 +191,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": ["GHSA-cgp8-4m63-fhh5"],
             "lightwell_remediation": ["RHLW-2026-e16a7a7e33d1bd95"],
             "affected_dependencies": 1,
@@ -221,7 +221,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": ["GHSA-cgp8-4m63-fhh5"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -243,7 +243,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": ["GHSA-cgp8-4m63-fhh5"],
             "lightwell_remediation": ["RHLW-2026-c7216db110a73995"],
             "affected_dependencies": 1,
@@ -266,7 +266,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": ["GHSA-cgp8-4m63-fhh5"],
             "lightwell_remediation": ["RHLW-2026-d10068b21671906a"],
             "affected_dependencies": 1,
@@ -379,7 +379,7 @@
   "vulnerabilities": {
     "CVE-2021-37533": {
       "scores": {
-        "base_score": {"advisory":"CVE-2021-37533","version":"3.1"},
+        "selected": {"advisory":"CVE-2021-37533","version":"3.1"},
         "by_advisory": {
           "CVE-2021-37533": [{"score":6.5,"version":"3.1","severity":"medium"}],
           "GHSA-cgp8-4m63-fhh5": [{"score":6.5,"version":"3.1","severity":"medium"}]
@@ -486,21 +486,47 @@
       "id": "padded-base",
       "title": "Padded base",
       "text": "`3.6` → `lw_fixed: [3.6.0.rhlw-00001]`; installing `3.6.0.rhlw-00001` is Applied on base `3.6`.",
-      "covers": ["3.6","3.6.0.rhlw-00001"]
+      "covers": ["3.6","3.6.0.rhlw-00001"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/commons-net/commons-net@3.6",
+          "cve": "CVE-2021-37533",
+          "expect": {"status":"affected","lw_fixed":["3.6.0.rhlw-00001"]},
+          "why": "Padded build offered to base 3.6."
+        },
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/commons-net/commons-net@3.6.0.rhlw-00001",
+          "cve": "CVE-2021-37533",
+          "expect": {"status":"fixed","display":"Applied"},
+          "why": "Installed padded build is Applied."
+        }
+      ]
     },
-    {"id":"near-miss","title":"Near miss","text":"`3.7` is not the base `3.7.2`, so it gets no Lightwell build.","covers":["3.7","3.7.2"]},
-    {"id":"upstream-fixed","title":"Upstream fixed","text":"`3.9.0` → `fixed` (Fixed (upstream)).","covers":["3.9.0"]}
+    {
+      "id": "near-miss",
+      "title": "Near miss",
+      "text": "`3.7` is not the base `3.7.2`, so it gets no Lightwell build.",
+      "covers": ["3.7"],
+      "assertions": [{"kind":"lw_fixed_empty","purls":["pkg:maven/commons-net/commons-net@3.7"],"why":"3.7 is not the base 3.7.2."}]
+    },
+    {
+      "id": "upstream-fixed",
+      "title": "Upstream fixed",
+      "text": "`3.9.0` → `fixed` (Fixed (upstream)).",
+      "covers": ["3.9.0"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/commons-net/commons-net@3.9.0",
+          "cve": "CVE-2021-37533",
+          "expect": {"status":"fixed","display":"Fixed (upstream)"},
+          "why": "Fixed upstream."
+        }
+      ]
+    }
   ],
   "notes": ["Other `commons-net` advisories in `advisories/` have no SBOM here; they are vendored so the whole package is loaded."],
-  "callouts": [
-    {
-      "kind": "case-covers-derived",
-      "text": "case 1 \"Padded base\": covers taken from the versions named in its text (3.6, 3.6.0.rhlw-00001)."
-    },
-    {"kind":"case-no-assertions","text":"case 1 \"Padded base\": no assertions; its prose rules are not machine-checked yet."},
-    {"kind":"case-covers-derived","text":"case 2 \"Near miss\": covers taken from the versions named in its text (3.7, 3.7.2)."},
-    {"kind":"case-no-assertions","text":"case 2 \"Near miss\": no assertions; its prose rules are not machine-checked yet."},
-    {"kind":"case-covers-derived","text":"case 3 \"Upstream fixed\": covers taken from the versions named in its text (3.9.0)."},
-    {"kind":"case-no-assertions","text":"case 3 \"Upstream fixed\": no assertions; its prose rules are not machine-checked yet."}
-  ]
+  "callouts": []
 }

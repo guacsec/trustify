@@ -551,7 +551,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-3f7h-mf4q-vrm4",
+            "from": "CVE-2022-40152",
             "sources": [
               "GHSA-3f7h-mf4q-vrm4"
             ],
@@ -586,7 +586,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-3f7h-mf4q-vrm4",
+            "from": "CVE-2022-40152",
             "sources": [
               "GHSA-3f7h-mf4q-vrm4"
             ],
@@ -637,7 +637,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-3f7h-mf4q-vrm4",
+            "from": "CVE-2022-40152",
             "sources": [
               "GHSA-3f7h-mf4q-vrm4"
             ],
@@ -672,7 +672,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-3f7h-mf4q-vrm4",
+            "from": "CVE-2022-40152",
             "sources": [
               "GHSA-3f7h-mf4q-vrm4"
             ],
@@ -723,7 +723,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-3f7h-mf4q-vrm4",
+            "from": "CVE-2022-40152",
             "sources": [
               "GHSA-3f7h-mf4q-vrm4"
             ],
@@ -758,7 +758,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-3f7h-mf4q-vrm4",
+            "from": "CVE-2022-40152",
             "sources": [
               "GHSA-3f7h-mf4q-vrm4"
             ],
@@ -1020,6 +1020,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.5,
+          "version": "3.1",
+          "source": "CVE-2022-40152"
+        },
         "scores": [
           {
             "advisory": "CVE-2022-40152",

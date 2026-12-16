@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     base_score points at the CVE record's entry ({advisory, version}). Where one advisory has two scores of the same version the vector is kept on those entries (see callouts). (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = that build's recommend entry CVEs that are affected here). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": ["advisories/CVE-2023-36464.cve.json","advisories/GHSA-4vvm-4w3v-6mr8.json","advisories/RHLW-2026-821eaab8409c2a61.json"],
   "inputs": {
@@ -43,7 +43,7 @@
             "severity": "medium",
             "score": 6.2,
             "version": "3.1",
-            "from": "GHSA-4vvm-4w3v-6mr8",
+            "from": "CVE-2023-36464",
             "sources": ["GHSA-4vvm-4w3v-6mr8"],
             "affected_dependencies": 1,
             "remediations": 0,
@@ -63,7 +63,7 @@
             "severity": "medium",
             "score": 6.2,
             "version": "3.1",
-            "from": "GHSA-4vvm-4w3v-6mr8",
+            "from": "CVE-2023-36464",
             "sources": ["GHSA-4vvm-4w3v-6mr8"],
             "lightwell_remediation": ["RHLW-2026-821eaab8409c2a61"],
             "affected_dependencies": 1,
@@ -127,7 +127,7 @@
   "vulnerabilities": {
     "CVE-2023-36464": {
       "scores": {
-        "base_score": {"advisory":"CVE-2023-36464","version":"3.1"},
+        "selected": {"advisory":"CVE-2023-36464","version":"3.1"},
         "by_advisory": {
           "CVE-2023-36464": [{"score":6.2,"version":"3.1","severity":"medium"}],
           "GHSA-4vvm-4w3v-6mr8": [{"score":6.2,"version":"3.1","severity":"medium"}]
@@ -173,39 +173,53 @@
       "id": "only-remediation-is-lightwell",
       "title": "Only remediation is Lightwell",
       "text": "`3.0.1` → `lw_fixed: [3.0.1+rhlw.1]`, `upstream_fixed: []`; Remediations = 1 on the Packages tab and the Package list.",
-      "covers": ["3.0.1"]
+      "covers": ["3.0.1"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:pypi/pypdf2@3.0.1",
+          "cve": "CVE-2023-36464",
+          "expect": {"status":"affected","lw_fixed":["3.0.1+rhlw.1"]},
+          "why": "Lightwell is the only fix."
+        },
+        {"kind":"remediations","purl":"pkg:pypi/pypdf2@3.0.1","count":1,"why":"Remediations = 1."}
+      ]
     },
     {
       "id": "no-remediation",
       "title": "No remediation",
       "text": "`3.0.0` is affected, but has no Lightwell build (not a base) and no upstream fix, so Remediations = 0 and the report is `none`.",
-      "covers": ["3.0.0"]
+      "covers": ["3.0.0"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:pypi/pypdf2@3.0.0",
+          "cve": "CVE-2023-36464",
+          "expect": {"status":"affected"},
+          "why": "Affected with no fix at all."
+        },
+        {"kind":"remediations","purl":"pkg:pypi/pypdf2@3.0.0","count":0,"why":"Remediations = 0."},
+        {"kind":"report_status","purls":["pkg:pypi/pypdf2@3.0.0"],"status":"none","why":"Report none."}
+      ]
     },
     {
       "id": "local-version",
       "title": "Local version",
       "text": "`3.0.1+rhlw.1` is matched to base `3.0.1` by its string and is Applied.",
-      "covers": ["3.0.1+rhlw.1","3.0.1"]
+      "covers": ["3.0.1+rhlw.1"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:pypi/pypdf2@3.0.1+rhlw.1",
+          "cve": "CVE-2023-36464",
+          "expect": {"status":"fixed","display":"Applied"},
+          "why": "Matched to base 3.0.1 by its string."
+        }
+      ]
     }
   ],
   "notes": [
     "`2.0.0` and `3.0.2` lie outside the upstream range, so CVE-2023-36464 is `fixed` (Not affected (upstream)) for them. The CVE record names products `pypdf` / `PyPDF2` only in free text, so it does not match the `pypdf2` package; the GHSA alone decides."
   ],
-  "callouts": [
-    {
-      "kind": "case-covers-derived",
-      "text": "case 1 \"Only remediation is Lightwell\": covers taken from the versions named in its text (3.0.1)."
-    },
-    {
-      "kind": "case-no-assertions",
-      "text": "case 1 \"Only remediation is Lightwell\": no assertions; its prose rules are not machine-checked yet."
-    },
-    {"kind":"case-covers-derived","text":"case 2 \"No remediation\": covers taken from the versions named in its text (3.0.0)."},
-    {"kind":"case-no-assertions","text":"case 2 \"No remediation\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 3 \"Local version\": covers taken from the versions named in its text (3.0.1+rhlw.1, 3.0.1)."
-    },
-    {"kind":"case-no-assertions","text":"case 3 \"Local version\": no assertions; its prose rules are not machine-checked yet."}
-  ]
+  "callouts": []
 }

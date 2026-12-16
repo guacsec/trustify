@@ -406,11 +406,11 @@
           "purl": "pkg:maven/io.netty/netty-all@4.0.18.Final",
           "vulnerabilities": {
             "critical": 0,
-            "high": 0,
+            "high": 1,
             "medium": 0,
             "low": 0,
             "none": 0,
-            "unknown": 2,
+            "unknown": 1,
             "total": 2
           },
           "remediations": 2
@@ -421,11 +421,11 @@
           "purl": "pkg:maven/io.netty/netty-all@4.1.12.Final",
           "vulnerabilities": {
             "critical": 0,
-            "high": 0,
+            "high": 1,
             "medium": 0,
             "low": 0,
             "none": 0,
-            "unknown": 1,
+            "unknown": 0,
             "total": 1
           },
           "remediations": 1
@@ -436,11 +436,11 @@
           "purl": "pkg:maven/io.netty/netty-all@4.1.13.Final",
           "vulnerabilities": {
             "critical": 0,
-            "high": 0,
+            "high": 1,
             "medium": 0,
             "low": 0,
             "none": 0,
-            "unknown": 1,
+            "unknown": 0,
             "total": 1
           },
           "remediations": 1
@@ -466,11 +466,11 @@
           "purl": "pkg:maven/io.netty/netty-all@4.1.17.Final",
           "vulnerabilities": {
             "critical": 0,
-            "high": 0,
+            "high": 1,
             "medium": 0,
             "low": 0,
             "none": 0,
-            "unknown": 1,
+            "unknown": 0,
             "total": 1
           },
           "remediations": 1
@@ -481,11 +481,11 @@
           "purl": "pkg:maven/io.netty/netty-all@4.1.18.Final",
           "vulnerabilities": {
             "critical": 0,
-            "high": 0,
+            "high": 1,
             "medium": 0,
             "low": 0,
             "none": 0,
-            "unknown": 1,
+            "unknown": 0,
             "total": 1
           },
           "remediations": 1
@@ -496,11 +496,11 @@
           "purl": "pkg:maven/io.netty/netty-all@4.1.31.Final",
           "vulnerabilities": {
             "critical": 0,
-            "high": 0,
+            "high": 1,
             "medium": 0,
             "low": 0,
             "none": 0,
-            "unknown": 1,
+            "unknown": 0,
             "total": 1
           },
           "remediations": 1
@@ -816,11 +816,11 @@
       "pkg:maven/io.netty/netty-all@4.0.18.Final": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 0,
+          "high": 1,
           "medium": 0,
           "low": 0,
           "none": 0,
-          "unknown": 2,
+          "unknown": 1,
           "total": 2
         },
         "remediations": 2
@@ -828,11 +828,11 @@
       "pkg:maven/io.netty/netty-all@4.1.12.Final": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 0,
+          "high": 1,
           "medium": 0,
           "low": 0,
           "none": 0,
-          "unknown": 1,
+          "unknown": 0,
           "total": 1
         },
         "remediations": 1
@@ -840,11 +840,11 @@
       "pkg:maven/io.netty/netty-all@4.1.13.Final": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 0,
+          "high": 1,
           "medium": 0,
           "low": 0,
           "none": 0,
-          "unknown": 1,
+          "unknown": 0,
           "total": 1
         },
         "remediations": 1
@@ -864,11 +864,11 @@
       "pkg:maven/io.netty/netty-all@4.1.17.Final": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 0,
+          "high": 1,
           "medium": 0,
           "low": 0,
           "none": 0,
-          "unknown": 1,
+          "unknown": 0,
           "total": 1
         },
         "remediations": 1
@@ -876,11 +876,11 @@
       "pkg:maven/io.netty/netty-all@4.1.18.Final": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 0,
+          "high": 1,
           "medium": 0,
           "low": 0,
           "none": 0,
-          "unknown": 1,
+          "unknown": 0,
           "total": 1
         },
         "remediations": 1
@@ -888,11 +888,11 @@
       "pkg:maven/io.netty/netty-all@4.1.31.Final": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 0,
+          "high": 1,
           "medium": 0,
           "low": 0,
           "none": 0,
-          "unknown": 1,
+          "unknown": 0,
           "total": 1
         },
         "remediations": 1
@@ -935,8 +935,8 @@
         },
         {
           "id": "CVE-2019-16869",
-          "severity": "unknown",
-          "score": null,
+          "severity": "high",
+          "score": 7.5,
           "vendor": [],
           "upstream": [
             "4.1.42.Final"
@@ -946,8 +946,8 @@
       "pkg:maven/io.netty/netty-all@4.1.12.Final": [
         {
           "id": "CVE-2019-16869",
-          "severity": "unknown",
-          "score": null,
+          "severity": "high",
+          "score": 7.5,
           "vendor": [],
           "upstream": [
             "4.1.42.Final"
@@ -957,8 +957,8 @@
       "pkg:maven/io.netty/netty-all@4.1.13.Final": [
         {
           "id": "CVE-2019-16869",
-          "severity": "unknown",
-          "score": null,
+          "severity": "high",
+          "score": 7.5,
           "vendor": [
             "4.1.13.Final-rhlw-00001"
           ],
@@ -971,8 +971,8 @@
       "pkg:maven/io.netty/netty-all@4.1.17.Final": [
         {
           "id": "CVE-2019-16869",
-          "severity": "unknown",
-          "score": null,
+          "severity": "high",
+          "score": 7.5,
           "vendor": [
             "4.1.17.Final-rhlw-00001"
           ],
@@ -984,8 +984,8 @@
       "pkg:maven/io.netty/netty-all@4.1.18.Final": [
         {
           "id": "CVE-2019-16869",
-          "severity": "unknown",
-          "score": null,
+          "severity": "high",
+          "score": 7.5,
           "vendor": [],
           "upstream": [
             "4.1.42.Final"
@@ -995,8 +995,8 @@
       "pkg:maven/io.netty/netty-all@4.1.31.Final": [
         {
           "id": "CVE-2019-16869",
-          "severity": "unknown",
-          "score": null,
+          "severity": "high",
+          "score": 7.5,
           "vendor": [
             "4.1.31.Final-rhlw-00001"
           ],
@@ -1012,6 +1012,7 @@
       "CVE-2014-0193": {
         "base_score": null,
         "severity": "unknown",
+        "selected": null,
         "scores": [],
         "related_advisories": {
           "upstream": [
@@ -1038,7 +1039,12 @@
       },
       "CVE-2019-16869": {
         "base_score": null,
-        "severity": "unknown",
+        "severity": "high",
+        "selected": {
+          "score": 7.5,
+          "version": "3.1",
+          "source": "GHSA-p979-4mfw-53vg"
+        },
         "scores": [
           {
             "advisory": "GHSA-p979-4mfw-53vg",

@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     base_score points at the CVE record's entry ({advisory, version}). Where one advisory has two scores of the same version the vector is kept on those entries (see callouts). (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = that build's recommend entry CVEs that are affected here). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2014-0193.cve.json",
@@ -299,10 +299,10 @@
           "CVE-2014-0193": {"status":"affected","upstream_fixed":["4.0.19.Final"]},
           "CVE-2019-16869": {"status":"affected","upstream_fixed":["4.1.42.Final"]}
         },
-        "package_list": {"vulnerabilities":{"unknown":2},"remediations":2},
+        "package_list": {"vulnerabilities":{"high":1,"unknown":1},"remediations":2},
         "package_details": [
           {"id":"CVE-2014-0193","severity":"unknown","score":null,"upstream":["4.0.19.Final"]},
-          {"id":"CVE-2019-16869","severity":"unknown","score":null,"upstream":["4.1.42.Final"]}
+          {"id":"CVE-2019-16869","severity":"high","score":7.5,"upstream":["4.1.42.Final"]}
         ],
         "recommend": []
       },
@@ -312,8 +312,8 @@
           "CVE-2014-0193": {"status":"fixed","display":"Fixed (upstream)"},
           "CVE-2019-16869": {"status":"affected","upstream_fixed":["4.1.42.Final"]}
         },
-        "package_list": {"vulnerabilities":{"unknown":1},"remediations":1},
-        "package_details": [{"id":"CVE-2019-16869","severity":"unknown","score":null,"upstream":["4.1.42.Final"]}],
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2019-16869","severity":"high","score":7.5,"upstream":["4.1.42.Final"]}],
         "recommend": []
       },
       "4.1.13.Final": {
@@ -322,8 +322,8 @@
           "CVE-2014-0193": {"status":"fixed","display":"Fixed (upstream)"},
           "CVE-2019-16869": {"status":"affected","lw_fixed":["4.1.13.Final-rhlw-00001"],"upstream_fixed":["4.1.42.Final"]}
         },
-        "package_list": {"vulnerabilities":{"unknown":1},"remediations":1},
-        "package_details": [{"id":"CVE-2019-16869","severity":"unknown","score":null,"vendor":["4.1.13.Final-rhlw-00001"],"upstream":["4.1.42.Final"]}],
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2019-16869","severity":"high","score":7.5,"vendor":["4.1.13.Final-rhlw-00001"],"upstream":["4.1.42.Final"]}],
         "recommend": [{"version":"4.1.13.Final-rhlw-00001","Fixed":["CVE-2019-16869"]}]
       },
       "4.1.13.Final-rhlw-00001": {
@@ -339,8 +339,8 @@
           "CVE-2014-0193": {"status":"fixed","display":"Fixed (upstream)"},
           "CVE-2019-16869": {"status":"affected","lw_fixed":["4.1.17.Final-rhlw-00001"],"upstream_fixed":["4.1.42.Final"]}
         },
-        "package_list": {"vulnerabilities":{"unknown":1},"remediations":1},
-        "package_details": [{"id":"CVE-2019-16869","severity":"unknown","score":null,"vendor":["4.1.17.Final-rhlw-00001"],"upstream":["4.1.42.Final"]}],
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2019-16869","severity":"high","score":7.5,"vendor":["4.1.17.Final-rhlw-00001"],"upstream":["4.1.42.Final"]}],
         "recommend": [{"version":"4.1.17.Final-rhlw-00001","Fixed":["CVE-2019-16869"]}]
       },
       "4.1.18.Final": {
@@ -349,8 +349,8 @@
           "CVE-2014-0193": {"status":"fixed","display":"Fixed (upstream)"},
           "CVE-2019-16869": {"status":"affected","upstream_fixed":["4.1.42.Final"]}
         },
-        "package_list": {"vulnerabilities":{"unknown":1},"remediations":1},
-        "package_details": [{"id":"CVE-2019-16869","severity":"unknown","score":null,"upstream":["4.1.42.Final"]}],
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2019-16869","severity":"high","score":7.5,"upstream":["4.1.42.Final"]}],
         "recommend": []
       },
       "4.1.31.Final": {
@@ -359,8 +359,8 @@
           "CVE-2014-0193": {"status":"fixed","display":"Fixed (upstream)"},
           "CVE-2019-16869": {"status":"affected","lw_fixed":["4.1.31.Final-rhlw-00001"],"upstream_fixed":["4.1.42.Final"]}
         },
-        "package_list": {"vulnerabilities":{"unknown":1},"remediations":1},
-        "package_details": [{"id":"CVE-2019-16869","severity":"unknown","score":null,"vendor":["4.1.31.Final-rhlw-00001"],"upstream":["4.1.42.Final"]}],
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2019-16869","severity":"high","score":7.5,"vendor":["4.1.31.Final-rhlw-00001"],"upstream":["4.1.42.Final"]}],
         "recommend": [{"version":"4.1.31.Final-rhlw-00001","Fixed":["CVE-2019-16869"]}]
       },
       "4.1.31.Final-rhlw-00001": {
@@ -381,7 +381,7 @@
   },
   "vulnerabilities": {
     "CVE-2014-0193": {
-      "scores": {"base_score":null,"by_advisory":{}},
+      "scores": {"selected":null,"by_advisory":{}},
       "severity": "unknown",
       "related_advisories": {
         "upstream": [{"id":"CVE-2014-0193","type":"cve"},{"id":"GHSA-7vpq-g998-qpv7","type":"osv"}],
@@ -391,10 +391,10 @@
     },
     "CVE-2019-16869": {
       "scores": {
-        "base_score": null,
+        "selected": {"advisory":"GHSA-p979-4mfw-53vg","version":"3.1"},
         "by_advisory": {"GHSA-p979-4mfw-53vg":[{"score":7.5,"version":"3.1","severity":"high"}]}
       },
-      "severity": "unknown",
+      "severity": "high",
       "related_advisories": {
         "upstream": [{"id":"CVE-2019-16869","type":"cve"},{"id":"GHSA-p979-4mfw-53vg","type":"osv"}],
         "remediation": [
@@ -474,31 +474,62 @@
       "id": "final-suffix",
       "title": "`.Final` suffix",
       "text": "`4.1.13.Final` → `lw_fixed: [4.1.13.Final-rhlw-00001]`; the build is matched by its string.",
-      "covers": ["4.1.13.Final"]
+      "covers": ["4.1.13.Final"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/io.netty/netty-all@4.1.13.Final",
+          "cve": "CVE-2019-16869",
+          "expect": {"status":"affected","lw_fixed":["4.1.13.Final-rhlw-00001"]},
+          "why": "The .Final build is matched by its string."
+        }
+      ]
     },
     {
       "id": "not-a-base",
       "title": "Not a base",
       "text": "`4.1.12.Final` and `4.1.18.Final` are next to bases but get no Lightwell build.",
-      "covers": ["4.1.12.Final","4.1.18.Final"]
+      "covers": ["4.1.12.Final","4.1.18.Final"],
+      "assertions": [
+        {
+          "kind": "lw_fixed_empty",
+          "purls": ["pkg:maven/io.netty/netty-all@4.1.12.Final","pkg:maven/io.netty/netty-all@4.1.18.Final"],
+          "why": "Next to bases, but not bases."
+        }
+      ]
     },
     {
       "id": "upstream-only-cve",
       "title": "Upstream-only CVE",
       "text": "CVE-2014-0193 is affected only on `4.0.18.Final`, with no Lightwell fix.",
-      "covers": ["4.0.18.Final"]
+      "covers": ["4.0.18.Final"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/io.netty/netty-all@4.0.18.Final",
+          "cve": "CVE-2014-0193",
+          "expect": {"status":"affected"},
+          "why": "Affected only here, no Lightwell fix."
+        },
+        {
+          "kind": "vuln",
+          "purls": [
+            "pkg:maven/io.netty/netty-all@4.1.12.Final",
+            "pkg:maven/io.netty/netty-all@4.1.13.Final",
+            "pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001",
+            "pkg:maven/io.netty/netty-all@4.1.17.Final",
+            "pkg:maven/io.netty/netty-all@4.1.18.Final",
+            "pkg:maven/io.netty/netty-all@4.1.31.Final",
+            "pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001",
+            "pkg:maven/io.netty/netty-all@4.1.42.Final"
+          ],
+          "cve": "CVE-2014-0193",
+          "expect": {"status":"fixed","display":"Fixed (upstream)"},
+          "why": "Fixed upstream on every other version."
+        }
+      ]
     }
   ],
   "notes": ["Other `netty-all` advisories in `advisories/` have no SBOM here; they are vendored so the whole package is loaded."],
-  "callouts": [
-    {"kind":"case-covers-derived","text":"case 1 \"`.Final` suffix\": covers taken from the versions named in its text (4.1.13.Final)."},
-    {"kind":"case-no-assertions","text":"case 1 \"`.Final` suffix\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 2 \"Not a base\": covers taken from the versions named in its text (4.1.12.Final, 4.1.18.Final)."
-    },
-    {"kind":"case-no-assertions","text":"case 2 \"Not a base\": no assertions; its prose rules are not machine-checked yet."},
-    {"kind":"case-covers-derived","text":"case 3 \"Upstream-only CVE\": covers taken from the versions named in its text (4.0.18.Final)."},
-    {"kind":"case-no-assertions","text":"case 3 \"Upstream-only CVE\": no assertions; its prose rules are not machine-checked yet."}
-  ]
+  "callouts": []
 }

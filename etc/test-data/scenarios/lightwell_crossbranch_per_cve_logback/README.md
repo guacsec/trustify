@@ -9,9 +9,10 @@ Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-dec
 - **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
 - **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
 - **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
-- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **What is offered:** for each affected CVE, every active build on the same base (and flavour) above the installed version that carries it (`lw_fixed`, lowest first). Any one of them resolves the finding, so a package with several fixing builds still counts as one package with a remediation. This applies to the base and to an installed build alike: an installed build is offered the higher builds for the CVEs it does not carry.
+- **Remediation report:** each CVE sits under the lowest build that fixes it (the first `lw_fixed` entry), so the report lists each such build with the CVEs it is the lowest fix for.
 - **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
-- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
+- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only; Trustify ignores CSAF `cvss_v4`). Lightwell never supplies a severity.
 
 ## Data
 
@@ -75,11 +76,9 @@ Version ordering for `maven/ch.qos.logback/logback-core` (Maven): `1.5.8` < `1.5
 
 ## Expected — UI pages
 
-Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+Counts are distinct vulnerability ids with status `affected`. Every view uses the same severity for a CVE: across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it. This applies to the SBOM list, the SBOM Vulnerabilities tab and donut, the Packages tab, the Package list, package details and the vulnerability details header.
 
-- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
-- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
-- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+Trustify today picks severity differently per page (SBOM list: highest score of any advisory stating affected; Vulnerabilities tab: trustify-ui prefers CVSS 3.1 over 4.0 and shows `unknown` when one advisory has no score; package views: `base_score` only), so those pages can disagree with these expectations until the views follow this rule.
 
 Full values are under `pages` in `expected-remediation.json`.
 
@@ -117,25 +116,25 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 | SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
 |---|---|---|---|---|---|---|---|---|
-| `sbom_1_5_8.cdx.json` | 4 (2 medium, 2 low) | CVE-2024-12798 | 5.9 medium (4.0, GHSA-pr98-23f8-jwxv) | GHSA-pr98-23f8-jwxv | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.3.15`, `1.5.13` |
-|  |  | CVE-2024-12801 | 2.4 low (4.0, GHSA-6v67-2wr5-gvf4) | GHSA-6v67-2wr5-gvf4 | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.3.15`, `1.5.13` |
-|  |  | CVE-2026-10532 | 6.3 medium (4.0, GHSA-jhq6-gfmj-v8fx) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.5.34` |
-|  |  | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.5.25` |
-| `sbom_1_5_9.cdx.json` | 4 (2 medium, 2 low) | CVE-2024-12798 | 5.9 medium (4.0, GHSA-pr98-23f8-jwxv) | GHSA-pr98-23f8-jwxv | RHLW-2026-07e5370d09e5a6f8 | 1 | 1 | `1.5.9`: vendor `1.5.9.rhlw-00031`, upstream `1.3.15`, `1.5.13` |
-|  |  | CVE-2024-12801 | 2.4 low (4.0, GHSA-6v67-2wr5-gvf4) | GHSA-6v67-2wr5-gvf4 | RHLW-2026-07e5370d09e5a6f8 | 1 | 1 | `1.5.9`: vendor `1.5.9.rhlw-00031`, upstream `1.3.15`, `1.5.13` |
-|  |  | CVE-2026-10532 | 6.3 medium (4.0, GHSA-jhq6-gfmj-v8fx) | GHSA-jhq6-gfmj-v8fx | RHLW-2026-07e5370d09e5a6f8 | 1 | 1 | `1.5.9`: vendor `1.5.9.rhlw-00031`, upstream `1.5.34` |
-|  |  | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.9`: vendor —, upstream `1.5.25` |
-| `sbom_1_5_9_rhlw_00031.cdx.json` | 1 (1 low) | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.9.rhlw-00031`: vendor —, upstream `1.5.25` |
-| `sbom_1_5_16.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, GHSA-jhq6-gfmj-v8fx) | GHSA-jhq6-gfmj-v8fx | RHLW-2026-666a4e7d1066f856 | 1 | 1 | `1.5.16`: vendor `1.5.16.rhlw-00002`, upstream `1.5.34` |
-|  |  | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.16`: vendor —, upstream `1.5.25` |
-| `sbom_1_5_16_rhlw_00002.cdx.json` | 1 (1 low) | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.16.rhlw-00002`: vendor —, upstream `1.5.25` |
-| `sbom_1_5_16_rhlw_00022.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, GHSA-jhq6-gfmj-v8fx) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.16.rhlw-00022`: vendor —, upstream `1.5.34` |
-|  |  | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.16.rhlw-00022`: vendor —, upstream `1.5.25` |
-| `sbom_1_5_18.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, GHSA-jhq6-gfmj-v8fx) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.18`: vendor —, upstream `1.5.34` |
-|  |  | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | RHLW-2026-730f8211b080b586 | 1 | 1 | `1.5.18`: vendor `1.5.18.rhlw-00003`, upstream `1.5.25` |
-| `sbom_1_5_18_rhlw_00003.cdx.json` | 1 (1 medium) | CVE-2026-10532 | 6.3 medium (4.0, GHSA-jhq6-gfmj-v8fx) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.18.rhlw-00003`: vendor —, upstream `1.5.34` |
-| `sbom_1_5_19.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, GHSA-jhq6-gfmj-v8fx) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.19`: vendor —, upstream `1.5.34` |
-|  |  | CVE-2026-1225 | 1.8 low (4.0, GHSA-qqpg-mvqg-649v) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.19`: vendor —, upstream `1.5.25` |
+| `sbom_1_5_8.cdx.json` | 4 (2 medium, 2 low) | CVE-2024-12798 | 5.9 medium (4.0, CVE-2024-12798) | GHSA-pr98-23f8-jwxv | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.3.15`, `1.5.13` |
+|  |  | CVE-2024-12801 | 2.4 low (4.0, CVE-2024-12801) | GHSA-6v67-2wr5-gvf4 | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.3.15`, `1.5.13` |
+|  |  | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.5.34` |
+|  |  | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.8`: vendor —, upstream `1.5.25` |
+| `sbom_1_5_9.cdx.json` | 4 (2 medium, 2 low) | CVE-2024-12798 | 5.9 medium (4.0, CVE-2024-12798) | GHSA-pr98-23f8-jwxv | RHLW-2026-07e5370d09e5a6f8 | 1 | 1 | `1.5.9`: vendor `1.5.9.rhlw-00031`, upstream `1.3.15`, `1.5.13` |
+|  |  | CVE-2024-12801 | 2.4 low (4.0, CVE-2024-12801) | GHSA-6v67-2wr5-gvf4 | RHLW-2026-07e5370d09e5a6f8 | 1 | 1 | `1.5.9`: vendor `1.5.9.rhlw-00031`, upstream `1.3.15`, `1.5.13` |
+|  |  | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | RHLW-2026-07e5370d09e5a6f8 | 1 | 1 | `1.5.9`: vendor `1.5.9.rhlw-00031`, upstream `1.5.34` |
+|  |  | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.9`: vendor —, upstream `1.5.25` |
+| `sbom_1_5_9_rhlw_00031.cdx.json` | 1 (1 low) | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.9.rhlw-00031`: vendor —, upstream `1.5.25` |
+| `sbom_1_5_16.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | RHLW-2026-666a4e7d1066f856 | 1 | 1 | `1.5.16`: vendor `1.5.16.rhlw-00002`, upstream `1.5.34` |
+|  |  | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.16`: vendor —, upstream `1.5.25` |
+| `sbom_1_5_16_rhlw_00002.cdx.json` | 1 (1 low) | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.16.rhlw-00002`: vendor —, upstream `1.5.25` |
+| `sbom_1_5_16_rhlw_00022.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.16.rhlw-00022`: vendor —, upstream `1.5.34` |
+|  |  | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.16.rhlw-00022`: vendor —, upstream `1.5.25` |
+| `sbom_1_5_18.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.18`: vendor —, upstream `1.5.34` |
+|  |  | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | RHLW-2026-730f8211b080b586 | 1 | 1 | `1.5.18`: vendor `1.5.18.rhlw-00003`, upstream `1.5.25` |
+| `sbom_1_5_18_rhlw_00003.cdx.json` | 1 (1 medium) | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.18.rhlw-00003`: vendor —, upstream `1.5.34` |
+| `sbom_1_5_19.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.19`: vendor —, upstream `1.5.34` |
+|  |  | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.19`: vendor —, upstream `1.5.25` |
 
 ### Package list
 
@@ -153,7 +152,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Package details — affected CVEs with remediation
 
-| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+| Package | CVE | CVSS | Vendor (Lightwell) | Upstream |
 |---|---|---|---|---|
 | `pkg:maven/ch.qos.logback/logback-core@1.5.8` | CVE-2024-12798 | 5.9 medium | — | `1.3.15`, `1.5.13` |
 |  | CVE-2024-12801 | 2.4 low | — | `1.3.15`, `1.5.13` |
@@ -177,12 +176,12 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Vulnerability details
 
-| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+| CVE | Severity | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
 |---|---|---|---|---|
-| CVE-2024-12798 | 5.9 medium | CVE-2024-12798 (CVE record), GHSA-pr98-23f8-jwxv (OSV) | RHLW-2026-07e5370d09e5a6f8 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` fixed |
-| CVE-2024-12801 | 2.4 low | CVE-2024-12801 (CVE record), GHSA-6v67-2wr5-gvf4 (OSV) | RHLW-2026-07e5370d09e5a6f8 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` fixed |
-| CVE-2026-10532 | 6.3 medium | CVE-2026-10532 (CVE record), GHSA-jhq6-gfmj-v8fx (OSV) | RHLW-2026-07e5370d09e5a6f8, RHLW-2026-666a4e7d1066f856 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` fixed<br>`sbom_1_5_16.cdx.json` affected<br>`sbom_1_5_16_rhlw_00002.cdx.json` fixed<br>`sbom_1_5_16_rhlw_00022.cdx.json` affected<br>`sbom_1_5_18.cdx.json` affected<br>`sbom_1_5_18_rhlw_00003.cdx.json` affected<br>`sbom_1_5_19.cdx.json` affected |
-| CVE-2026-1225 | 1.8 low | CVE-2026-1225 (CVE record), GHSA-qqpg-mvqg-649v (OSV) | RHLW-2026-730f8211b080b586 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` affected<br>`sbom_1_5_16.cdx.json` affected<br>`sbom_1_5_16_rhlw_00002.cdx.json` affected<br>`sbom_1_5_16_rhlw_00022.cdx.json` affected<br>`sbom_1_5_18.cdx.json` affected<br>`sbom_1_5_18_rhlw_00003.cdx.json` fixed<br>`sbom_1_5_19.cdx.json` affected |
+| CVE-2024-12798 | 5.9 medium (4.0, CVE-2024-12798) | CVE-2024-12798 (CVE record), GHSA-pr98-23f8-jwxv (OSV) | RHLW-2026-07e5370d09e5a6f8 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` fixed |
+| CVE-2024-12801 | 2.4 low (4.0, CVE-2024-12801) | CVE-2024-12801 (CVE record), GHSA-6v67-2wr5-gvf4 (OSV) | RHLW-2026-07e5370d09e5a6f8 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` fixed |
+| CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | CVE-2026-10532 (CVE record), GHSA-jhq6-gfmj-v8fx (OSV) | RHLW-2026-07e5370d09e5a6f8, RHLW-2026-666a4e7d1066f856 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` fixed<br>`sbom_1_5_16.cdx.json` affected<br>`sbom_1_5_16_rhlw_00002.cdx.json` fixed<br>`sbom_1_5_16_rhlw_00022.cdx.json` affected<br>`sbom_1_5_18.cdx.json` affected<br>`sbom_1_5_18_rhlw_00003.cdx.json` affected<br>`sbom_1_5_19.cdx.json` affected |
+| CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | CVE-2026-1225 (CVE record), GHSA-qqpg-mvqg-649v (OSV) | RHLW-2026-730f8211b080b586 | `sbom_1_5_8.cdx.json` affected<br>`sbom_1_5_9.cdx.json` affected<br>`sbom_1_5_9_rhlw_00031.cdx.json` affected<br>`sbom_1_5_16.cdx.json` affected<br>`sbom_1_5_16_rhlw_00002.cdx.json` affected<br>`sbom_1_5_16_rhlw_00022.cdx.json` affected<br>`sbom_1_5_18.cdx.json` affected<br>`sbom_1_5_18_rhlw_00003.cdx.json` fixed<br>`sbom_1_5_19.cdx.json` affected |
 
 ### Remediation report (all SBOMs selected)
 
