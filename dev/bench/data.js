@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797348624086,
+  "lastUpdate": 1797411320488,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27103,6 +27103,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/f075078cb56a6f7e360e0a06deff05a617c16161"
         },
         "date": 1797348622238,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "cb1d12260dbf9c468968367ebfde5ffdf8da362b",
+          "message": "chore: enable Dependabot for release/0.7.z\n\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-16T07:31:05Z",
+          "tree_id": "bd441e5a1972bd4d6838eda4b40f53435642ab0f",
+          "url": "https://github.com/guacsec/trustify/commit/cb1d12260dbf9c468968367ebfde5ffdf8da362b"
+        },
+        "date": 1797411318371,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
