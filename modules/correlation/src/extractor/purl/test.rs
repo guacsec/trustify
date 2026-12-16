@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    extractor::{Extractors, SourceAssertionRef},
+    extractor::{Extractors, NodeMatch, SourceAssertionRef},
     model::{
         ContextSource as ApiContextSource, CorrelationOptionKey, EnabledBy, RangeBound,
         StreamRelation,
@@ -2100,6 +2100,23 @@ pub(crate) async fn assert_independent_of_row_order(
     let interleaved = odd.into_iter().chain(even).map(|(_, row)| row).collect();
 
     let expected = matches(rows);
+    let actual = PurlExtractor
+        .match_advisory(advisory_id, tx)
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(
+        sorted_matches(actual.into_iter().flatten().collect()),
+        expected
+    );
+    let spilled = advisory_matches::matching_with_node_budget(advisory_id, 0, tx)
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(
+        sorted_matches(spilled.into_iter().flatten().collect()),
+        expected
+    );
     assert_eq!(matches(reversed), expected);
     assert_eq!(matches(rotated), expected);
     assert_eq!(matches(interleaved), expected);

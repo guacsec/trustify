@@ -29,6 +29,8 @@ pub enum Error {
     CandidateSource(i32),
     #[error("the stored ID of an evidence detail is missing")]
     MissingDetail,
+    #[error("failed to access the advisory match spool: {0}")]
+    AdvisorySpool(#[from] std::io::Error),
     #[error("a worker task failed: {0}")]
     Worker(#[from] JoinError),
 }

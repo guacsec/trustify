@@ -8,7 +8,7 @@ use sea_orm::{
 };
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashMap, hash_map::Entry},
     hash::{Hash, Hasher},
 };
 use tracing::{Instrument, field, info_span};
@@ -43,7 +43,9 @@ FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::uuid[], $5::text[], $6::text
             $12::jsonb[], $13::timestamptz[])
     AS incoming(id, sbom_id, node_id, advisory_id, vulnerability_id, status, confidence, extractor,
                 matched_value_id, confidence_factors_id, context_set_id, source_assertions, created_at)
-LEFT JOIN correlation_evidence existing ON existing.id = incoming.id
+LEFT JOIN LATERAL (
+    SELECT id, source_assertions FROM correlation_evidence WHERE id = incoming.id OFFSET 0
+) existing ON TRUE
 WHERE existing.id IS NULL OR (
     existing.source_assertions <> incoming.source_assertions AND EXISTS (
         SELECT jsonb_array_elements(incoming.source_assertions)
@@ -72,18 +74,38 @@ WHERE correlation_evidence.source_assertions <> EXCLUDED.source_assertions AND E
 const CONTEXT_BATCH_SIZE: usize = 9_343;
 
 const INSERT_CONTEXTS: &str = r#"
+WITH incoming AS MATERIALIZED (
+    SELECT *
+    FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::integer[], $5::text[], $6::text[], $7::double precision[])
+        WITH ORDINALITY AS contexts(evidence_id, context_id, source, distance, node_identifier, context_identifier, confidence, position)
+), evidence_sets AS MATERIALIZED (
+    SELECT ids.evidence_id, e.sbom_id, e.context_set_id
+    FROM (SELECT DISTINCT evidence_id FROM incoming) ids
+    CROSS JOIN LATERAL (
+        SELECT sbom_id, context_set_id FROM correlation_evidence
+        WHERE id = ids.evidence_id AND context_set_id IS NOT NULL OFFSET 0
+    ) e
+), shared_links AS MATERIALIZED (
+    SELECT sets.sbom_id, sets.context_set_id, c.context_id, c.node_identifier, c.context_identifier
+    FROM (SELECT DISTINCT sbom_id, context_set_id FROM evidence_sets) sets
+    CROSS JOIN LATERAL (
+        SELECT context_id, node_identifier, context_identifier
+        FROM correlation_evidence_context_set_link
+        WHERE sbom_id = sets.sbom_id AND set_id = sets.context_set_id OFFSET 0
+    ) c
+)
 INSERT INTO correlation_evidence_context
     (evidence_id, context_id, source, distance, node_identifier, context_identifier, confidence)
-SELECT evidence_id, context_id, source::correlation_context_source, distance,
-       node_identifier, context_identifier, confidence
-FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::integer[], $5::text[], $6::text[], $7::double precision[])
-    AS contexts(evidence_id, context_id, source, distance, node_identifier, context_identifier, confidence)
+SELECT i.evidence_id, i.context_id, i.source::correlation_context_source,
+       i.distance, i.node_identifier, i.context_identifier, i.confidence
+FROM incoming i
+LEFT JOIN evidence_sets e ON e.evidence_id = i.evidence_id
 WHERE NOT EXISTS (
-    SELECT 1 FROM correlation_evidence e
-    JOIN correlation_evidence_context_set_link c ON c.sbom_id = e.sbom_id AND c.set_id = e.context_set_id
-    WHERE e.id = contexts.evidence_id AND c.context_id = contexts.context_id
-      AND c.node_identifier = contexts.node_identifier AND c.context_identifier = contexts.context_identifier
+    SELECT 1 FROM shared_links c WHERE c.sbom_id = e.sbom_id AND c.context_set_id = e.context_set_id
+      AND c.context_id = i.context_id
+      AND c.node_identifier = i.node_identifier AND c.context_identifier = i.context_identifier
 )
+ORDER BY i.position
 ON CONFLICT (evidence_id, context_id, node_identifier, context_identifier) DO NOTHING
 "#;
 
@@ -208,35 +230,16 @@ fn context_identity(link: &ContextLink) -> (Uuid, &str, &str) {
 async fn store_context_sets(
     evidence: &BTreeMap<Uuid, Pending>,
     target: Target<'_>,
+    existing: &HashMap<Uuid, bool>,
 ) -> Result<HashMap<Uuid, Uuid>, Error> {
     let namespace = Uuid::from_bytes([
         0xfd, 0x35, 0x7d, 0x1d, 0xb8, 0x45, 0x4a, 0xbc, 0x92, 0xa0, 0x2b, 0xb6, 0x02, 0xef, 0xe1,
         0x31,
     ]);
-    let mut existing = HashSet::new();
     let namespace = match target.contexts {
         ContextStorage::Individual => return Ok(HashMap::new()),
         ContextStorage::Refresh => namespace,
-        ContextStorage::Advisory(advisory) => {
-            // extract_for_advisory holds the extraction-state lock for each affected SBOM.
-            // Only new evidence may take an initial set. Existing evidence (including rows
-            // from before shared sets) keeps its set and receives individual additions.
-            let ids: Vec<_> = evidence
-                .iter()
-                .filter(|(_, pending)| !pending.links.is_empty())
-                .map(|(id, _)| *id)
-                .collect();
-            for batch in ids.chunks(EVIDENCE_BATCH_SIZE) {
-                let rows = target.tx.query_all_raw(sql(
-                    "SELECT id FROM correlation_evidence WHERE advisory_id=$1 AND id=ANY($2::uuid[])",
-                    [advisory.into(), batch.to_vec().into()],
-                )).await?;
-                for row in rows {
-                    existing.insert(row.try_get_by_index::<Uuid>(0)?);
-                }
-            }
-            Uuid::new_v5(&namespace, advisory.as_bytes())
-        }
+        ContextStorage::Advisory(advisory) => Uuid::new_v5(&namespace, advisory.as_bytes()),
     };
     let (by_evidence, payloads) = {
         let span = info_span!(
@@ -249,7 +252,7 @@ async fn store_context_sets(
         let mut by_evidence = HashMap::new();
         let mut payloads = Vec::new();
         for (id, pending) in evidence {
-            if pending.links.is_empty() || existing.contains(id) {
+            if pending.links.is_empty() || existing.contains_key(id) {
                 continue;
             }
             let mut links: Vec<_> = pending.links.iter().collect();
@@ -298,6 +301,46 @@ async fn store_context_sets(
             .await?;
     }
     Ok(by_evidence)
+}
+
+/// Advisory writes hold the extraction-state locks for their SBOMs. Reuse this lookup both for
+/// deciding whether an evidence row can start a context set and for skipping unchanged upserts.
+async fn existing_advisory_evidence(
+    advisory: Uuid,
+    ids: &[Uuid],
+    assertions: &[serde_json::Value],
+    tx: &impl ConnectionTrait,
+) -> Result<HashMap<Uuid, bool>, Error> {
+    let mut existing = HashMap::new();
+    for (ids, assertions) in ids
+        .chunks(EVIDENCE_BATCH_SIZE)
+        .zip(assertions.chunks(EVIDENCE_BATCH_SIZE))
+    {
+        let rows = tx
+            .query_all_raw(sql(
+                "SELECT e.id, CASE WHEN e.source_assertions = i.sources THEN true
+                                  ELSE NOT EXISTS (
+                                      SELECT jsonb_array_elements(i.sources)
+                                      EXCEPT
+                                      SELECT jsonb_array_elements(e.source_assertions)
+                                  ) END AS unchanged
+                 FROM unnest($2::uuid[], $3::jsonb[]) AS i(id, sources)
+                 CROSS JOIN LATERAL (
+                     SELECT id, source_assertions FROM correlation_evidence
+                     WHERE id = i.id AND advisory_id = $1 OFFSET 0
+                 ) e",
+                [
+                    advisory.into(),
+                    ids.to_vec().into(),
+                    assertions.to_vec().into(),
+                ],
+            ))
+            .await?;
+        for row in rows {
+            existing.insert(row.try_get_by_index(0)?, row.try_get_by_index(1)?);
+        }
+    }
+    Ok(existing)
 }
 
 /// Serialize on the first occurrence of a value. Evidence rows retain only a slot into the
@@ -512,7 +555,20 @@ impl EvidenceWriter {
         let factor_sets = store_details(DetailTable::ConfidenceFactors, factor_sets, target)
             .instrument(info_span!("storing confidence factors"))
             .await?;
-        let context_sets = store_context_sets(&self.evidence, target).await?;
+        let ids = self.evidence.keys().copied().collect::<Vec<_>>();
+        let source_assertions = self
+            .evidence
+            .values()
+            .map(|p| serde_json::to_value(&p.assertion.source_assertions))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(Error::MatchedValue)?;
+        let existing = match target.contexts {
+            ContextStorage::Advisory(advisory) => {
+                existing_advisory_evidence(advisory, &ids, &source_assertions, target.tx).await?
+            }
+            _ => HashMap::new(),
+        };
+        let context_sets = store_context_sets(&self.evidence, target, &existing).await?;
 
         let (models, links) = {
             let _span =
@@ -520,10 +576,11 @@ impl EvidenceWriter {
             let mut models = Vec::with_capacity(count);
             let mut links = Vec::new();
             // ordered by ID: consistent lock ordering
-            for ((id, pending), (matched_slot, factor_slot)) in self
+            for (((id, pending), (matched_slot, factor_slot)), source_assertions) in self
                 .evidence
                 .into_iter()
                 .zip(matched_slots.into_iter().zip(factor_slots))
+                .zip(source_assertions)
             {
                 let Pending {
                     node,
@@ -544,6 +601,9 @@ impl EvidenceWriter {
                         confidence: link.confidence,
                     });
                 }
+                if existing.get(&id) == Some(&true) {
+                    continue;
+                }
                 models.push(correlation_evidence::Model {
                     id,
                     sbom_id: node.sbom_id,
@@ -557,8 +617,7 @@ impl EvidenceWriter {
                     created_at: time::OffsetDateTime::now_utc(),
                     confidence_factors_id,
                     context_set_id,
-                    source_assertions: serde_json::to_value(&assertion.source_assertions)
-                        .map_err(Error::MatchedValue)?,
+                    source_assertions,
                 });
             }
             (models, links)

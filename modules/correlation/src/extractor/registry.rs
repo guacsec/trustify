@@ -13,7 +13,7 @@ use super::{
 use crate::{
     compute::on_worker,
     error::Error,
-    model::{IdentifierKind, IdentifierRef},
+    model::{ConfidenceReason, IdentifierKind, IdentifierRef},
     service::{
         freshness::{lock_revision, lock_sboms},
         tuning::DEFAULT_MATCH_BATCH,
@@ -30,6 +30,9 @@ use std::{
 use tracing::{Span, field, info_span, instrument};
 use trustify_common::purl::Purl;
 use uuid::Uuid;
+
+// Leave space for matching and for the writer's temporary copies of a batch.
+const ADVISORY_BATCH_BYTES: usize = 16 * 1024 * 1024;
 
 /// Receives the progress of extracting an SBOM.
 #[async_trait::async_trait]
@@ -209,7 +212,8 @@ impl Extractors {
     #[instrument(
         skip(self, tx),
         fields(matches = field::Empty, largest_node_matches = field::Empty,
-               peak_buffered_grouped_matches = field::Empty, writes = field::Empty),
+               peak_buffered_grouped_matches = field::Empty, peak_batch_bytes = field::Empty,
+               writes = field::Empty),
         err(level = tracing::Level::INFO)
     )]
     pub async fn extract_for_advisory(
@@ -237,6 +241,8 @@ impl Extractors {
         let mut peak_buffered_grouped_matches = 0;
         let mut writes = 0;
         let mut batch = Vec::new();
+        let mut batch_bytes = 0usize;
+        let mut peak_batch_bytes = 0;
 
         while let Some(node) = streams
             .iter()
@@ -244,6 +250,20 @@ impl Extractors {
             .min()
             .cloned()
         {
+            let node_bytes = streams
+                .iter()
+                .filter_map(|(_, next)| next.as_ref())
+                .filter(|group| group[0].node == node)
+                .flatten()
+                .map(advisory_match_bytes)
+                .sum::<usize>();
+            if !batch.is_empty() && batch_bytes.saturating_add(node_bytes) > ADVISORY_BATCH_BYTES {
+                total +=
+                    write_advisory_batch(take(&mut batch), &mut last_locked, &mut scoper, target)
+                        .await?;
+                batch_bytes = 0;
+                writes += 1;
+            }
             let previous = batch.len();
             for (stream, next) in &mut streams {
                 if next.as_ref().is_some_and(|group| group[0].node == node) {
@@ -263,10 +283,29 @@ impl Extractors {
                         .map(Vec::len)
                         .sum::<usize>(),
             );
-            if batch.len() >= self.match_batch {
+            batch_bytes += node_bytes;
+            peak_batch_bytes = peak_batch_bytes.max(batch_bytes);
+            if node_bytes > ADVISORY_BATCH_BYTES {
+                // Evidence identity includes the vulnerability. Preserve the order of assertions
+                // within each vulnerability so evidence and context merging keep their tie order.
+                let mut groups = BTreeMap::<_, Vec<_>>::new();
+                for matched in take(&mut batch) {
+                    groups
+                        .entry(matched.assertion.vulnerability_id.clone())
+                        .or_default()
+                        .push(matched);
+                }
+                for group in groups.into_values() {
+                    total +=
+                        write_advisory_batch(group, &mut last_locked, &mut scoper, target).await?;
+                    writes += 1;
+                }
+                batch_bytes = 0;
+            } else if batch.len() >= self.match_batch {
                 total +=
                     write_advisory_batch(take(&mut batch), &mut last_locked, &mut scoper, target)
                         .await?;
+                batch_bytes = 0;
                 writes += 1;
             }
         }
@@ -282,6 +321,7 @@ impl Extractors {
             peak_buffered_grouped_matches,
         );
         span.record("writes", writes);
+        span.record("peak_batch_bytes", peak_batch_bytes);
         Ok(total)
     }
 
@@ -527,6 +567,51 @@ impl Extractors {
             })
             .collect())
     }
+}
+
+/// Estimate the owned payload, including variable-length provenance and version ranges.
+fn advisory_match_bytes(matched: &NodeMatch) -> usize {
+    let assertion = &matched.assertion;
+    let value = &assertion.matched_value;
+    size_of::<NodeMatch>()
+        + matched.node.node_id.capacity()
+        + assertion.vulnerability_id.capacity()
+        + assertion.source_assertions.len() * (size_of::<SourceAssertionRef>() + 16)
+        + assertion.factors.capacity() * size_of::<crate::model::ConfidenceFactor>()
+        + assertion
+            .factors
+            .iter()
+            .map(|factor| match &factor.reason {
+                ConfidenceReason::Rule { rule } => rule.capacity(),
+                _ => 0,
+            })
+            .sum::<usize>()
+        + value.identifier.capacity()
+        + value.ranges.capacity() * size_of::<crate::model::MatchedRange>()
+        + value
+            .ranges
+            .iter()
+            .map(|range| {
+                range.scheme.capacity()
+                    + range
+                        .low
+                        .as_ref()
+                        .map_or(0, |bound| bound.version.capacity())
+                    + range
+                        .high
+                        .as_ref()
+                        .map_or(0, |bound| bound.version.capacity())
+            })
+            .sum::<usize>()
+        + value.source_provider.as_ref().map_or(0, |provider| {
+            provider.name.as_ref().map_or(0, String::capacity)
+                + provider.identifiers.capacity() * size_of::<String>()
+                + provider
+                    .identifiers
+                    .iter()
+                    .map(String::capacity)
+                    .sum::<usize>()
+        })
 }
 
 /// The default number of identifiers an SBOM is matched with at once.

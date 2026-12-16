@@ -140,7 +140,8 @@ pub struct NodeMatch {
     pub assertion: Assertion,
 }
 
-/// Complete groups of advisory matches in ascending order by SBOM and node ID.
+/// Groups of advisory matches in ascending order by SBOM and node ID.
+/// A node may span groups only when no evidence key needs to be merged across them.
 pub type AdvisoryMatches<'a> = BoxStream<'a, Result<Vec<NodeMatch>, Error>>;
 
 /// One identifier type the correlation engine can match on.

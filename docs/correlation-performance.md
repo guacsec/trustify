@@ -228,3 +228,38 @@ count, and rolls back its writes so the next run sees the same data. The candida
 also fails if the evidence IDs differ from the baseline. The reported extraction
 time starts after snapshot restoration. Compare process RSS with the same setup
 for both builds.
+
+### Replay against a populated local database
+
+The ignored `advisory_replay` test runs the advisory extractor against real
+advisory IDs in an existing database. Set `CORRELATION_PROFILE_DATABASE` to the
+local database URL and `CORRELATION_PROFILE_IDS` to a comma-separated list of
+advisory UUIDs. The test sets `work_mem` to 4 MB, uses one transaction per advisory
+for all writes, and rolls each transaction back. It reports the extraction time,
+produced evidence count, and a digest over the stored evidence rows excluding
+creation timestamps. It does not start the queue worker or publish verdicts.
+
+```sh
+cargo test --release -p trustify-module-correlation --test advisory_replay \
+  -- --ignored --exact replay_advisories --nocapture
+```
+
+Copy the replay test into the upstream comparison checkout and build both
+executables with identical release settings. Alternate the executable order
+across five repetitions. Run with `CORRELATION_PROFILE_WORKERS=1` and `4` using
+the same advisory sequence and PostgreSQL instance. Sample process resident
+memory and PostgreSQL aggregate resident memory simultaneously. Count shared
+memory once and compare the peak of the combined samples as well as each
+process's peak. A run above 120% of the respective upstream peak fails the
+memory gate. Check PostgreSQL sort spill and temporary relation sizes separately
+from the RAM measurements.
+
+Advisory PURL extraction stages matched ranges and claim details in PostgreSQL
+temporary tables, then streams SBOM targets separately. Each staged claim and
+range is transferred once into anonymous files in the server's temporary
+directory. Cache misses reread these files locally. The Rust cache, spool index,
+node-resolution, and write-batch thresholds together account for 64 MiB of
+estimated payload per worker. Measure process RSS separately to capture allocator
+overhead, database driver buffers, scoping, serialization, and individual
+vulnerability groups. When the server's temporary directory is backed by RAM,
+include the spool files in its memory measurement.
