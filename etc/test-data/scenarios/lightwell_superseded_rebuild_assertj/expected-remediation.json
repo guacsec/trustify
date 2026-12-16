@@ -54,7 +54,8 @@
           "CVE-2026-24400": {
             "status": "affected",
             "lw_fixed": [
-              "3.24.2.rhlw-00001"
+              "3.24.2.rhlw-00001",
+              "3.24.2.rhlw-00002"
             ],
             "upstream_fixed": [
               "3.27.7"
@@ -295,7 +296,7 @@
             "severity": "high",
             "score": 8.2,
             "version": "4.0",
-            "from": "GHSA-rqfh-9r24-8c9r",
+            "from": "CVE-2026-24400",
             "sources": [
               "GHSA-rqfh-9r24-8c9r"
             ],
@@ -329,7 +330,7 @@
             "severity": "high",
             "score": 8.2,
             "version": "4.0",
-            "from": "GHSA-rqfh-9r24-8c9r",
+            "from": "CVE-2026-24400",
             "sources": [
               "GHSA-rqfh-9r24-8c9r"
             ],
@@ -342,7 +343,8 @@
             "fixes": {
               "assertj-core-3_24_2": {
                 "vendor": [
-                  "3.24.2.rhlw-00001"
+                  "3.24.2.rhlw-00001",
+                  "3.24.2.rhlw-00002"
                 ],
                 "upstream": [
                   "3.27.7"
@@ -392,7 +394,7 @@
             "severity": "high",
             "score": 8.2,
             "version": "4.0",
-            "from": "GHSA-rqfh-9r24-8c9r",
+            "from": "CVE-2026-24400",
             "sources": [
               "GHSA-rqfh-9r24-8c9r"
             ],
@@ -491,7 +493,8 @@
           "severity": "high",
           "score": 8.2,
           "vendor": [
-            "3.24.2.rhlw-00001"
+            "3.24.2.rhlw-00001",
+            "3.24.2.rhlw-00002"
           ],
           "upstream": [
             "3.27.7"
@@ -520,6 +523,11 @@
           "version": "4.0"
         },
         "severity": "high",
+        "selected": {
+          "score": 8.2,
+          "version": "4.0",
+          "source": "CVE-2026-24400"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-24400",

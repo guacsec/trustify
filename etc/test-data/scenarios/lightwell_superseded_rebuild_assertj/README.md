@@ -1,6 +1,6 @@
 # lightwell_superseded_rebuild_assertj — a rebuild advisory for the same CVE on the same base
 
-`org.assertj:assertj-core` has two Lightwell advisories on base `3.24.2` for the same CVE-2026-24400: `3.24.2.rhlw-00001` and its rebuild `3.24.2.rhlw-00002`. The lowest build that fixes the CVE is the recommendation, so `3.24.2` is offered `00001`, and both builds count as Applied.
+`org.assertj:assertj-core` has two Lightwell advisories on base `3.24.2` for the same CVE-2026-24400: `3.24.2.rhlw-00001` and its rebuild `3.24.2.rhlw-00002`. Both builds fix the CVE, so `3.24.2` is offered `00001` and `00002` (either resolves it); the remediation report files the CVE under the lowest, `00001`. Both builds count as Applied.
 
 ## Rules applied
 
@@ -9,9 +9,10 @@ Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-dec
 - **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
 - **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
 - **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
-- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **What is offered:** for each affected CVE, every active build on the same base (and flavour) above the installed version that carries it (`lw_fixed`, lowest first). Any one of them resolves the finding, so a package with several fixing builds still counts as one package with a remediation. This applies to the base and to an installed build alike: an installed build is offered the higher builds for the CVEs it does not carry.
+- **Remediation report:** each CVE sits under the lowest build that fixes it (the first `lw_fixed` entry), so the report lists each such build with the CVEs it is the lowest fix for.
 - **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
-- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
+- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only; Trustify ignores CSAF `cvss_v4`). Lightwell never supplies a severity.
 
 ## Data
 
@@ -43,7 +44,7 @@ Version ordering for `maven/org.assertj/assertj-core` (Maven): `3.24.1` < `3.24.
 | SBOM file | Component | purl | Purpose |
 |---|---|---|---|
 | `sbom_3_24_1.cdx.json` | `assertj-core-3_24_1` | `pkg:maven/org.assertj/assertj-core@3.24.1` | Below the base: Not a base: status and fixes from upstream only, no Lightwell build |
-| `sbom_3_24_2.cdx.json` | `assertj-core-3_24_2` | `pkg:maven/org.assertj/assertj-core@3.24.2` | Base: recommended `3.24.2.rhlw-00001` (lowest build that fixes the CVE) |
+| `sbom_3_24_2.cdx.json` | `assertj-core-3_24_2` | `pkg:maven/org.assertj/assertj-core@3.24.2` | Base: offered `3.24.2.rhlw-00001` and `00002`; report row `00001` (lowest build that fixes the CVE) |
 | `sbom_3_24_2_rhlw_00001.cdx.json` | `assertj-core-3_24_2_rhlw_00001` | `pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001` | First build: Applied, no further recommendation |
 | `sbom_3_24_2_rhlw_00002.cdx.json` | `assertj-core-3_24_2_rhlw_00002` | `pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00002` | Rebuild: Applied |
 | `sbom_3_25_0.cdx.json` | `assertj-core-3_25_0` | `pkg:maven/org.assertj/assertj-core@3.25.0` | Above the base, below the upstream fix `3.27.7`: Not a base: status and fixes from upstream only, no Lightwell build |
@@ -53,18 +54,16 @@ Version ordering for `maven/org.assertj/assertj-core` (Maven): `3.24.1` < `3.24.
 | Version | LW base | Remediation report | Vulnerabilities |
 |---|---|---|---|
 | `3.24.1` | — | `none` | <ul><li>`CVE-2026-24400` `affected` → `lw_fixed: []` + `upstream_fixed: [3.27.7]`</li></ul> |
-| `3.24.2` | `3.24.2` | `3.24.2.rhlw-00001` fixes CVE-2026-24400 (`recommended`) | <ul><li>`CVE-2026-24400` `affected` → `lw_fixed: [3.24.2.rhlw-00001]` + `upstream_fixed: [3.27.7]`</li></ul> |
+| `3.24.2` | `3.24.2` | `3.24.2.rhlw-00001` fixes CVE-2026-24400 (`recommended`) | <ul><li>`CVE-2026-24400` `affected` → `lw_fixed: [3.24.2.rhlw-00001, 3.24.2.rhlw-00002]` + `upstream_fixed: [3.27.7]`</li></ul> |
 | `3.24.2.rhlw-00001` | `3.24.2` | `Applied` (`applied`) | <ul><li>`CVE-2026-24400` `fixed` (Applied)</li></ul> |
 | `3.24.2.rhlw-00002` | `3.24.2` | `Applied` (`applied`) | <ul><li>`CVE-2026-24400` `fixed` (Applied)</li></ul> |
 | `3.25.0` | — | `none` | <ul><li>`CVE-2026-24400` `affected` → `lw_fixed: []` + `upstream_fixed: [3.27.7]`</li></ul> |
 
 ## Expected — UI pages
 
-Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+Counts are distinct vulnerability ids with status `affected`. Every view uses the same severity for a CVE: across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it. This applies to the SBOM list, the SBOM Vulnerabilities tab and donut, the Packages tab, the Package list, package details and the vulnerability details header.
 
-- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
-- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
-- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+Trustify today picks severity differently per page (SBOM list: highest score of any advisory stating affected; Vulnerabilities tab: trustify-ui prefers CVSS 3.1 over 4.0 and shows `unknown` when one advisory has no score; package views: `base_score` only), so those pages can disagree with these expectations until the views follow this rule.
 
 Full values are under `pages` in `expected-remediation.json`.
 
@@ -94,11 +93,11 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 | SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
 |---|---|---|---|---|---|---|---|---|
-| `sbom_3_24_1.cdx.json` | 1 (1 high) | CVE-2026-24400 | 8.2 high (4.0, GHSA-rqfh-9r24-8c9r) | GHSA-rqfh-9r24-8c9r | — | 1 | 1 | `3.24.1`: vendor —, upstream `3.27.7` |
-| `sbom_3_24_2.cdx.json` | 1 (1 high) | CVE-2026-24400 | 8.2 high (4.0, GHSA-rqfh-9r24-8c9r) | GHSA-rqfh-9r24-8c9r | RHLW-2026-6c476562c22a0e5c, RHLW-2026-e6ec7dddaa32b002 | 1 | 1 | `3.24.2`: vendor `3.24.2.rhlw-00001`, upstream `3.27.7` |
+| `sbom_3_24_1.cdx.json` | 1 (1 high) | CVE-2026-24400 | 8.2 high (4.0, CVE-2026-24400) | GHSA-rqfh-9r24-8c9r | — | 1 | 1 | `3.24.1`: vendor —, upstream `3.27.7` |
+| `sbom_3_24_2.cdx.json` | 1 (1 high) | CVE-2026-24400 | 8.2 high (4.0, CVE-2026-24400) | GHSA-rqfh-9r24-8c9r | RHLW-2026-6c476562c22a0e5c, RHLW-2026-e6ec7dddaa32b002 | 1 | 1 | `3.24.2`: vendor `3.24.2.rhlw-00001`, `3.24.2.rhlw-00002`, upstream `3.27.7` |
 | `sbom_3_24_2_rhlw_00001.cdx.json` | 0 | — | | | | | | |
 | `sbom_3_24_2_rhlw_00002.cdx.json` | 0 | — | | | | | | |
-| `sbom_3_25_0.cdx.json` | 1 (1 high) | CVE-2026-24400 | 8.2 high (4.0, GHSA-rqfh-9r24-8c9r) | GHSA-rqfh-9r24-8c9r | — | 1 | 1 | `3.25.0`: vendor —, upstream `3.27.7` |
+| `sbom_3_25_0.cdx.json` | 1 (1 high) | CVE-2026-24400 | 8.2 high (4.0, CVE-2026-24400) | GHSA-rqfh-9r24-8c9r | — | 1 | 1 | `3.25.0`: vendor —, upstream `3.27.7` |
 
 ### Package list
 
@@ -112,19 +111,19 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Package details — affected CVEs with remediation
 
-| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+| Package | CVE | CVSS | Vendor (Lightwell) | Upstream |
 |---|---|---|---|---|
 | `pkg:maven/org.assertj/assertj-core@3.24.1` | CVE-2026-24400 | 8.2 high | — | `3.27.7` |
-| `pkg:maven/org.assertj/assertj-core@3.24.2` | CVE-2026-24400 | 8.2 high | `3.24.2.rhlw-00001` | `3.27.7` |
+| `pkg:maven/org.assertj/assertj-core@3.24.2` | CVE-2026-24400 | 8.2 high | `3.24.2.rhlw-00001`, `3.24.2.rhlw-00002` | `3.27.7` |
 | `pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001` | none affected | | | |
 | `pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00002` | none affected | | | |
 | `pkg:maven/org.assertj/assertj-core@3.25.0` | CVE-2026-24400 | 8.2 high | — | `3.27.7` |
 
 ### Vulnerability details
 
-| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+| CVE | Severity | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
 |---|---|---|---|---|
-| CVE-2026-24400 | 8.2 high | CVE-2026-24400 (CVE record), GHSA-rqfh-9r24-8c9r (OSV) | RHLW-2026-6c476562c22a0e5c, RHLW-2026-e6ec7dddaa32b002 | `sbom_3_24_1.cdx.json` affected<br>`sbom_3_24_2.cdx.json` affected<br>`sbom_3_24_2_rhlw_00001.cdx.json` fixed<br>`sbom_3_24_2_rhlw_00002.cdx.json` fixed<br>`sbom_3_25_0.cdx.json` affected |
+| CVE-2026-24400 | 8.2 high (4.0, CVE-2026-24400) | CVE-2026-24400 (CVE record), GHSA-rqfh-9r24-8c9r (OSV) | RHLW-2026-6c476562c22a0e5c, RHLW-2026-e6ec7dddaa32b002 | `sbom_3_24_1.cdx.json` affected<br>`sbom_3_24_2.cdx.json` affected<br>`sbom_3_24_2_rhlw_00001.cdx.json` fixed<br>`sbom_3_24_2_rhlw_00002.cdx.json` fixed<br>`sbom_3_25_0.cdx.json` affected |
 
 ### Remediation report (all SBOMs selected)
 
@@ -146,7 +145,7 @@ Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Ea
 
 ## Cases
 
-- **C-1 — Lowest sufficient build:** `3.24.2` → report row `3.24.2.rhlw-00001` for CVE-2026-24400, advisory `RHLW-2026-e6ec7dddaa32b002`, not `00002`.
+- **C-1 — Report under the lowest build:** `3.24.2` → `lw_fixed: [3.24.2.rhlw-00001, 3.24.2.rhlw-00002]`; report row `3.24.2.rhlw-00001` for CVE-2026-24400, advisory `RHLW-2026-e6ec7dddaa32b002`, not `00002`.
 - **C-2 — No upgrade between rebuilds:** `3.24.2.rhlw-00001` already carries the CVE, so the report is `applied` and `00002` is not suggested.
 - **C-3 — Not a base:** `3.24.1` and `3.25.0` are affected with only the upstream fix `3.27.7`.
 

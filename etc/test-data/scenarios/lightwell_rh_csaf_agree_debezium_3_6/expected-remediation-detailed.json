@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     base_score points at the CVE record's entry ({advisory, version}). Where one advisory has two scores of the same version the vector is kept on those entries (see callouts). (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = that build's recommend entry CVEs that are affected here). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2026-55856.cve.json",
@@ -167,7 +167,7 @@
   "vulnerabilities": {
     "CVE-2026-55856": {
       "scores": {
-        "base_score": {"score":5.9,"severity":"medium","version":"3.1","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"},
+        "selected": {"advisory":"CVE-2026-55856","version":"3.1"},
         "by_advisory": {
           "CVE-2026-55856": [
             {"score":5.9,"version":"3.1","severity":"medium","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"},
@@ -194,7 +194,7 @@
     },
     "CVE-2026-55857": {
       "scores": {
-        "base_score": {"score":5.9,"severity":"medium","version":"3.1","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"},
+        "selected": {"advisory":"CVE-2026-55857","version":"3.1"},
         "by_advisory": {
           "CVE-2026-55857": [
             {"score":5.9,"version":"3.1","severity":"medium","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"},
@@ -221,7 +221,7 @@
     },
     "CVE-2026-55858": {
       "scores": {
-        "base_score": {"score":5.9,"severity":"medium","version":"3.1","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"},
+        "selected": {"advisory":"CVE-2026-55858","version":"3.1"},
         "by_advisory": {
           "CVE-2026-55858": [
             {"score":5.9,"version":"3.1","severity":"medium","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"},
@@ -253,25 +253,88 @@
       "id": "nothing-from-lightwell",
       "title": "Nothing from Lightwell",
       "text": "for `3.5.3.redhat-00001`, `lw_fixed` is empty for all three CVEs, the remediation report is `none`, `/purl/recommend` returns nothing, and no Lightwell advisory appears as a source or remediation on any page. `3.5.8.rhlw-00003` / `3.5.8.rhlw-00005` must never be suggested.",
-      "covers": ["3.5.3.redhat-00001"]
+      "covers": ["3.5.3.redhat-00001"],
+      "assertions": [
+        {
+          "kind": "lw_fixed_empty",
+          "purls": ["pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001"],
+          "why": "No Lightwell build for any CVE."
+        },
+        {
+          "kind": "report_status",
+          "purls": ["pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001"],
+          "status": "none",
+          "why": "Report none."
+        },
+        {
+          "kind": "recommend_empty",
+          "purls": ["pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001"],
+          "why": "/purl/recommend returns nothing."
+        },
+        {
+          "kind": "no_lightwell",
+          "purls": ["pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001"],
+          "why": "No Lightwell advisory as a source or remediation."
+        },
+        {"kind":"never_offered","build":"3.5.8.rhlw-00003","why":"Never suggested."},
+        {"kind":"never_offered","build":"3.5.8.rhlw-00005","why":"Never suggested."}
+      ]
     },
     {
       "id": "ranges-do-not-make-it-affected",
       "title": "Ranges do not make it affected",
       "text": "the component is affected only because the upstream GHSA / CVE ranges (`[3.5.0, 3.5.9)`) and the Red Hat CSAF `known_affected` statements say so. The Vulnerabilities tab lists them as Sources (2 per row; see the notes).",
-      "covers": []
+      "covers": ["3.5.3.redhat-00001"],
+      "assertions": [
+        {
+          "kind": "tab_sources",
+          "sbom": "rhint-debezium-3.6.spdx.json",
+          "count": 2,
+          "why": "Two upstream sources per row (GHSA / CVE and the Red Hat CSAF)."
+        }
+      ]
     },
     {
       "id": "upstream-fix-only",
       "title": "Upstream fix only",
       "text": "`upstream_fixed` is `[2.7.14, 3.3.5, 3.4.3, 3.5.9]`; Remediations count 1 per CVE through these upstream fixes, never through Lightwell.",
-      "covers": []
+      "covers": ["3.5.3.redhat-00001"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+          "cves": ["CVE-2026-55856","CVE-2026-55857","CVE-2026-55858"],
+          "expect": {"status":"affected","upstream_fixed":["2.7.14","3.3.5","3.4.3","3.5.9"]},
+          "why": "Upstream fixes only."
+        },
+        {
+          "kind": "remediations",
+          "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+          "count": 3,
+          "why": "One remediation per CVE, all upstream."
+        }
+      ]
     },
     {
       "id": "fixed-rebuild",
       "title": "Fixed rebuild",
       "text": "`3.5.9.redhat-00001` is past the upstream fix, so all three CVEs are `fixed` (Fixed (upstream)) and the component counts 0.",
-      "covers": ["3.5.9.redhat-00001"]
+      "covers": ["3.5.9.redhat-00001"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001",
+          "cves": ["CVE-2026-55856","CVE-2026-55857","CVE-2026-55858"],
+          "expect": {"status":"fixed","display":"Fixed (upstream)"},
+          "why": "Past the upstream fix."
+        },
+        {
+          "kind": "remediations",
+          "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001",
+          "count": 0,
+          "why": "The component counts 0."
+        }
+      ]
     }
   ],
   "notes": [
@@ -280,47 +343,5 @@
     "The Red Hat CSAF documents use the CVE id as their tracking id (`CVE-2026-55856` …). trustify-ui keys the advisories of a row by identifier, so the CSAF and the CVE record merge into one Source: each row shows **2 Sources** (the CVE id and the GHSA) for 3 advisories. Vulnerability details lists both as separate Related Advisories with the same id.",
     "The two RHLW advisories still appear under *Related Advisories (Lightwell remediation)* on the vulnerability details page, because that page is per CVE, not per package. No page that is about this SBOM or its packages cites them."
   ],
-  "callouts": [
-    {
-      "kind": "two-scores-same-version",
-      "text": "CVE-2026-55856 CVE-2026-55856: 2 CVSS 3.1 scores (CNA and ADP?); vectors kept on those entries. The UI shows whichever the API returns first."
-    },
-    {
-      "kind": "base-score-not-pointer",
-      "text": "CVE-2026-55856: base_score 5.9 (3.1) is not a single entry under by_advisory[\"CVE-2026-55856\"] (2 entries of that version), so it is kept in full."
-    },
-    {
-      "kind": "two-scores-same-version",
-      "text": "CVE-2026-55857 CVE-2026-55857: 2 CVSS 3.1 scores (CNA and ADP?); vectors kept on those entries. The UI shows whichever the API returns first."
-    },
-    {
-      "kind": "base-score-not-pointer",
-      "text": "CVE-2026-55857: base_score 5.9 (3.1) is not a single entry under by_advisory[\"CVE-2026-55857\"] (2 entries of that version), so it is kept in full."
-    },
-    {
-      "kind": "two-scores-same-version",
-      "text": "CVE-2026-55858 CVE-2026-55858: 2 CVSS 3.1 scores (CNA and ADP?); vectors kept on those entries. The UI shows whichever the API returns first."
-    },
-    {
-      "kind": "base-score-not-pointer",
-      "text": "CVE-2026-55858: base_score 5.9 (3.1) is not a single entry under by_advisory[\"CVE-2026-55858\"] (2 entries of that version), so it is kept in full."
-    },
-    {
-      "kind": "case-covers-derived",
-      "text": "case 1 \"Nothing from Lightwell\": covers taken from the versions named in its text (3.5.3.redhat-00001)."
-    },
-    {"kind":"case-no-assertions","text":"case 1 \"Nothing from Lightwell\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 2 \"Ranges do not make it affected\": covers taken from the versions named in its text (none)."
-    },
-    {
-      "kind": "case-no-assertions",
-      "text": "case 2 \"Ranges do not make it affected\": no assertions; its prose rules are not machine-checked yet."
-    },
-    {"kind":"case-covers-derived","text":"case 3 \"Upstream fix only\": covers taken from the versions named in its text (none)."},
-    {"kind":"case-no-assertions","text":"case 3 \"Upstream fix only\": no assertions; its prose rules are not machine-checked yet."},
-    {"kind":"case-covers-derived","text":"case 4 \"Fixed rebuild\": covers taken from the versions named in its text (3.5.9.redhat-00001)."},
-    {"kind":"case-no-assertions","text":"case 4 \"Fixed rebuild\": no assertions; its prose rules are not machine-checked yet."}
-  ]
+  "callouts": []
 }

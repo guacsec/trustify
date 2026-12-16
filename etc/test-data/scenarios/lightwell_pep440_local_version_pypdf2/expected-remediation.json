@@ -297,7 +297,7 @@
             "severity": "medium",
             "score": 6.2,
             "version": "3.1",
-            "from": "GHSA-4vvm-4w3v-6mr8",
+            "from": "CVE-2023-36464",
             "sources": [
               "GHSA-4vvm-4w3v-6mr8"
             ],
@@ -329,7 +329,7 @@
             "severity": "medium",
             "score": 6.2,
             "version": "3.1",
-            "from": "GHSA-4vvm-4w3v-6mr8",
+            "from": "CVE-2023-36464",
             "sources": [
               "GHSA-4vvm-4w3v-6mr8"
             ],
@@ -469,6 +469,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.2,
+          "version": "3.1",
+          "source": "CVE-2023-36464"
+        },
         "scores": [
           {
             "advisory": "CVE-2023-36464",

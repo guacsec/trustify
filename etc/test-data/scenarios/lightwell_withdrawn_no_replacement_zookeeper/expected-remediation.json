@@ -583,7 +583,8 @@
           "CVE-2026-24281": {
             "status": "affected",
             "lw_fixed": [
-              "3.8.3.rhlw-00003"
+              "3.8.3.rhlw-00003",
+              "3.8.3.rhlw-00015"
             ],
             "upstream_fixed": [
               "3.8.6",
@@ -683,6 +684,7 @@
               ],
               "carries": [
                 "CVE-2024-23944",
+                "CVE-2026-24281",
                 "CVE-2026-24308",
                 "CVE-2026-59739",
                 "CVE-2026-59969",
@@ -1569,8 +1571,8 @@
         "total": 0
       },
       "sbom_3_9_2.cdx.json": {
-        "critical": 1,
-        "high": 5,
+        "critical": 0,
+        "high": 6,
         "medium": 3,
         "low": 0,
         "none": 0,
@@ -1677,8 +1679,8 @@
           "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3",
           "vulnerabilities": {
             "critical": 0,
-            "high": 4,
-            "medium": 4,
+            "high": 5,
+            "medium": 3,
             "low": 0,
             "none": 0,
             "unknown": 0,
@@ -1692,8 +1694,8 @@
           "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003",
           "vulnerabilities": {
             "critical": 0,
-            "high": 3,
-            "medium": 4,
+            "high": 4,
+            "medium": 3,
             "low": 0,
             "none": 0,
             "unknown": 0,
@@ -1721,9 +1723,9 @@
         "zookeeper-3_9_2": {
           "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.9.2",
           "vulnerabilities": {
-            "critical": 1,
-            "high": 4,
-            "medium": 4,
+            "critical": 0,
+            "high": 6,
+            "medium": 3,
             "low": 0,
             "none": 0,
             "unknown": 0,
@@ -1930,8 +1932,8 @@
       "sbom_3_8_3.cdx.json": {
         "donut": {
           "critical": 0,
-          "high": 4,
-          "medium": 4,
+          "high": 5,
+          "medium": 3,
           "low": 0,
           "none": 0,
           "unknown": 0,
@@ -1971,7 +1973,6 @@
             "score": 7.4,
             "version": "3.1",
             "from": "CVE-2026-24281",
-            "ambiguous": true,
             "sources": [
               "CVE-2026-24281",
               "GHSA-7xrh-hqfc-g7qr"
@@ -1984,7 +1985,8 @@
             "fixes": {
               "zookeeper-3_8_3": {
                 "vendor": [
-                  "3.8.3.rhlw-00003"
+                  "3.8.3.rhlw-00003",
+                  "3.8.3.rhlw-00015"
                 ],
                 "upstream": [
                   "3.8.6",
@@ -1995,11 +1997,10 @@
           },
           {
             "id": "CVE-2026-24308",
-            "severity": "medium",
-            "score": 6.5,
-            "version": "3.1",
-            "from": "CVE-2026-24308",
-            "ambiguous": true,
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "GHSA-crhr-qqj8-rpxc",
             "sources": [
               "CVE-2026-24308",
               "GHSA-crhr-qqj8-rpxc"
@@ -2156,8 +2157,8 @@
       "sbom_3_8_3_rhlw_00003.cdx.json": {
         "donut": {
           "critical": 0,
-          "high": 3,
-          "medium": 4,
+          "high": 4,
+          "medium": 3,
           "low": 0,
           "none": 0,
           "unknown": 0,
@@ -2169,7 +2170,7 @@
             "severity": "medium",
             "score": 5.3,
             "version": "3.1",
-            "from": "GHSA-r978-9m6m-6gm6",
+            "from": "CVE-2024-23944",
             "sources": [
               "GHSA-r978-9m6m-6gm6"
             ],
@@ -2192,11 +2193,10 @@
           },
           {
             "id": "CVE-2026-24308",
-            "severity": "medium",
-            "score": 6.5,
-            "version": "3.1",
-            "from": "CVE-2026-24308",
-            "ambiguous": true,
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "GHSA-crhr-qqj8-rpxc",
             "sources": [
               "CVE-2026-24308",
               "GHSA-crhr-qqj8-rpxc"
@@ -2364,9 +2364,9 @@
       },
       "sbom_3_9_2.cdx.json": {
         "donut": {
-          "critical": 1,
-          "high": 4,
-          "medium": 4,
+          "critical": 0,
+          "high": 6,
+          "medium": 3,
           "low": 0,
           "none": 0,
           "unknown": 0,
@@ -2375,10 +2375,10 @@
         "rows": [
           {
             "id": "CVE-2024-51504",
-            "severity": "critical",
-            "score": 9.1,
-            "version": "3.1",
-            "from": "CVE-2024-51504",
+            "severity": "high",
+            "score": 8.8,
+            "version": "4.0",
+            "from": "GHSA-g93m-8x6h-g5gv",
             "sources": [
               "CVE-2024-51504",
               "GHSA-g93m-8x6h-g5gv"
@@ -2423,7 +2423,6 @@
             "score": 7.4,
             "version": "3.1",
             "from": "CVE-2026-24281",
-            "ambiguous": true,
             "sources": [
               "CVE-2026-24281",
               "GHSA-7xrh-hqfc-g7qr"
@@ -2443,11 +2442,10 @@
           },
           {
             "id": "CVE-2026-24308",
-            "severity": "medium",
-            "score": 6.5,
-            "version": "3.1",
-            "from": "CVE-2026-24308",
-            "ambiguous": true,
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "GHSA-crhr-qqj8-rpxc",
             "sources": [
               "CVE-2026-24308",
               "GHSA-crhr-qqj8-rpxc"
@@ -2797,8 +2795,8 @@
       "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 4,
-          "medium": 4,
+          "high": 5,
+          "medium": 3,
           "low": 0,
           "none": 0,
           "unknown": 0,
@@ -2809,8 +2807,8 @@
       "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003": {
         "vulnerabilities": {
           "critical": 0,
-          "high": 3,
-          "medium": 4,
+          "high": 4,
+          "medium": 3,
           "low": 0,
           "none": 0,
           "unknown": 0,
@@ -2832,9 +2830,9 @@
       },
       "pkg:maven/org.apache.zookeeper/zookeeper@3.9.2": {
         "vulnerabilities": {
-          "critical": 1,
-          "high": 4,
-          "medium": 4,
+          "critical": 0,
+          "high": 6,
+          "medium": 3,
           "low": 0,
           "none": 0,
           "unknown": 0,
@@ -2940,7 +2938,8 @@
           "severity": "high",
           "score": 7.4,
           "vendor": [
-            "3.8.3.rhlw-00003"
+            "3.8.3.rhlw-00003",
+            "3.8.3.rhlw-00015"
           ],
           "upstream": [
             "3.8.6",
@@ -2949,8 +2948,8 @@
         },
         {
           "id": "CVE-2026-24308",
-          "severity": "medium",
-          "score": 6.5,
+          "severity": "high",
+          "score": 8.7,
           "vendor": [
             "3.8.3.rhlw-00015"
           ],
@@ -3035,8 +3034,8 @@
         },
         {
           "id": "CVE-2026-24308",
-          "severity": "medium",
-          "score": 6.5,
+          "severity": "high",
+          "score": 8.7,
           "vendor": [
             "3.8.3.rhlw-00015"
           ],
@@ -3110,8 +3109,8 @@
       "pkg:maven/org.apache.zookeeper/zookeeper@3.9.2": [
         {
           "id": "CVE-2024-51504",
-          "severity": "critical",
-          "score": 9.1,
+          "severity": "high",
+          "score": 8.8,
           "vendor": [],
           "upstream": [
             "3.9.3"
@@ -3138,8 +3137,8 @@
         },
         {
           "id": "CVE-2026-24308",
-          "severity": "medium",
-          "score": 6.5,
+          "severity": "high",
+          "score": 8.7,
           "vendor": [],
           "upstream": [
             "3.8.6",
@@ -3264,7 +3263,12 @@
     "vulnerability_details": {
       "CVE-2019-0201": {
         "base_score": null,
-        "severity": "unknown",
+        "severity": "medium",
+        "selected": {
+          "score": 5.9,
+          "version": "3.0",
+          "source": "GHSA-2hw2-62cp-p9p7"
+        },
         "scores": [
           {
             "advisory": "GHSA-2hw2-62cp-p9p7",
@@ -3295,6 +3299,11 @@
           "version": "3.1"
         },
         "severity": "critical",
+        "selected": {
+          "score": 9.1,
+          "version": "3.1",
+          "source": "CVE-2023-44981"
+        },
         "scores": [
           {
             "advisory": "CVE-2023-44981",
@@ -3367,6 +3376,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 5.3,
+          "version": "3.1",
+          "source": "CVE-2024-23944"
+        },
         "scores": [
           {
             "advisory": "CVE-2024-23944",
@@ -3433,7 +3447,12 @@
           "severity": "critical",
           "version": "3.1"
         },
-        "severity": "critical",
+        "severity": "high",
+        "selected": {
+          "score": 8.8,
+          "version": "4.0",
+          "source": "GHSA-g93m-8x6h-g5gv"
+        },
         "scores": [
           {
             "advisory": "CVE-2024-51504",
@@ -3478,6 +3497,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 4.3,
+          "version": "3.1",
+          "source": "CVE-2025-58457"
+        },
         "scores": [
           {
             "advisory": "CVE-2025-58457",
@@ -3522,6 +3546,11 @@
           "version": "3.1"
         },
         "severity": "high",
+        "selected": {
+          "score": 7.4,
+          "version": "3.1",
+          "source": "CVE-2026-24281"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-24281",
@@ -3594,7 +3623,12 @@
           "severity": "medium",
           "version": "3.1"
         },
-        "severity": "medium",
+        "severity": "high",
+        "selected": {
+          "score": 8.7,
+          "version": "4.0",
+          "source": "GHSA-crhr-qqj8-rpxc"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-24308",
@@ -3668,6 +3702,11 @@
           "version": "3.1"
         },
         "severity": "high",
+        "selected": {
+          "score": 7.5,
+          "version": "3.1",
+          "source": "CVE-2026-59739"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-59739",
@@ -3740,6 +3779,11 @@
           "version": "3.1"
         },
         "severity": "high",
+        "selected": {
+          "score": 7.5,
+          "version": "3.1",
+          "source": "CVE-2026-59969"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-59969",
@@ -3812,6 +3856,11 @@
           "version": "3.1"
         },
         "severity": "high",
+        "selected": {
+          "score": 7.5,
+          "version": "3.1",
+          "source": "CVE-2026-79993"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-79993",
@@ -3884,6 +3933,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 5.3,
+          "version": "3.1",
+          "source": "CVE-2026-84439"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-84439",
@@ -3956,6 +4010,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 5.3,
+          "version": "3.1",
+          "source": "CVE-2026-84501"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-84501",

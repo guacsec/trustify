@@ -488,6 +488,11 @@
           "version": "4.0"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.3,
+          "version": "4.0",
+          "source": "CVE-2026-104721"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-104721",
@@ -524,6 +529,11 @@
           "version": "4.0"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.3,
+          "version": "4.0",
+          "source": "CVE-2026-10532"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-10532",
@@ -563,6 +573,11 @@
           "version": "4.0"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.3,
+          "version": "4.0",
+          "source": "CVE-2026-19880"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-19880",

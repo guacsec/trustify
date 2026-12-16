@@ -565,7 +565,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": [
               "GHSA-cgp8-4m63-fhh5"
             ],
@@ -599,7 +599,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": [
               "GHSA-cgp8-4m63-fhh5"
             ],
@@ -649,7 +649,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": [
               "GHSA-cgp8-4m63-fhh5"
             ],
@@ -699,7 +699,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": [
               "GHSA-cgp8-4m63-fhh5"
             ],
@@ -733,7 +733,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": [
               "GHSA-cgp8-4m63-fhh5"
             ],
@@ -771,7 +771,7 @@
             "severity": "medium",
             "score": 6.5,
             "version": "3.1",
-            "from": "GHSA-cgp8-4m63-fhh5",
+            "from": "CVE-2021-37533",
             "sources": [
               "GHSA-cgp8-4m63-fhh5"
             ],
@@ -1028,6 +1028,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.5,
+          "version": "3.1",
+          "source": "CVE-2021-37533"
+        },
         "scores": [
           {
             "advisory": "CVE-2021-37533",
