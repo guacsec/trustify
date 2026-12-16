@@ -37,6 +37,8 @@ utoipa = { workspace = true, features = ["actix_extras"], optional = true }
 utoipa-swagger-ui = { workspace = true, features = ["actix-web"], optional = true }
 
 [dev-dependencies]
+actix-web = { workspace = true, features = ["openssl"] }
+openssl = { workspace = true }
 rstest = { workspace = true }
 
 [features]

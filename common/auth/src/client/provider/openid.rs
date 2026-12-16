@@ -200,25 +200,32 @@ impl OpenIdTokenProvider {
     }
 
     pub async fn with_config(config: OpenIdTokenProviderConfig) -> anyhow::Result<Self> {
-        Self::with_config_and_client_builder(config, reqwest::Client::builder()).await
+        Self::with_config_and_client_builder(config, reqwest::Client::builder).await
     }
 
     /// Discover the issuer and obtain tokens using the caller's HTTP client policy.
+    /// The factory can be called again for issuer-relative discovery with redirects disabled.
     pub async fn with_config_and_client_builder(
         config: OpenIdTokenProviderConfig,
-        mut client: reqwest::ClientBuilder,
+        new_builder: impl Fn() -> reqwest::ClientBuilder,
     ) -> anyhow::Result<Self> {
         let issuer = Url::parse(&config.issuer_url).context("Parse issuer URL")?;
 
         if config.tls_insecure {
-            log::warn!("Using insecure TLS when contacting the OIDC issuer");
-            client = client
-                .danger_accept_invalid_certs(true)
-                .danger_accept_invalid_hostnames(true);
+            tracing::warn!("Using insecure TLS when contacting the OIDC issuer");
         }
 
         let client = discover(
-            client,
+            || {
+                let builder = new_builder();
+                Ok(if config.tls_insecure {
+                    builder
+                        .danger_accept_invalid_certs(true)
+                        .danger_accept_invalid_hostnames(true)
+                } else {
+                    builder
+                })
+            },
             config.client_id,
             Some(config.client_secret),
             issuer,
@@ -238,7 +245,7 @@ impl OpenIdTokenProvider {
     pub async fn provide_token(&self) -> Result<openid::Bearer, openid::error::Error> {
         match self.current_token.read().await.deref() {
             Some(token) if !token.expires_before(self.refresh_before) => {
-                log::debug!("Token still valid");
+                tracing::debug!("Token still valid");
                 return Ok(token.as_ref().clone());
             }
             _ => {}
@@ -250,14 +257,14 @@ impl OpenIdTokenProvider {
     }
 
     async fn fetch_fresh_token(&self) -> Result<openid::Bearer, openid::error::Error> {
-        log::debug!("Fetching fresh token...");
+        tracing::debug!("Fetching fresh token...");
 
         let mut lock = self.current_token.write().await;
 
         match lock.deref() {
             // check if someone else refreshed the token in the meantime
             Some(token) if !token.expires_before(self.refresh_before) => {
-                log::debug!("Token already got refreshed");
+                tracing::debug!("Token already got refreshed");
                 return Ok(token.as_ref().clone());
             }
             _ => {}
@@ -268,12 +275,12 @@ impl OpenIdTokenProvider {
         let next_token = match lock.take() {
             // if we don't have any token, fetch an initial one
             None => {
-                log::debug!("Fetching initial token... ");
+                tracing::debug!("Fetching initial token... ");
                 self.initial_token().await?
             }
             // if we have an expired one, refresh it
             Some(current_token) => {
-                log::debug!("Refreshing token ... ");
+                tracing::debug!("Refreshing token ... ");
                 match current_token.as_ref().refresh_token.is_some() {
                     true => self
                         .client
@@ -285,7 +292,7 @@ impl OpenIdTokenProvider {
             }
         };
 
-        log::debug!("Next token: {:?}", next_token.as_ref());
+        tracing::debug!("Next token: {:?}", next_token.as_ref());
 
         let result = next_token.as_ref().clone();
         lock.replace(next_token);
