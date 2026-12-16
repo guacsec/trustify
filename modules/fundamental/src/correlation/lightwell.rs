@@ -122,8 +122,8 @@ async fn sbom_findings(app: &impl CallService, sbom_id: &str) -> Findings {
     Findings::from_advisories(&advisories)
 }
 
-/// The total number of vulnerabilities the SBOM list reports for an SBOM, over all severities.
-async fn sbom_list_count(app: &impl CallService, sbom_id: &str) -> u64 {
+/// The non-zero severity buckets the SBOM list reports for an SBOM.
+async fn sbom_list_buckets(app: &impl CallService, sbom_id: &str) -> BTreeMap<String, u64> {
     let list: Value = app
         .call_and_read_body_json(
             TestRequest::get()
@@ -140,14 +140,69 @@ async fn sbom_list_count(app: &impl CallService, sbom_id: &str) -> u64 {
     item["advisories"]
         .as_object()
         .unwrap_or_else(|| panic!("SBOM {sbom_id} has no advisory summary: {item:#}"))
-        .values()
-        .map(|count| count.as_u64().unwrap_or_default())
-        .sum()
+        .iter()
+        .map(|(severity, count)| (severity.clone(), count.as_u64().unwrap_or_default()))
+        .filter(|(_, count)| *count > 0)
+        .collect()
+}
+
+/// The total number of vulnerabilities the SBOM list reports for an SBOM, over all severities.
+async fn sbom_list_count(app: &impl CallService, sbom_id: &str) -> u64 {
+    sbom_list_buckets(app, sbom_id).await.values().sum()
+}
+
+/// Severity buckets, for comparisons.
+fn buckets<'a>(items: impl IntoIterator<Item = (&'a str, u64)>) -> BTreeMap<String, u64> {
+    items
+        .into_iter()
+        .map(|(severity, count)| (severity.to_string(), count))
+        .collect()
+}
+
+/// Every score the SBOM view attaches to an affected CVE, as (CVE, advisory, type, score,
+/// severity), and the CVE's `base_score`, from `GET /api/v3/sbom/{id}/advisory`.
+async fn sbom_scores(app: &impl CallService, sbom_id: &str) -> BTreeSet<String> {
+    let advisories: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/sbom/urn:uuid:{sbom_id}/advisory"))
+                .to_request(),
+        )
+        .await;
+    let mut result = BTreeSet::new();
+    for advisory in advisories.as_array().into_iter().flatten() {
+        for status in advisory["status"].as_array().into_iter().flatten() {
+            if status["status"] != "affected" {
+                continue;
+            }
+            let (id, cve) = (&advisory["identifier"], &status["identifier"]);
+            result.insert(format!("{cve} base {}", status["base_score"]));
+            for score in status["scores"].as_array().into_iter().flatten() {
+                result.insert(format!(
+                    "{cve} {id} {} {} {}",
+                    score["type"], score["value"], score["severity"]
+                ));
+            }
+        }
+    }
+    result
 }
 
 /// A set of string slices, for comparisons.
 fn set<'a>(items: impl IntoIterator<Item = &'a str>) -> BTreeSet<&'a str> {
     items.into_iter().collect()
+}
+
+/// The `base_score` of `GET /api/v3/vulnerability/{id}`.
+async fn vulnerability_base_score(app: &impl CallService, id: &str) -> Value {
+    let details: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/vulnerability/{id}"))
+                .to_request(),
+        )
+        .await;
+    details["base_score"].clone()
 }
 
 /// The vendored upstream Jackson documents (CVE records and GHSAs).
@@ -184,7 +239,9 @@ async fn jackson_vendored_upstream_misses_fifth_cve(ctx: &TrustifyContext) -> an
 
 /// Verifies the Jackson builds: five upstream findings on every build, then after Lightwell
 /// ingestion five on the base, only CVE-2026-68498 (fixed by 00006) on 00005, and none on 00006,
-/// with SBOM details and SBOM list counts agreeing, also for SBOMs mixing those builds.
+/// with SBOM details and SBOM list counts agreeing, also for SBOMs mixing those builds. Severity
+/// buckets and scores come from the upstream evidence only: both records score 7.5 high, but
+/// CVE-2026-18401 stays 6.9 medium and CVE-2026-68498 stays unknown.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> anyhow::Result<()> {
@@ -201,7 +258,11 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     let mixed_base =
         ingest_sbom(ctx, JACKSON, "sbom_mixed_2_17_3_rhlw_00005_00006.cdx.json").await?;
 
-    // Then (a) before Lightwell, every build has the five upstream findings and no Lightwell fix
+    // Then (a) before Lightwell, every build has the five upstream findings and no Lightwell fix,
+    // in these buckets: CVE-2026-18401 medium (6.9, CVSS 4.0), the other three named by 00005
+    // high (7.5), and CVE-2026-68498 unknown, because its only package evidence (the derived
+    // record) carries no score; the CVE record's 7.5 reaches no package on release (TC-7954)
+    let five_buckets = buckets([("high", 3), ("medium", 1), ("unknown", 1)]);
     for sbom in [&base, &b00005, &b00006] {
         let findings = sbom_findings(&app, sbom).await;
         assert_eq!(findings.cves(), five, "upstream baseline of {sbom}");
@@ -209,6 +270,21 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
             assert_eq!(findings.fixes(cve), set([]), "{cve} on {sbom}");
         }
         assert_eq!(sbom_list_count(&app, sbom).await, 5, "list count of {sbom}");
+        assert_eq!(sbom_list_buckets(&app, sbom).await, five_buckets, "{sbom}");
+    }
+    let scores = sbom_scores(&app, &base).await;
+    let base_scores = [
+        (
+            "CVE-2026-18401",
+            serde_json::json!({"type": "4.0", "severity": "medium", "score": 6.9}),
+        ),
+        (
+            JACKSON_FIFTH,
+            serde_json::json!({"type": "3.1", "severity": "high", "score": 7.5}),
+        ),
+    ];
+    for (cve, score) in &base_scores {
+        assert_eq!(&vulnerability_base_score(&app, cve).await, score, "{cve}");
     }
 
     // When the Lightwell records are ingested
@@ -234,23 +310,38 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     }
     assert_eq!(findings.fixes(JACKSON_FIFTH), set(["2.17.3.rhlw-00006"]));
     assert_eq!(sbom_list_count(&app, &base).await, 5);
+    // And no score, bucket or base score comes from the Lightwell records
+    assert_eq!(sbom_list_buckets(&app, &base).await, five_buckets);
+    assert_eq!(sbom_scores(&app, &base).await, scores);
+    for (cve, score) in &base_scores {
+        assert_eq!(&vulnerability_base_score(&app, cve).await, score, "{cve}");
+    }
 
     // And 00005 keeps only CVE-2026-68498, fixed by 00006
     let findings = sbom_findings(&app, &b00005).await;
     assert_eq!(findings.cves(), set([JACKSON_FIFTH]));
     assert_eq!(findings.fixes(JACKSON_FIFTH), set(["2.17.3.rhlw-00006"]));
     assert_eq!(sbom_list_count(&app, &b00005).await, 1);
+    assert_eq!(
+        sbom_list_buckets(&app, &b00005).await,
+        buckets([("unknown", 1)])
+    );
 
     // And 00006 keeps none
     let findings = sbom_findings(&app, &b00006).await;
     assert_eq!(findings.cves(), set([]));
     assert_eq!(sbom_list_count(&app, &b00006).await, 0);
+    assert_eq!(sbom_list_buckets(&app, &b00006).await, buckets([]));
 
     // And with 00005 and 00006 in one SBOM, one finding, attributed only to 00005
     let findings = sbom_findings(&app, &mixed).await;
     assert_eq!(findings.cves(), set([JACKSON_FIFTH]));
     assert_eq!(findings.packages(JACKSON_FIFTH), set(["2.17.3.rhlw-00005"]));
     assert_eq!(sbom_list_count(&app, &mixed).await, 1);
+    assert_eq!(
+        sbom_list_buckets(&app, &mixed).await,
+        buckets([("unknown", 1)])
+    );
 
     // And adding the vulnerable base restores the other four only on that component
     let findings = sbom_findings(&app, &mixed_base).await;
@@ -263,6 +354,7 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
         set(["2.17.3", "2.17.3.rhlw-00005"])
     );
     assert_eq!(sbom_list_count(&app, &mixed_base).await, 5);
+    assert_eq!(sbom_list_buckets(&app, &mixed_base).await, five_buckets);
 
     Ok(())
 }
@@ -376,6 +468,381 @@ async fn httpclient5_lightwell_only_then_upstream(ctx: &TrustifyContext) -> anyh
     Ok(())
 }
 
+/// One row of the Package list as the UI renders it: the `GET /api/v3/purl/{uuid}` details,
+/// reduced to the affected CVEs with all their fixed versions, their severity buckets (one per
+/// CVE, from `vulnerability.base_score.severity`, `unknown` when absent) and the remediation count
+/// (affected CVEs with any fixed version).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PackageRow {
+    fixes: BTreeMap<String, BTreeSet<String>>,
+    buckets: BTreeMap<String, u64>,
+    remediations: usize,
+}
+
+/// Read one Package list row the way the UI composes it.
+async fn package_row(app: &impl CallService, uuid: &str) -> PackageRow {
+    let details: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/purl/{uuid}"))
+                .to_request(),
+        )
+        .await;
+    let mut fixes = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut severities = BTreeMap::<String, String>::new();
+    for status in details["advisories"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|advisory| advisory["status"].as_array().into_iter().flatten())
+        .filter(|status| status["status"] == "affected")
+    {
+        let id = status["vulnerability"]["identifier"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        severities.insert(
+            id.clone(),
+            status["vulnerability"]["base_score"]["severity"]
+                .as_str()
+                .unwrap_or("unknown")
+                .to_string(),
+        );
+        fixes.entry(id).or_default().extend(
+            status["fixed_versions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string),
+        );
+    }
+    let mut buckets = BTreeMap::new();
+    for severity in severities.into_values() {
+        *buckets.entry(severity).or_default() += 1;
+    }
+    let remediations = fixes.values().filter(|fixed| !fixed.is_empty()).count();
+    PackageRow {
+        fixes,
+        buckets,
+        remediations,
+    }
+}
+
+/// Walk a list endpoint one item per page, as a paged table does, returning each page's
+/// `field` values and checking that every page reports the same total.
+async fn paged(app: &impl CallService, uri: &str, field: &str) -> (Vec<Value>, u64) {
+    let mut items = Vec::new();
+    let mut total = None;
+    let mut offset = 0;
+    loop {
+        let page: Value = app
+            .call_and_read_body_json(
+                TestRequest::get()
+                    .uri(&format!("{uri}&limit=1&offset={offset}&total=true"))
+                    .to_request(),
+            )
+            .await;
+        let page_total = page["total"].as_u64().unwrap_or_default();
+        assert_eq!(*total.get_or_insert(page_total), page_total, "{uri}");
+        let page_items = page["items"].as_array().cloned().unwrap_or_default();
+        assert!(page_items.len() <= 1, "{uri} returned more than one item");
+        let Some(item) = page_items.into_iter().next() else {
+            break;
+        };
+        items.push(item[field].clone());
+        offset += 1;
+    }
+    let total = total.unwrap_or_default();
+    assert_eq!(items.len() as u64, total, "{uri}: pages and total disagree");
+    (items, total)
+}
+
+/// The Package list rows of a Search text, keyed by version, as the Packages tab binds them:
+/// `listPurl` with `q=name~<text>`, paged, then one details request per row.
+async fn package_rows(app: &impl CallService, text: &str) -> BTreeMap<String, PackageRow> {
+    let (uuids, _) = paged(
+        app,
+        &format!(
+            "/api/v3/purl?q={}",
+            urlencoding::encode(&format!("name~{text}"))
+        ),
+        "uuid",
+    )
+    .await;
+    let mut rows = BTreeMap::new();
+    for uuid in uuids {
+        let uuid = uuid.as_str().unwrap_or_default().to_string();
+        let details: Value = app
+            .call_and_read_body_json(
+                TestRequest::get()
+                    .uri(&format!("/api/v3/purl/{uuid}"))
+                    .to_request(),
+            )
+            .await;
+        let version = details["version"]["version"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        rows.insert(version, package_row(app, &uuid).await);
+    }
+    rows
+}
+
+/// The SBOM names a Search text lists on the SBOMs tab (`listSboms` with `q=name~<text>` and
+/// `advisories=true`), walked page by page, each with its non-zero severity buckets.
+async fn sbom_rows(app: &impl CallService, text: &str) -> BTreeMap<String, BTreeMap<String, u64>> {
+    let (items, _) = paged(
+        app,
+        &format!(
+            "/api/v3/sbom?advisories=true&q={}",
+            urlencoding::encode(&format!("name~{text}"))
+        ),
+        "id",
+    )
+    .await;
+    let mut rows = BTreeMap::new();
+    for id in items {
+        let id = id.as_str().unwrap_or_default();
+        let sbom: Value = app
+            .call_and_read_body_json(
+                TestRequest::get()
+                    .uri(&format!("/api/v3/sbom/{id}"))
+                    .to_request(),
+            )
+            .await;
+        let name = sbom["name"].as_str().unwrap_or_default().to_string();
+        let uuid = id.trim_start_matches("urn:uuid:");
+        rows.insert(name, sbom_list_buckets(app, uuid).await);
+    }
+    rows
+}
+
+/// Per affected CVE, the packages of an SBOM with every fixed version credited to them, read the
+/// way the SBOM Vulnerabilities tab builds `fixedPurlsByCve`: a package is credited with the fixed
+/// versions of the affected statuses that list it.
+async fn sbom_tab_fixes(
+    app: &impl CallService,
+    sbom_id: &str,
+) -> BTreeMap<String, BTreeMap<String, BTreeSet<String>>> {
+    let advisories: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/sbom/urn:uuid:{sbom_id}/advisory"))
+                .to_request(),
+        )
+        .await;
+    let mut result = BTreeMap::<String, BTreeMap<String, BTreeSet<String>>>::new();
+    for status in advisories
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|advisory| advisory["status"].as_array().into_iter().flatten())
+        .filter(|status| status["status"] == "affected")
+    {
+        let fixed: BTreeSet<String> = status["fixed_versions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(ToString::to_string)
+            .collect();
+        let packages = result
+            .entry(
+                status["identifier"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+            .or_default();
+        for package in status["packages"].as_array().into_iter().flatten() {
+            packages
+                .entry(package["version"].as_str().unwrap_or_default().to_string())
+                .or_default()
+                .extend(fixed.iter().cloned());
+        }
+    }
+    result
+}
+
+/// The remediation count of an SBOM Vulnerabilities tab row: affected packages with a fix.
+fn sbom_tab_remediations(packages: &BTreeMap<String, BTreeSet<String>>) -> usize {
+    packages.values().filter(|fixed| !fixed.is_empty()).count()
+}
+
+/// The CVE list as a paged table shows it: each CVE with its affected-SBOM count.
+async fn cve_rows(app: &impl CallService) -> BTreeMap<String, usize> {
+    let (ids, _) = paged(app, "/api/v3/vulnerability?q=", "identifier").await;
+    let mut rows = BTreeMap::new();
+    for id in ids {
+        let id = id.as_str().unwrap_or_default().to_string();
+        let count = vulnerability_affected_sboms(app, &id).await.len();
+        rows.insert(id, count);
+    }
+    rows
+}
+
+const HTTPCLIENT5_LIGHTWELL: [&str; 3] = [
+    "advisories/RHLW-2026-639f255bd180ae78.json",
+    "advisories/RHLW-2026-8118b2499151de91.json",
+    "advisories/RHLW-2026-90d30522143f301a.json",
+];
+
+/// A fix set, for comparisons.
+fn fix_set(items: &[&str]) -> BTreeSet<String> {
+    items.iter().map(ToString::to_string).collect()
+}
+
+/// Verifies that every list view of HTTPClient5 agrees with the per-component resolution, before
+/// and after the Lightwell records: Package list rows (fix attribution, severity buckets,
+/// remediation count), the SBOM Vulnerabilities tab, the SBOM list, the CVE list affected-SBOM
+/// counts, and the Search SBOMs and Packages tabs with their paged totals. The scored CVEs
+/// (CVE-2026-64607 medium, CVE-2026-71290 critical) prove Lightwell neither supplies nor changes
+/// a score, and 5.6.1 has several valid fixes for CVE-2026-64607.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn httpclient5_views_agree(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given the upstream records and every HTTPClient5 SBOM
+    ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_UPSTREAM).await?;
+    let app = caller(ctx).await?;
+    let mut sboms = BTreeMap::new();
+    for (version, file) in HTTPCLIENT5_SBOMS {
+        sboms.insert(version, ingest_sbom(ctx, HTTPCLIENT5, file).await?);
+    }
+    let both = buckets([("medium", 1), ("critical", 1)]);
+    let row = |pairs: &[(&str, &[&str])], buckets: BTreeMap<String, u64>| {
+        let fixes: BTreeMap<String, BTreeSet<String>> = pairs
+            .iter()
+            .map(|(cve, fixed)| (cve.to_string(), fix_set(fixed)))
+            .collect();
+        let remediations = fixes.values().filter(|fixed| !fixed.is_empty()).count();
+        PackageRow {
+            fixes,
+            buckets,
+            remediations,
+        }
+    };
+    let name = |version: &str| format!("httpclient5-{}", version.replace(['.', '-'], "_"));
+
+    // Then, before any Lightwell record, every build is affected by both, with the upstream fix
+    let upstream = row(
+        &[
+            ("CVE-2026-64607", &["5.6.3"][..]),
+            ("CVE-2026-71290", &[][..]),
+        ],
+        both.clone(),
+    );
+    assert_eq!(
+        package_rows(&app, "httpclient5").await,
+        HTTPCLIENT5_SBOMS
+            .iter()
+            .map(|(version, _)| (version.to_string(), upstream.clone()))
+            .collect()
+    );
+    assert_eq!(
+        sbom_rows(&app, "httpclient5").await,
+        HTTPCLIENT5_SBOMS
+            .iter()
+            .map(|(version, _)| (name(version), both.clone()))
+            .collect()
+    );
+    assert_eq!(
+        cve_rows(&app).await,
+        BTreeMap::from([
+            ("CVE-2026-64607".to_string(), 4),
+            ("CVE-2026-71290".to_string(), 4),
+        ])
+    );
+    let scores = (
+        vulnerability_base_score(&app, "CVE-2026-64607").await,
+        vulnerability_base_score(&app, "CVE-2026-71290").await,
+    );
+
+    // When the Lightwell records are ingested
+    ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_LIGHTWELL).await?;
+
+    // Then each Package list row carries only its own component's fixes, keeping the scores
+    let (b12, b26, b27) = ("5.6.1.rhlw-00012", "5.6.1.rhlw-00026", "5.6.1.rhlw-00027");
+    assert_eq!(
+        package_rows(&app, "httpclient5").await,
+        BTreeMap::from([
+            (
+                "5.6.1".to_string(),
+                row(
+                    &[
+                        ("CVE-2026-64607", &[b12, b26, b27, "5.6.3"][..]),
+                        ("CVE-2026-71290", &[b26, b27][..]),
+                    ],
+                    both.clone(),
+                )
+            ),
+            (
+                b12.to_string(),
+                row(
+                    &[("CVE-2026-71290", &[b26, b27][..])],
+                    buckets([("critical", 1)]),
+                )
+            ),
+            (b26.to_string(), row(&[], buckets([]))),
+            (b27.to_string(), row(&[], buckets([]))),
+        ])
+    );
+
+    // And the SBOM Vulnerabilities tab credits each fix to the package that has it
+    let base_tab = sbom_tab_fixes(&app, &sboms["5.6.1"]).await;
+    assert_eq!(
+        base_tab,
+        BTreeMap::from([
+            (
+                "CVE-2026-64607".to_string(),
+                BTreeMap::from([("5.6.1".to_string(), fix_set(&[b12, b26, b27, "5.6.3"]))])
+            ),
+            (
+                "CVE-2026-71290".to_string(),
+                BTreeMap::from([("5.6.1".to_string(), fix_set(&[b26, b27]))])
+            ),
+        ])
+    );
+    assert_eq!(
+        base_tab
+            .values()
+            .map(sbom_tab_remediations)
+            .collect::<Vec<_>>(),
+        [1, 1]
+    );
+
+    // And the SBOM list and Search SBOMs tab report the remaining buckets per SBOM
+    assert_eq!(
+        sbom_rows(&app, "httpclient5").await,
+        BTreeMap::from([
+            (name("5.6.1"), both.clone()),
+            (name(b12), buckets([("critical", 1)])),
+            (name(b26), buckets([])),
+            (name(b27), buckets([])),
+        ])
+    );
+
+    // And the CVE list counts only the SBOMs still affected, never listing a record
+    assert_eq!(
+        cve_rows(&app).await,
+        BTreeMap::from([
+            ("CVE-2026-64607".to_string(), 1),
+            ("CVE-2026-71290".to_string(), 2),
+        ])
+    );
+
+    // And Lightwell neither supplies nor changes a score
+    assert_eq!(
+        (
+            vulnerability_base_score(&app, "CVE-2026-64607").await,
+            vulnerability_base_score(&app, "CVE-2026-71290").await,
+        ),
+        scores
+    );
+
+    Ok(())
+}
+
 const WOODSTOX: &str = "scenarios/lightwell_woodstox";
 const WOODSTOX_CVE: &str = "CVE-2022-40152";
 
@@ -476,6 +943,114 @@ async fn woodstox_fix_stays_with_its_package(ctx: &TrustifyContext) -> anyhow::R
                 BTreeSet::from(["5.0.3.rhlw-00001".to_string()])
             ),
         ])
+    );
+
+    // And the SBOM Vulnerabilities tab credits each package with only its applicable fixes, so
+    // both count as remediable without 5.0.2 borrowing the 5.0.3 build (5.4.0 and 6.4.0 are the
+    // upstream fixes: the GHSA fixes 5.x in 5.4.0, the CVE record names `lessThan` 5.4.0 and 6.4.0)
+    let tab = sbom_tab_fixes(&app, &mixed).await;
+    assert_eq!(
+        tab,
+        BTreeMap::from([(
+            WOODSTOX_CVE.to_string(),
+            BTreeMap::from([
+                ("5.0.2".to_string(), fix_set(&["5.4.0", "6.4.0"])),
+                (
+                    "5.0.3".to_string(),
+                    fix_set(&["5.0.3.rhlw-00001", "5.4.0", "6.4.0"])
+                ),
+            ])
+        )])
+    );
+    assert_eq!(sbom_tab_remediations(&tab[WOODSTOX_CVE]), 2);
+
+    // And the Package list rows keep the same attribution. The 6.0.3 and 6.2.2 rows are the
+    // exact base versions the other two records name; the upstream range makes them affected and
+    // each is offered only its own build
+    let rows = package_rows(&app, "woodstox-core").await;
+    assert_eq!(
+        rows.iter()
+            .map(|(version, row)| (version.as_str(), (row.fixes.clone(), row.remediations)))
+            .collect::<BTreeMap<_, _>>(),
+        BTreeMap::from([
+            (
+                "5.0.2",
+                (
+                    BTreeMap::from([(WOODSTOX_CVE.to_string(), fix_set(&["5.4.0", "6.4.0"]))]),
+                    1
+                )
+            ),
+            (
+                "5.0.3",
+                (
+                    BTreeMap::from([(
+                        WOODSTOX_CVE.to_string(),
+                        fix_set(&["5.0.3.rhlw-00001", "5.4.0", "6.4.0"])
+                    )]),
+                    1
+                )
+            ),
+            ("5.0.3.rhlw-00001", (BTreeMap::new(), 0)),
+            (
+                "6.0.3",
+                (
+                    BTreeMap::from([(
+                        WOODSTOX_CVE.to_string(),
+                        fix_set(&["5.4.0", "6.0.3.rhlw-00001", "6.4.0"]),
+                    )]),
+                    1,
+                ),
+            ),
+            (
+                "6.2.2",
+                (
+                    BTreeMap::from([(
+                        WOODSTOX_CVE.to_string(),
+                        fix_set(&["5.4.0", "6.2.2.rhlw-00004", "6.4.0"]),
+                    )]),
+                    1,
+                ),
+            ),
+        ])
+    );
+
+    Ok(())
+}
+
+/// The CVEs the Vulnerability list returns for `has_fix_versions=true`.
+async fn cves_with_fix_versions(app: &impl CallService) -> BTreeSet<String> {
+    search(app, "vulnerability", "has_fix_versions=true")
+        .await
+        .0
+}
+
+/// Verifies that the `has_fix_versions` filter of the Vulnerability list agrees with the views:
+/// CVE-2026-71290 has no upstream fix, but once the Lightwell records are loaded 5.6.1 is offered
+/// `5.6.1.rhlw-00026` and `5.6.1.rhlw-00027` for it in every view, so the filter must include it.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+#[ignore = "TC-7959 open question: has_fix_versions ignores Lightwell fixes"]
+async fn httpclient5_has_fix_versions_follows_lightwell(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given the upstream records and the base SBOM
+    ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_UPSTREAM).await?;
+    ingest(ctx, HTTPCLIENT5, &["sbom_5_6_1.cdx.json"]).await?;
+    let app = caller(ctx).await?;
+
+    // Then only the CVE with an upstream fix has fix versions
+    assert_eq!(
+        cves_with_fix_versions(&app).await,
+        BTreeSet::from(["CVE-2026-64607".to_string()])
+    );
+
+    // When the Lightwell records are ingested
+    ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_LIGHTWELL).await?;
+
+    // Then the CVE fixed only by Lightwell builds has fix versions too
+    assert_eq!(
+        cves_with_fix_versions(&app).await,
+        BTreeSet::from(["CVE-2026-64607".to_string(), "CVE-2026-71290".to_string()])
     );
 
     Ok(())
@@ -884,6 +1459,140 @@ async fn awscli_base_gains_its_fix(ctx: &TrustifyContext) -> anyhow::Result<()> 
     Ok(())
 }
 
+/// The distinct test ID of the CVE-less record derived from `RHLW-2026-0312b1cf47b59afa`.
+const CVE_LESS_RECORD: &str = "RHLW-TEST-2026-cveless00001";
+
+/// A Lightwell record that names no CVE, derived in memory from the real AWS CLI record
+/// `RHLW-2026-0312b1cf47b59afa`: a distinct ID and no `CVE-…` upstream entry, keeping its GHSA
+/// references, base 1.42.61 and fix `1.42.61+rhlw.1`.
+async fn cve_less_record() -> anyhow::Result<Vec<u8>> {
+    let mut record: Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes(&format!(
+            "{AWSCLI}/advisories/RHLW-2026-0312b1cf47b59afa.json"
+        ))
+        .await?,
+    )?;
+    record["id"] = CVE_LESS_RECORD.into();
+    let upstream = record["upstream"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|id| !id.as_str().unwrap_or_default().starts_with("CVE-"))
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        upstream,
+        [
+            Value::from("GHSA-wfp6-f47h-hxc3"),
+            Value::from("GHSA-hqvf-45jj-mccq")
+        ]
+    );
+    record["upstream"] = upstream.into();
+    Ok(serde_json::to_vec(&record)?)
+}
+
+/// Verifies that a Lightwell record naming no CVE, uploaded through `POST /api/v3/advisory`,
+/// stays retrievable as an advisory but creates no vulnerability and neither adds a fix to nor
+/// clears the independently established AWS CLI CVEs, on the base 1.42.61 or on its own fix
+/// `1.42.61+rhlw.1`. As a control, the real record naming both CVEs does both.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn cve_less_record_is_an_advisory_without_effect(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given the upstream records and the SBOM, with both CVEs established on 1.42.61
+    ingest(
+        ctx,
+        AWSCLI,
+        &[
+            "advisories/CVE-2026-13769.cve.json",
+            "advisories/CVE-2026-18654.cve.json",
+            "advisories/GHSA-wfp6-f47h-hxc3.json",
+            "advisories/GHSA-hqvf-45jj-mccq.json",
+        ],
+    )
+    .await?;
+    let app = caller(ctx).await?;
+    let sbom = ingest_sbom(ctx, AWSCLI, "sbom_1_42_61.cdx.json").await?;
+    let base = "pkg:pypi/awscli@1.42.61".to_string();
+    let build = "pkg:pypi/awscli@1.42.61+rhlw.1".to_string();
+    let requested = [base.clone(), build.clone()];
+    let unfixed = expected(AWSCLI_CVES.map(|cve| (cve, &[][..])));
+    let before = analyze_v3(&app, &requested, false).await;
+    assert_eq!(
+        before,
+        BTreeMap::from([
+            (base.clone(), unfixed.clone()),
+            (build.clone(), unfixed.clone())
+        ])
+    );
+
+    // When the CVE-less record is uploaded through the advisory endpoint
+    let result: Value = app
+        .call_and_read_body_json(
+            TestRequest::post()
+                .uri("/api/v3/advisory")
+                .set_payload(cve_less_record().await?)
+                .to_request(),
+        )
+        .await;
+    assert_eq!(result["document_id"], CVE_LESS_RECORD);
+
+    // Then the advisory is retrievable by search and by ID, listing no vulnerability
+    let list: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/advisory?q={CVE_LESS_RECORD}"))
+                .to_request(),
+        )
+        .await;
+    assert_eq!(list["items"].as_array().map(Vec::len), Some(1), "{list:#}");
+    let uuid = list["items"][0]["uuid"].as_str().unwrap_or_default();
+    let advisory: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/advisory/{uuid}"))
+                .to_request(),
+        )
+        .await;
+    assert_eq!(advisory["identifier"], CVE_LESS_RECORD);
+    assert_eq!(advisory["vulnerabilities"], Value::Array(vec![]));
+
+    // And it creates no vulnerability
+    let response = app
+        .call_service(
+            TestRequest::get()
+                .uri(&format!("/api/v3/vulnerability/{CVE_LESS_RECORD}"))
+                .to_request(),
+        )
+        .await;
+    assert_eq!(response.status(), actix_web::http::StatusCode::NOT_FOUND);
+    let (ids, _) = search(&app, "vulnerability", "RHLW").await;
+    assert_eq!(ids, BTreeSet::new());
+
+    // And the CVEs are neither given a fix on the base nor cleared on the record's own fix
+    let findings = sbom_findings(&app, &sbom).await;
+    assert_eq!(findings.cves(), set(AWSCLI_CVES));
+    for cve in AWSCLI_CVES {
+        assert_eq!(findings.fixes(cve), set([]), "{cve}");
+    }
+    assert_eq!(sbom_list_count(&app, &sbom).await, 2);
+    assert_eq!(package_findings(&app, &base).await, unfixed);
+    assert_eq!(analyze_v3(&app, &requested, false).await, before);
+
+    // When (control) the real record naming both CVEs is ingested
+    ingest(ctx, AWSCLI, &["advisories/RHLW-2026-0312b1cf47b59afa.json"]).await?;
+
+    // Then the base gains the fix and the fixing build is cleared
+    let fix = &["1.42.61+rhlw.1"][..];
+    assert_eq!(
+        analyze_v3(&app, &requested, false).await,
+        BTreeMap::from([(base, expected(AWSCLI_CVES.map(|cve| (cve, fix))))])
+    );
+
+    Ok(())
+}
+
 const DEBEZIUM: &str = "scenarios/lightwell_rh_csaf_agree_debezium_3_6";
 
 /// Every status of `GET /sbom/{id}/advisory` as comparable text: advisory issuer and identifier,
@@ -927,9 +1636,13 @@ async fn sbom_statuses(app: &impl CallService, sbom_id: &str) -> BTreeSet<String
     result
 }
 
+/// The three upstream CVEs of the Debezium MariaDB rebuild `3.5.3.redhat-00001`.
+const DEBEZIUM_CVES: [&str; 3] = ["CVE-2026-55856", "CVE-2026-55857", "CVE-2026-55858"];
+
 /// Verifies that Lightwell records on base 3.5.8 have no effect on the Red Hat MariaDB rebuilds
 /// of the real Debezium 3.6 SBOM: every SBOM status (including the Red Hat CSAF assessment), the
-/// SBOM list count and the package views are unchanged.
+/// SBOM list count (three distinct CVEs over the jar and pom artifacts) and the package view of
+/// each exact qualified PURL are unchanged.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn debezium_rebuilds_have_no_lightwell_effects(ctx: &TrustifyContext) -> anyhow::Result<()> {
@@ -952,14 +1665,23 @@ async fn debezium_rebuilds_have_no_lightwell_effects(ctx: &TrustifyContext) -> a
     let sbom = ingest_sbom(ctx, DEBEZIUM, "rhint-debezium-3.6.spdx.json").await?;
     let purls = [
         "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=jar",
+        "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=pom",
         "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001?repository_url=https://maven.repository.redhat.com/ga/&type=jar",
     ];
+    // Each PURL: the 3.5.3 jar and pom are affected by the three CVEs, without a Lightwell fix;
+    // the 3.5.9 jar is not affected
+    let affected = expected(DEBEZIUM_CVES.map(|cve| (cve, &[][..])));
+    let per_purl = [affected.clone(), affected, BTreeMap::new()];
 
     let statuses = sbom_statuses(&app, &sbom).await;
-    let count = sbom_list_count(&app, &sbom).await;
     let mut packages = Vec::new();
     for purl in purls {
         packages.push(package_findings(&app, purl).await);
+    }
+    // The SBOM counts three distinct CVEs, not one per affected artifact
+    assert_eq!(sbom_list_count(&app, &sbom).await, 3);
+    for ((purl, found), wanted) in purls.iter().zip(&packages).zip(&per_purl) {
+        assert_eq!(found, wanted, "{purl} before Lightwell");
     }
     // The Red Hat assessment of the rebuild is present before Lightwell ingestion
     assert!(
@@ -967,13 +1689,6 @@ async fn debezium_rebuilds_have_no_lightwell_effects(ctx: &TrustifyContext) -> a
             .iter()
             .any(|s| s.starts_with("Red Hat") && s.contains("CVE-2026-55856 affected")),
         "{statuses:#?}"
-    );
-    assert_eq!(
-        packages[0]
-            .keys()
-            .map(String::as_str)
-            .collect::<BTreeSet<_>>(),
-        set(["CVE-2026-55856", "CVE-2026-55857", "CVE-2026-55858"])
     );
 
     // When both Lightwell records for base 3.5.8 are ingested
@@ -987,11 +1702,15 @@ async fn debezium_rebuilds_have_no_lightwell_effects(ctx: &TrustifyContext) -> a
     )
     .await?;
 
-    // Then nothing changes for the rebuilds
+    // Then nothing changes for the rebuilds: both affected artifacts stay visible, still three CVEs
     assert_eq!(sbom_statuses(&app, &sbom).await, statuses);
-    assert_eq!(sbom_list_count(&app, &sbom).await, count);
-    for (purl, before) in purls.iter().zip(&packages) {
-        assert_eq!(&package_findings(&app, purl).await, before, "{purl}");
+    assert_eq!(sbom_list_count(&app, &sbom).await, 3);
+    for (purl, wanted) in purls.iter().zip(&per_purl) {
+        assert_eq!(
+            &package_findings(&app, purl).await,
+            wanted,
+            "{purl} after Lightwell"
+        );
     }
 
     Ok(())
@@ -1362,7 +2081,8 @@ async fn analyze_statuses(
 }
 
 /// Verifies that both analyze endpoints return the same statuses and applicable fixes for the
-/// Debezium Red Hat MariaDB rebuilds before and after Lightwell ingestion.
+/// Debezium Red Hat MariaDB rebuilds before and after Lightwell ingestion, per requested PURL:
+/// the 3.5.3 jar and pom each keep the three CVEs without a Lightwell fix, the 3.5.9 jar none.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn debezium_rebuilds_analyze_unchanged(ctx: &TrustifyContext) -> anyhow::Result<()> {
@@ -1384,8 +2104,34 @@ async fn debezium_rebuilds_analyze_unchanged(ctx: &TrustifyContext) -> anyhow::R
     let app = caller(ctx).await?;
     let purls = [
         "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?type=jar",
+        "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?type=pom",
         "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001?type=jar",
     ];
+    let owned = purls.map(ToString::to_string);
+    let cves = DEBEZIUM_CVES.map(ToString::to_string);
+    // Per requested PURL: v3 CVE → Lightwell fixes (none), v2 affected CVEs
+    let v3_expected = BTreeMap::from([&owned[0], &owned[1]].map(|purl| {
+        (
+            purl.clone(),
+            expected(DEBEZIUM_CVES.map(|cve| (cve, &[][..]))),
+        )
+    }));
+    let v2_expected = BTreeMap::from(
+        [&owned[0], &owned[1]]
+            .map(|purl| (purl.clone(), cves.iter().cloned().collect::<BTreeSet<_>>())),
+    );
+    for include_resolved in [false, true] {
+        assert_eq!(
+            analyze_v3(&app, &owned, include_resolved).await,
+            v3_expected,
+            "v3 before, include_resolved={include_resolved}"
+        );
+        assert_eq!(
+            analyze_v2(&app, &owned, include_resolved).await,
+            v2_expected,
+            "v2 before, include_resolved={include_resolved}"
+        );
+    }
     let mut before = Vec::new();
     for include_resolved in [false, true] {
         before.push(analyze_statuses(&app, &purls, include_resolved).await);
@@ -1409,7 +2155,19 @@ async fn debezium_rebuilds_analyze_unchanged(ctx: &TrustifyContext) -> anyhow::R
     )
     .await?;
 
-    // Then both endpoints return the same statuses and fixes
+    // Then both endpoints return the same statuses and fixes, per PURL
+    for include_resolved in [false, true] {
+        assert_eq!(
+            analyze_v3(&app, &owned, include_resolved).await,
+            v3_expected,
+            "v3 after, include_resolved={include_resolved}"
+        );
+        assert_eq!(
+            analyze_v2(&app, &owned, include_resolved).await,
+            v2_expected,
+            "v2 after, include_resolved={include_resolved}"
+        );
+    }
     for (include_resolved, before) in [false, true].into_iter().zip(&before) {
         assert_eq!(
             &analyze_statuses(&app, &purls, include_resolved).await,
@@ -1598,6 +2356,162 @@ async fn withdrawn_record_is_referenced_but_not_a_remediation(
     assert_eq!(
         package_findings(&app, "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14").await,
         expected([(ZOOKEEPER_CVE, &[][..])])
+    );
+
+    Ok(())
+}
+
+/// The Jackson 00005 record, which names CVE-2026-18401 and CVE-2026-89425.
+const JACKSON_00005: &str = "RHLW-2026-7dcb1a44e2edeb0e";
+
+/// A later revision of the Jackson 00005 record, derived in memory: same ID, `modified` one day
+/// later, and CVE-2026-89425 (with its GHSA) no longer named.
+async fn jackson_00005_revision() -> anyhow::Result<Vec<u8>> {
+    let mut record: Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes(&format!(
+            "{JACKSON}/advisories/{JACKSON_00005}.json"
+        ))
+        .await?,
+    )?;
+    assert_eq!(record["modified"], "2026-11-12T11:03:26Z");
+    record["modified"] = "2026-11-13T11:03:26Z".into();
+    let upstream = record["upstream"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|id| !matches!(id.as_str(), Some("CVE-2026-89425" | "GHSA-7hhh-6rmp-j9qf")))
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(upstream.len(), 6);
+    record["upstream"] = upstream.into();
+    Ok(serde_json::to_vec(&record)?)
+}
+
+/// The related advisories of a CVE as (document ID, type, UUID), in response order, with or
+/// without deprecated revisions.
+async fn related_order(
+    app: &impl CallService,
+    cve: &str,
+    consider_deprecated: bool,
+) -> Vec<(String, String, String)> {
+    let query = if consider_deprecated {
+        "?deprecated=Consider"
+    } else {
+        ""
+    };
+    let details: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/vulnerability/{cve}{query}"))
+                .to_request(),
+        )
+        .await;
+    details["advisories"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|advisory| {
+            let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+            (
+                text(&advisory["document_id"]),
+                text(&advisory["labels"]["type"]),
+                text(&advisory["uuid"]),
+            )
+        })
+        .collect()
+}
+
+/// Verifies Related Advisories with an active and a deprecated revision of the Jackson 00005
+/// record, whichever is ingested first: by default only the active revision is linked (and only
+/// for the CVEs it still names); with deprecated documents considered, both revisions are listed.
+/// Either way the entries follow the documented order: document ID, then advisory type, then
+/// advisory UUID.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::older_first(false)]
+#[case::newer_first(true)]
+#[test_log::test(actix_web::test)]
+async fn related_advisories_follow_deprecation_and_order(
+    ctx: &TrustifyContext,
+    #[case] newer_first: bool,
+) -> anyhow::Result<()> {
+    // Given the Jackson upstream records and both revisions of the 00005 record, in either order
+    ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
+    let app = caller(ctx).await?;
+    let upload = |payload: Vec<u8>| {
+        TestRequest::post()
+            .uri("/api/v3/advisory")
+            .set_payload(payload)
+            .to_request()
+    };
+    let original = trustify_test_context::document_bytes(&format!(
+        "{JACKSON}/advisories/{JACKSON_00005}.json"
+    ))
+    .await?
+    .to_vec();
+    let revision = jackson_00005_revision().await?;
+    let mut uuids = BTreeMap::new();
+    for (name, payload) in if newer_first {
+        [("newer", revision), ("older", original)]
+    } else {
+        [("older", original), ("newer", revision)]
+    } {
+        let result: Value = app.call_and_read_body_json(upload(payload)).await;
+        uuids.insert(
+            name,
+            format!("urn:uuid:{}", result["id"].as_str().unwrap_or_default()),
+        );
+    }
+
+    // When CVE-2026-18401 (named by both revisions) is read, by default
+    let active = related_order(&app, "CVE-2026-18401", false).await;
+
+    // Then it lists its direct advisories and the active (newer) revision only, in order
+    assert_eq!(
+        active,
+        vec![
+            ("CVE-2026-18401".into(), "cve".into(), active[0].2.clone()),
+            (
+                "GHSA-72hv-8253-57qq".into(),
+                "osv".into(),
+                active[1].2.clone()
+            ),
+            (JACKSON_00005.into(), "osv".into(), uuids["newer"].clone()),
+        ]
+    );
+
+    // When deprecated revisions are considered
+    let all = related_order(&app, "CVE-2026-18401", true).await;
+
+    // Then both revisions are listed once each, ordered by UUID after the direct advisories
+    let mut revisions = [uuids["older"].clone(), uuids["newer"].clone()];
+    revisions.sort();
+    assert_eq!(
+        all,
+        vec![
+            active[0].clone(),
+            active[1].clone(),
+            (JACKSON_00005.into(), "osv".into(), revisions[0].clone()),
+            (JACKSON_00005.into(), "osv".into(), revisions[1].clone()),
+        ]
+    );
+
+    // And CVE-2026-89425, which only the deprecated revision names, links it only when
+    // deprecated revisions are considered
+    let ids = |entries: &[(String, String, String)]| {
+        entries
+            .iter()
+            .map(|(id, _, uuid)| (id.clone(), uuid.clone()))
+            .filter(|(id, _)| id.starts_with("RHLW-"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&related_order(&app, "CVE-2026-89425", false).await),
+        vec![]
+    );
+    assert_eq!(
+        ids(&related_order(&app, "CVE-2026-89425", true).await),
+        vec![(JACKSON_00005.to_string(), uuids["older"].clone())]
     );
 
     Ok(())
