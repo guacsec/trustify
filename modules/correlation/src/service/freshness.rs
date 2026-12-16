@@ -114,11 +114,67 @@ pub async fn lock_revision(tx: &DatabaseTransaction) -> Result<i64, Error> {
 
 /// Lock existing SBOMs and their extraction metadata in UUID order, returning the locked SBOM IDs.
 pub async fn lock_sboms(tx: &DatabaseTransaction, ids: Vec<Uuid>) -> Result<Vec<Uuid>, Error> {
+    lock_sbom_parents_and_state(tx, ids, false).await
+}
+
+/// Shared state locks coordinate advisory writers with SBOM-wide refreshes. The pair lock
+/// keeps two incremental writers of the same evidence and context sets from racing.
+pub(crate) async fn lock_advisory_sboms(
+    tx: &DatabaseTransaction,
+    ids: Vec<Uuid>,
+    advisory: Uuid,
+) -> Result<Vec<Uuid>, Error> {
+    let locked =
+        lock_sbom_parents_and_state(tx, ids, true)
+            .await
+            .map_err(|error| match &error {
+                Error::Database(DbErr::Query(sea_orm::RuntimeErr::SqlxError(err)))
+                | Error::Database(DbErr::Exec(sea_orm::RuntimeErr::SqlxError(err)))
+                    if err
+                        .as_database_error()
+                        .and_then(|err| err.code())
+                        .as_deref()
+                        == Some("55P03") =>
+                {
+                    Error::AdvisoryLockBusy
+                }
+                _ => error,
+            })?;
+    if locked.is_empty() {
+        return Ok(locked);
+    }
+
+    // The single-bigint lock space is separate from the two-integer refresh/worker locks.
+    // A hash collision can only conservatively defer another pair.
+    let pairs = tx
+        .query_one_raw(sql(
+            "SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(
+                 'trustify.correlation.advisory-sbom.v1:' || $1::uuid::text || ':' || sbom_id::text, 0
+             ))) FROM unnest($2::uuid[]) AS sboms(sbom_id)",
+            [advisory.into(), locked.clone().into()],
+        ))
+        .await?
+        .ok_or_else(|| DbErr::Custom("missing advisory pair lock result".into()))?;
+    if !pairs.try_get_by_index::<bool>(0)? {
+        return Err(Error::AdvisoryLockBusy);
+    }
+    Ok(locked)
+}
+
+async fn lock_sbom_parents_and_state(
+    tx: &DatabaseTransaction,
+    ids: Vec<Uuid>,
+    shared: bool,
+) -> Result<Vec<Uuid>, Error> {
     // Lock parents first, matching cascading deletion's order. Otherwise a deletion
     // could hold the parent while waiting for metadata and deadlock an evidence FK insert.
     let locked = tx
         .query_all_raw(sql(
-            "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE",
+            if shared {
+                "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE NOWAIT"
+            } else {
+                "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE"
+            },
             [ids.into()],
         ))
         .await?
@@ -126,11 +182,20 @@ pub async fn lock_sboms(tx: &DatabaseTransaction, ids: Vec<Uuid>) -> Result<Vec<
         .map(|row| row.try_get_by_index(0))
         .collect::<Result<Vec<Uuid>, _>>()?;
     if !locked.is_empty() {
-        tx.query_all_raw(sql(
-            "SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR UPDATE",
+        let states = tx.query_all_raw(sql(
+            if shared {
+                "SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR SHARE NOWAIT"
+            } else {
+                "SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR UPDATE"
+            },
             [locked.clone().into()],
         ))
         .await?;
+        if shared && states.len() != locked.len() {
+            return Err(
+                DbErr::Custom("missing SBOM extraction state for advisory lock".into()).into(),
+            );
+        }
     }
     Ok(locked)
 }

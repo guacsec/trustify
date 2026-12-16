@@ -15,7 +15,7 @@ use crate::{
     error::Error,
     model::{ConfidenceReason, IdentifierKind, IdentifierRef},
     service::{
-        freshness::{lock_revision, lock_sboms},
+        freshness::{lock_advisory_sboms, lock_revision, lock_sboms},
         tuning::{AdvisoryMatchConfig, AdvisoryWriteConfig, DEFAULT_MATCH_BATCH},
     },
 };
@@ -247,6 +247,7 @@ impl Extractors {
             contexts: ContextStorage::Advisory(advisory_id),
             ..self.target(tx)
         };
+        let pair_lock = self.advisory_write.pair_locks.then_some(advisory_id);
         let mut scoper = Scoper::default();
         let mut last_locked = None;
         let mut total = 0;
@@ -274,9 +275,14 @@ impl Extractors {
             if !batch.is_empty()
                 && batch_bytes.saturating_add(node_bytes) > self.advisory_write.batch_bytes.get()
             {
-                total +=
-                    write_advisory_batch(take(&mut batch), &mut last_locked, &mut scoper, target)
-                        .await?;
+                total += write_advisory_batch(
+                    take(&mut batch),
+                    &mut last_locked,
+                    &mut scoper,
+                    target,
+                    pair_lock,
+                )
+                .await?;
                 batch_bytes = 0;
                 writes += 1;
             }
@@ -312,21 +318,33 @@ impl Extractors {
                         .push(matched);
                 }
                 for group in groups.into_values() {
-                    total +=
-                        write_advisory_batch(group, &mut last_locked, &mut scoper, target).await?;
+                    total += write_advisory_batch(
+                        group,
+                        &mut last_locked,
+                        &mut scoper,
+                        target,
+                        pair_lock,
+                    )
+                    .await?;
                     writes += 1;
                 }
                 batch_bytes = 0;
             } else if batch.len() >= self.match_batch {
-                total +=
-                    write_advisory_batch(take(&mut batch), &mut last_locked, &mut scoper, target)
-                        .await?;
+                total += write_advisory_batch(
+                    take(&mut batch),
+                    &mut last_locked,
+                    &mut scoper,
+                    target,
+                    pair_lock,
+                )
+                .await?;
                 batch_bytes = 0;
                 writes += 1;
             }
         }
         if !batch.is_empty() {
-            total += write_advisory_batch(batch, &mut last_locked, &mut scoper, target).await?;
+            total += write_advisory_batch(batch, &mut last_locked, &mut scoper, target, pair_lock)
+                .await?;
             writes += 1;
         }
         let span = Span::current();
@@ -741,6 +759,7 @@ async fn write_advisory_batch(
     last_locked: &mut Option<Uuid>,
     scoper: &mut Scoper,
     target: Target<'_>,
+    pair_lock: Option<Uuid>,
 ) -> Result<usize, Error> {
     // All cursors are merged in SBOM UUID order. Preserve parent-before-metadata
     // locking for each batch, and hold the locks until extraction commits.
@@ -753,6 +772,8 @@ async fn write_advisory_batch(
     sboms.dedup();
     let locked = if sboms.is_empty() {
         Vec::new()
+    } else if let Some(advisory) = pair_lock {
+        lock_advisory_sboms(target.tx, sboms, advisory).await?
     } else {
         lock_sboms(target.tx, sboms).await?
     };

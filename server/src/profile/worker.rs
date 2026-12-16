@@ -86,6 +86,13 @@ struct AdvisoryWritingArgs {
     /// Estimated buffered evidence before flushing an advisory write batch.
     #[arg(long = "correlation-advisory-write-batch", env = "TRUSTD_CORRELATION_ADVISORY_WRITE_BATCH", default_value = "16MiB", value_parser = parse_advisory_nonzero_bytes)]
     batch_bytes: NonZeroUsize,
+
+    /// Let different advisories write the same SBOM concurrently.
+    #[arg(
+        long = "correlation-advisory-pair-locks",
+        env = "TRUSTD_CORRELATION_ADVISORY_PAIR_LOCKS"
+    )]
+    pair_locks: bool,
 }
 
 fn parse_advisory_bytes(value: &str) -> Result<usize, String> {
@@ -135,6 +142,7 @@ impl From<CorrelationWorkerArgs> for WorkerConfig {
             },
             advisory_write: AdvisoryWriteConfig {
                 batch_bytes: args.advisory_writing.batch_bytes,
+                pair_locks: args.advisory_writing.pair_locks,
             },
         }
     }
@@ -344,6 +352,20 @@ mod test {
             }
         );
         assert_eq!(config.advisory_write.batch_bytes.get(), 6 * 1024 * 1024);
+        assert!(!config.advisory_write.pair_locks);
+        let pair_locks = schema
+            .get_arguments()
+            .find(|arg| arg.get_long() == Some("correlation-advisory-pair-locks"))
+            .unwrap();
+        assert_eq!(
+            pair_locks.get_env().unwrap(),
+            "TRUSTD_CORRELATION_ADVISORY_PAIR_LOCKS"
+        );
+        let config: WorkerConfig = CorrelationWorkerArgs::from_arg_matches(
+            &command().try_get_matches_from(["cmd", "--correlation-advisory-pair-locks"])?,
+        )?
+        .into();
+        assert!(config.advisory_write.pair_locks);
         for flag in ["fetch-rows", "node-budget", "write-batch"] {
             assert!(
                 command()

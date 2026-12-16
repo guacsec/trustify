@@ -43,12 +43,15 @@ impl Default for AdvisoryMatchConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AdvisoryWriteConfig {
     pub batch_bytes: NonZeroUsize,
+    /// Coordinate incremental writes by advisory and SBOM.
+    pub pair_locks: bool,
 }
 
 impl Default for AdvisoryWriteConfig {
     fn default() -> Self {
         Self {
             batch_bytes: NonZeroUsize::new(16 * 1024 * 1024).unwrap(),
+            pair_locks: false,
         }
     }
 }

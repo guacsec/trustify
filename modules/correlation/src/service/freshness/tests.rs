@@ -705,6 +705,61 @@ async fn extraction_locks_settings_and_document_writes(
 
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
+async fn advisory_pair_locks_share_sboms_and_exclude_refresh(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let sbom = ingest(ctx).await?;
+    let advisory = Uuid::new_v4();
+    let first = ctx.db.begin().await?;
+    assert_eq!(
+        lock_advisory_sboms(&first, vec![sbom], advisory).await?,
+        [sbom]
+    );
+
+    let second = ctx.db.begin().await?;
+    assert!(matches!(
+        lock_advisory_sboms(&second, vec![sbom], advisory).await,
+        Err(Error::AdvisoryLockBusy)
+    ));
+    assert_eq!(
+        lock_advisory_sboms(&second, vec![sbom], Uuid::new_v4()).await?,
+        [sbom]
+    );
+    let refresh = ctx.db.begin().await?;
+    refresh
+        .execute_unprepared("SET LOCAL lock_timeout = '50ms'")
+        .await?;
+    assert!(lock_sboms(&refresh, vec![sbom]).await.is_err());
+    refresh.rollback().await?;
+    second.rollback().await?;
+    first.rollback().await?;
+
+    let refresh = ctx.db.begin().await?;
+    assert_eq!(lock_sboms(&refresh, vec![sbom]).await?, [sbom]);
+    let advisory_tx = ctx.db.begin().await?;
+    assert!(matches!(
+        lock_advisory_sboms(&advisory_tx, vec![sbom], advisory).await,
+        Err(Error::AdvisoryLockBusy)
+    ));
+    advisory_tx.rollback().await?;
+    refresh.rollback().await?;
+
+    let advisory_tx = ctx.db.begin().await?;
+    assert_eq!(
+        lock_advisory_sboms(&advisory_tx, vec![sbom], advisory).await?,
+        [sbom]
+    );
+    assert!(
+        lock_advisory_sboms(&advisory_tx, vec![Uuid::new_v4()], advisory)
+            .await?
+            .is_empty()
+    );
+    advisory_tx.rollback().await?;
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
 async fn document_pages_filter_order_and_count(ctx: &TrustifyContext) -> anyhow::Result<()> {
     use std::time::Duration;
     let cache = PaginationCache::new(Duration::ZERO, 2);

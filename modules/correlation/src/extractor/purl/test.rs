@@ -2308,8 +2308,14 @@ impl Extractor for FailAfterAdvisoryWrite {
 
 /// A streaming failure rolls back written evidence and leaves the advisory retryable.
 #[test_context(TrustifyContext)]
-#[test(actix_web::test)]
-async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::Result<()> {
+#[rstest::rstest]
+#[case::sbom_lock(false)]
+#[case::pair_lock(true)]
+#[test_log::test(actix_web::test)]
+async fn advisory_batches_rollback_and_retry(
+    ctx: &TrustifyContext,
+    #[case] pair_locks: bool,
+) -> anyhow::Result<()> {
     use crate::service::{extraction, tuning::WorkerConfig};
     use sea_orm::PaginatorTrait;
     use trustify_common::db::ReadWrite;
@@ -2324,11 +2330,14 @@ async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::R
     let count = correlation_evidence::Entity::find()
         .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id));
     let db = ReadWrite::new(ctx.db.clone());
-    let failing = Extractors::new(vec![Box::new(FailAfterAdvisoryWrite)]).with_match_batch(1);
-    let config = WorkerConfig {
+    let mut config = WorkerConfig {
         match_batch: 1,
         ..Default::default()
     };
+    config.advisory_write.pair_locks = pair_locks;
+    let failing = Extractors::new(vec![Box::new(FailAfterAdvisoryWrite)])
+        .with_match_batch(1)
+        .with_advisory_config(config.advisory_match, config.advisory_write);
     assert!(extraction::run_step(&db, &failing, &config).await?);
     assert_eq!(count.clone().count(&ctx.db).await?, 0);
     assert!(!extraction::run_step(&db, &extractors(), &config).await?);
@@ -2339,6 +2348,7 @@ async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::R
         Default::default(),
         crate::service::tuning::AdvisoryWriteConfig {
             batch_bytes: std::num::NonZeroUsize::MIN,
+            ..config.advisory_write
         },
     );
     assert!(extraction::run_step(&db, &bounded, &config).await?);

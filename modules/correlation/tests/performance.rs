@@ -454,6 +454,14 @@ fn write_result(report: &Value) -> anyhow::Result<()> {
 /// Number of batches advisories arrive in, in [`correlation_continuous_import`].
 const IMPORT_BATCHES: usize = 10;
 
+fn bench_advisory_pair_locks() -> anyhow::Result<bool> {
+    Ok(env::var("CORRELATION_BENCH_PAIR_LOCKS")
+        .ok()
+        .map(|value| value.parse::<bool>())
+        .transpose()?
+        .unwrap_or_default())
+}
+
 /// Advisories arriving in batches while SBOMs already have verdicts, as in a continuous import.
 ///
 /// After each batch, one worker drains all work like `run_extraction_worker`: one step of advisory
@@ -478,10 +486,12 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
     extract(ctx).await?;
 
     let db = db::ReadWrite::new(ctx.db.clone());
-    let config = WorkerConfig::default();
+    let mut config = WorkerConfig::default();
+    config.advisory_write.pair_locks = bench_advisory_pair_locks()?;
     let connection: &DatabaseConnection = &ctx.db;
     let extractors = Extractors::default()
         .with_match_batch(config.match_batch)
+        .with_advisory_config(config.advisory_match, config.advisory_write)
         .with_detail_connection(connection.clone());
     let wal = "SELECT (pg_current_wal_lsn() - '0/0'::pg_lsn)::bigint";
     let revision = "SELECT revision FROM correlation_verdict_revision";
@@ -538,6 +548,7 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
     write_result(&json!({
         "workload_version": WORKLOAD_VERSION, "scenario": "continuous_import", "workload": workload,
         "batches": IMPORT_BATCHES, "migration": migration,
+        "pair_locks": config.advisory_write.pair_locks,
         "git_commit": command_output("git", &["rev-parse", "HEAD"])?,
         "git_dirty": !command_output("git", &["status", "--porcelain"])?.is_empty(),
         "machine": env::var("CORRELATION_BENCH_MACHINE").ok(),
@@ -545,6 +556,101 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
         "advisory_extractions": extractions, "wal_bytes": wal_bytes,
         "verdict_invalidations": invalidations, "verdicts": verdicts,
         "timestamp": time::OffsetDateTime::now_utc().unix_timestamp(),
+    }))
+}
+
+/// Two workers drain identical advisory events that target the same SBOMs.
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "measures committed advisory throughput with overlapping SBOMs"]
+async fn advisory_pair_lock_throughput(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ensure!(!cfg!(debug_assertions), "run this benchmark with --release");
+    ensure!(
+        env::var_os("EXTERNAL_TEST_DB").is_none(),
+        "benchmark requires isolated embedded PostgreSQL"
+    );
+    let workload = Workload::from_env()?;
+    let documents = Documents::generate(&workload).await?;
+    ingest(ctx, &documents.sboms).await?;
+    ingest(ctx, &documents.advisories).await?;
+    let pending = "SELECT count(*) FROM correlation_extraction_queue";
+    let advisories = count(ctx, pending).await?;
+    ensure!(
+        advisories >= 2,
+        "benchmark requires at least two queued advisories"
+    );
+
+    let db = db::ReadWrite::new(ctx.db.clone());
+    let mut config = WorkerConfig {
+        work_mem: Some(bytesize::ByteSize::mib(256)),
+        match_batch: 10_000,
+        ..Default::default()
+    };
+    config.advisory_write.pair_locks = bench_advisory_pair_locks()?;
+    let connection: &DatabaseConnection = &ctx.db;
+    let extractors = Extractors::default()
+        .with_match_batch(config.match_batch)
+        .with_advisory_config(config.advisory_match, config.advisory_write)
+        .with_detail_connection(connection.clone());
+    let drain = || async {
+        while count(ctx, pending).await? != 0 {
+            if !extraction::run_step(&db, &extractors, &config).await? {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+        anyhow::Ok(())
+    };
+    let deadlock_count =
+        "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
+    let initial_deadlocks = count(ctx, deadlock_count).await?;
+    let start = Instant::now();
+    let drain = tokio::time::timeout(std::time::Duration::from_secs(300), async {
+        tokio::try_join!(drain(), drain())
+    });
+    tokio::pin!(drain);
+    let mut timer = tokio::time::interval(std::time::Duration::from_millis(100));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let (mut lock_wait_samples, mut sbom_guard_wait_samples) = (0_i64, 0_i64);
+    loop {
+        tokio::select! {
+            done = &mut drain => {
+                done??;
+                break;
+            }
+            _ = timer.tick() => {
+                let waits = ctx.db.query_one_raw(sql(
+                    "SELECT count(*) AS waiting, count(*) FILTER (
+                        WHERE query LIKE 'SELECT sbom_id FROM correlation_extraction_state%FOR %'
+                     ) AS sbom_guard
+                     FROM pg_stat_activity
+                     WHERE datname = current_database() AND state = 'active' AND wait_event_type = 'Lock'",
+                    [],
+                )).await?.context("missing lock-wait sample")?;
+                lock_wait_samples += waits.try_get::<i64>("", "waiting")?;
+                sbom_guard_wait_samples += waits.try_get::<i64>("", "sbom_guard")?;
+            }
+        }
+    }
+    let seconds = start.elapsed().as_secs_f64();
+    let deadlocks = count(ctx, deadlock_count).await? - initial_deadlocks;
+    let evidence = count(ctx, "SELECT count(*) FROM correlation_evidence").await?;
+    ensure!(
+        evidence == i64::try_from(workload.verdicts() * 2)?,
+        "unexpected evidence count: {evidence}"
+    );
+    write_result(&json!({
+        "scenario": "advisory_pair_lock_throughput",
+        "workload_version": WORKLOAD_VERSION,
+        "workload": workload,
+        "workers": 2,
+        "pair_locks": config.advisory_write.pair_locks,
+        "advisories": advisories,
+        "seconds": seconds,
+        "advisories_per_minute": advisories as f64 * 60.0 / seconds,
+        "lock_wait_samples": lock_wait_samples,
+        "sbom_guard_wait_samples": sbom_guard_wait_samples,
+        "deadlocks": deadlocks,
+        "evidence": evidence,
     }))
 }
 
