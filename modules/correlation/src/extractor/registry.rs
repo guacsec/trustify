@@ -15,7 +15,7 @@ use crate::{
     error::Error,
     model::{ConfidenceReason, IdentifierKind, IdentifierRef},
     service::{
-        freshness::{lock_advisory_sboms, lock_revision, lock_sboms},
+        freshness::{DeferredVerdictInvalidation, lock_advisory_sboms, lock_revision, lock_sboms},
         tuning::{AdvisoryMatchConfig, AdvisoryWriteConfig, DEFAULT_MATCH_BATCH},
     },
 };
@@ -243,10 +243,14 @@ impl Extractors {
             streams.push((stream, next));
         }
 
+        if streams.iter().all(|(_, next)| next.is_none()) {
+            return Ok(0);
+        }
         let target = Target {
             contexts: ContextStorage::Advisory(advisory_id),
             ..self.target(tx)
         };
+        let invalidation = DeferredVerdictInvalidation::begin(tx).await?;
         let pair_lock = self.advisory_write.pair_locks.then_some(advisory_id);
         let mut scoper = Scoper::default();
         let mut last_locked = None;
@@ -347,6 +351,7 @@ impl Extractors {
                 .await?;
             writes += 1;
         }
+        invalidation.publish().await?;
         let span = Span::current();
         span.record("matches", matches);
         span.record("largest_node_matches", largest_node);

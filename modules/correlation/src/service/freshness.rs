@@ -274,16 +274,7 @@ async fn replace_evidence(
     let revision = lock_revision(tx).await?;
     lock_sboms(tx, vec![id]).await?;
     // Only this SBOM's evidence and context links are replaced while the triggers are deferred.
-    let previous = tx
-        .query_one_raw(sql(
-            "WITH saved AS MATERIALIZED (\
-                 SELECT coalesce(current_setting('trustify.correlation_defer_refresh_verdict', true), '') AS value\
-             ) SELECT value, set_config('trustify.correlation_defer_refresh_verdict', 'on', true) FROM saved",
-            [],
-        ))
-        .await?
-        .ok_or_else(|| DbErr::Custom("missing refresh verdict setting".into()))?
-        .try_get::<String>("", "value")?;
+    let previous = set_verdict_mode(tx, "on").await?;
     let deleted = tx
         .execute_raw(sql(
             "DELETE FROM correlation_evidence WHERE sbom_id = $1",
@@ -876,4 +867,64 @@ async fn finish(tx: &DatabaseTransaction, job: Uuid, finish: Finish) -> Result<(
     ))
     .await?;
     Ok(())
+}
+
+async fn set_verdict_mode(tx: &DatabaseTransaction, mode: &str) -> Result<String, Error> {
+    let previous = tx
+        .query_one_raw(sql(
+            "WITH saved AS MATERIALIZED (\
+                 SELECT coalesce(current_setting('trustify.correlation_defer_refresh_verdict', true), '') AS value\
+             ) SELECT value, set_config('trustify.correlation_defer_refresh_verdict', $1, true) FROM saved",
+            [mode.into()],
+        ))
+        .await?
+        .ok_or_else(|| DbErr::Custom("missing refresh verdict setting".into()))?
+        .try_get::<String>("", "value")?;
+    Ok(previous)
+}
+
+/// Collect changes from statement triggers until all advisory batches are written.
+/// The extraction savepoint owns the temporary table and the local setting on failure.
+pub(crate) struct DeferredVerdictInvalidation<'a> {
+    tx: &'a DatabaseTransaction,
+    previous: String,
+}
+
+impl<'a> DeferredVerdictInvalidation<'a> {
+    pub(crate) async fn begin(tx: &'a DatabaseTransaction) -> Result<Self, Error> {
+        tx.execute_unprepared(
+            r#"CREATE TEMP TABLE correlation_pending_groups (
+                sbom_id uuid NOT NULL,
+                node_id text COLLATE "C" NOT NULL,
+                vulnerability_id text COLLATE "C" NOT NULL,
+                PRIMARY KEY (sbom_id, node_id, vulnerability_id)
+            ) ON COMMIT DROP"#,
+        )
+        .await?;
+        let previous = set_verdict_mode(tx, "groups").await?;
+        Ok(Self { tx, previous })
+    }
+
+    pub(crate) async fn publish(self) -> Result<(), Error> {
+        set_verdict_mode(self.tx, &self.previous).await?;
+        self.tx.execute_unprepared(
+            r#"WITH changed AS (
+                INSERT INTO correlation_verdict_state(sbom_id)
+                SELECT DISTINCT sbom_id FROM pg_temp.correlation_pending_groups ORDER BY sbom_id
+                ON CONFLICT(sbom_id) DO UPDATE SET
+                    input_revision = correlation_verdict_state.input_revision + 1,
+                    queued_at = CASE WHEN correlation_verdict_state.input_revision = correlation_verdict_state.completed_input_revision
+                        THEN clock_timestamp() ELSE correlation_verdict_state.queued_at END,
+                    attempts = 0, retry_at = clock_timestamp()
+                RETURNING sbom_id, input_revision
+            )
+            INSERT INTO correlation_verdict_dirty_group
+            SELECT g.sbom_id, g.node_id, g.vulnerability_id, c.input_revision
+            FROM pg_temp.correlation_pending_groups g JOIN changed c USING (sbom_id)
+            ON CONFLICT (sbom_id, node_id, vulnerability_id)
+            DO UPDATE SET input_revision = excluded.input_revision;
+            DROP TABLE pg_temp.correlation_pending_groups"#,
+        ).await?;
+        Ok(())
+    }
 }
