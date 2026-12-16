@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797412442561,
+  "lastUpdate": 1797444159027,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27166,6 +27166,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "distinct": true,
+          "id": "c0cc1682d00a20fab1d3ae8cfbdc49c9f01de8f5",
+          "message": "fix(auth): fall back to issuer-relative OIDC discovery after HTTP 4xx\n\nRetry discovery at the issuer-relative endpoint when the RFC 8414 URL returns a client error. Preserve HTTPS, exact issuer matching, bounded reads, and redirect restrictions for the fallback.\n\nPull-request: https://github.com/guacsec/trustify/pull/3038\nSigned-off-by: Jens Reimann <ctron@dentrassi.de>\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-16T16:49:08Z",
+          "tree_id": "3fe5a936a1d97f1e2c19446c405e09ef4f255b8b",
+          "url": "https://github.com/guacsec/trustify/commit/c0cc1682d00a20fab1d3ae8cfbdc49c9f01de8f5"
+        },
+        "date": 1797444156911,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 5,
             "unit": "s"
           }
         ]
