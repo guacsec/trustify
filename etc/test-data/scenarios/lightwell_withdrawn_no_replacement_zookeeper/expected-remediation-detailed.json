@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     base_score points at the CVE record's entry ({advisory, version}). Where one advisory has two scores of the same version the vector is kept on those entries (see callouts). (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = that build's recommend entry CVEs that are affected here). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2019-0201.cve.json",
@@ -307,7 +307,7 @@
     "sbom_3_8_3.cdx.json": {
       "sbom_list": {"high":5,"medium":3},
       "vulnerabilities_tab": {
-        "donut": {"high":4,"medium":4},
+        "donut": {"high":5,"medium":3},
         "rows": [
           {
             "id": "CVE-2024-23944",
@@ -327,20 +327,20 @@
             "score": 7.4,
             "version": "3.1",
             "from": "CVE-2026-24281",
-            "ambiguous": true,
             "sources": ["CVE-2026-24281","GHSA-7xrh-hqfc-g7qr"],
             "lightwell_remediation": ["RHLW-2026-67695bc80de4b2e2"],
             "affected_dependencies": 1,
             "remediations": 1,
-            "fixes": {"zookeeper-3_8_3":{"vendor":["3.8.3.rhlw-00003"],"upstream":["3.8.6","3.9.5"]}}
+            "fixes": {
+              "zookeeper-3_8_3": {"vendor":["3.8.3.rhlw-00003","3.8.3.rhlw-00015"],"upstream":["3.8.6","3.9.5"]}
+            }
           },
           {
             "id": "CVE-2026-24308",
-            "severity": "medium",
-            "score": 6.5,
-            "version": "3.1",
-            "from": "CVE-2026-24308",
-            "ambiguous": true,
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "GHSA-crhr-qqj8-rpxc",
             "sources": ["CVE-2026-24308","GHSA-crhr-qqj8-rpxc"],
             "lightwell_remediation": ["RHLW-2026-19f4511248f79d69"],
             "affected_dependencies": 1,
@@ -416,14 +416,14 @@
     "sbom_3_8_3_rhlw_00003.cdx.json": {
       "sbom_list": {"high":4,"medium":3},
       "vulnerabilities_tab": {
-        "donut": {"high":3,"medium":4},
+        "donut": {"high":4,"medium":3},
         "rows": [
           {
             "id": "CVE-2024-23944",
             "severity": "medium",
             "score": 5.3,
             "version": "3.1",
-            "from": "GHSA-r978-9m6m-6gm6",
+            "from": "CVE-2024-23944",
             "sources": ["GHSA-r978-9m6m-6gm6"],
             "lightwell_remediation": ["RHLW-2026-19f4511248f79d69"],
             "affected_dependencies": 1,
@@ -432,11 +432,10 @@
           },
           {
             "id": "CVE-2026-24308",
-            "severity": "medium",
-            "score": 6.5,
-            "version": "3.1",
-            "from": "CVE-2026-24308",
-            "ambiguous": true,
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "GHSA-crhr-qqj8-rpxc",
             "sources": ["CVE-2026-24308","GHSA-crhr-qqj8-rpxc"],
             "lightwell_remediation": ["RHLW-2026-19f4511248f79d69"],
             "affected_dependencies": 1,
@@ -517,16 +516,16 @@
       }
     },
     "sbom_3_9_2.cdx.json": {
-      "sbom_list": {"critical":1,"high":5,"medium":3},
+      "sbom_list": {"high":6,"medium":3},
       "vulnerabilities_tab": {
-        "donut": {"critical":1,"high":4,"medium":4},
+        "donut": {"high":6,"medium":3},
         "rows": [
           {
             "id": "CVE-2024-51504",
-            "severity": "critical",
-            "score": 9.1,
-            "version": "3.1",
-            "from": "CVE-2024-51504",
+            "severity": "high",
+            "score": 8.8,
+            "version": "4.0",
+            "from": "GHSA-g93m-8x6h-g5gv",
             "sources": ["CVE-2024-51504","GHSA-g93m-8x6h-g5gv"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -549,7 +548,6 @@
             "score": 7.4,
             "version": "3.1",
             "from": "CVE-2026-24281",
-            "ambiguous": true,
             "sources": ["CVE-2026-24281","GHSA-7xrh-hqfc-g7qr"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -557,11 +555,10 @@
           },
           {
             "id": "CVE-2026-24308",
-            "severity": "medium",
-            "score": 6.5,
-            "version": "3.1",
-            "from": "CVE-2026-24308",
-            "ambiguous": true,
+            "severity": "high",
+            "score": 8.7,
+            "version": "4.0",
+            "from": "GHSA-crhr-qqj8-rpxc",
             "sources": ["CVE-2026-24308","GHSA-crhr-qqj8-rpxc"],
             "affected_dependencies": 1,
             "remediations": 1,
@@ -817,7 +814,7 @@
           "CVE-2024-23944": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.4","3.9.2"]},
           "CVE-2024-51504": {"status":"fixed","display":"Not affected (upstream)"},
           "CVE-2025-58457": {"status":"fixed","display":"Not affected (upstream)"},
-          "CVE-2026-24281": {"status":"affected","lw_fixed":["3.8.3.rhlw-00003"],"upstream_fixed":["3.8.6","3.9.5"]},
+          "CVE-2026-24281": {"status":"affected","lw_fixed":["3.8.3.rhlw-00003","3.8.3.rhlw-00015"],"upstream_fixed":["3.8.6","3.9.5"]},
           "CVE-2026-24308": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.6","3.9.5"]},
           "CVE-2026-59739": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.7","3.9.6"]},
           "CVE-2026-59969": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.7","3.9.6"]},
@@ -825,11 +822,17 @@
           "CVE-2026-84439": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.7","3.9.6"]},
           "CVE-2026-84501": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.7","3.9.6"]}
         },
-        "package_list": {"vulnerabilities":{"high":4,"medium":4},"remediations":8},
+        "package_list": {"vulnerabilities":{"high":5,"medium":3},"remediations":8},
         "package_details": [
           {"id":"CVE-2024-23944","severity":"medium","score":5.3,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.4","3.9.2"]},
-          {"id":"CVE-2026-24281","severity":"high","score":7.4,"vendor":["3.8.3.rhlw-00003"],"upstream":["3.8.6","3.9.5"]},
-          {"id":"CVE-2026-24308","severity":"medium","score":6.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.6","3.9.5"]},
+          {
+            "id": "CVE-2026-24281",
+            "severity": "high",
+            "score": 7.4,
+            "vendor": ["3.8.3.rhlw-00003","3.8.3.rhlw-00015"],
+            "upstream": ["3.8.6","3.9.5"]
+          },
+          {"id":"CVE-2026-24308","severity":"high","score":8.7,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.6","3.9.5"]},
           {"id":"CVE-2026-59739","severity":"high","score":7.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.7","3.9.6"]},
           {"id":"CVE-2026-59969","severity":"high","score":7.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.7","3.9.6"]},
           {"id":"CVE-2026-79993","severity":"high","score":7.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.7","3.9.6"]},
@@ -869,10 +872,10 @@
           "CVE-2026-84439": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.7","3.9.6"]},
           "CVE-2026-84501": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"],"upstream_fixed":["3.8.7","3.9.6"]}
         },
-        "package_list": {"vulnerabilities":{"high":3,"medium":4},"remediations":7},
+        "package_list": {"vulnerabilities":{"high":4,"medium":3},"remediations":7},
         "package_details": [
           {"id":"CVE-2024-23944","severity":"medium","score":5.3,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.4","3.9.2"]},
-          {"id":"CVE-2026-24308","severity":"medium","score":6.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.6","3.9.5"]},
+          {"id":"CVE-2026-24308","severity":"high","score":8.7,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.6","3.9.5"]},
           {"id":"CVE-2026-59739","severity":"high","score":7.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.7","3.9.6"]},
           {"id":"CVE-2026-59969","severity":"high","score":7.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.7","3.9.6"]},
           {"id":"CVE-2026-79993","severity":"high","score":7.5,"vendor":["3.8.3.rhlw-00015"],"upstream":["3.8.7","3.9.6"]},
@@ -945,12 +948,12 @@
           "CVE-2026-84439": {"status":"affected","upstream_fixed":["3.8.7","3.9.6"]},
           "CVE-2026-84501": {"status":"affected","upstream_fixed":["3.8.7","3.9.6"]}
         },
-        "package_list": {"vulnerabilities":{"critical":1,"high":4,"medium":4},"remediations":9},
+        "package_list": {"vulnerabilities":{"high":6,"medium":3},"remediations":9},
         "package_details": [
-          {"id":"CVE-2024-51504","severity":"critical","score":9.1,"upstream":["3.9.3"]},
+          {"id":"CVE-2024-51504","severity":"high","score":8.8,"upstream":["3.9.3"]},
           {"id":"CVE-2025-58457","severity":"medium","score":4.3,"upstream":["3.9.4"]},
           {"id":"CVE-2026-24281","severity":"high","score":7.4,"upstream":["3.8.6","3.9.5"]},
-          {"id":"CVE-2026-24308","severity":"medium","score":6.5,"upstream":["3.8.6","3.9.5"]},
+          {"id":"CVE-2026-24308","severity":"high","score":8.7,"upstream":["3.8.6","3.9.5"]},
           {"id":"CVE-2026-59739","severity":"high","score":7.5,"upstream":["3.8.7","3.9.6"]},
           {"id":"CVE-2026-59969","severity":"high","score":7.5,"upstream":["3.8.7","3.9.6"]},
           {"id":"CVE-2026-79993","severity":"high","score":7.5,"upstream":["3.8.7","3.9.6"]},
@@ -1010,10 +1013,10 @@
   "vulnerabilities": {
     "CVE-2019-0201": {
       "scores": {
-        "base_score": null,
+        "selected": {"advisory":"GHSA-2hw2-62cp-p9p7","version":"3.0"},
         "by_advisory": {"GHSA-2hw2-62cp-p9p7":[{"score":5.9,"version":"3.0","severity":"medium"}]}
       },
-      "severity": "unknown",
+      "severity": "medium",
       "related_advisories": {
         "upstream": [{"id":"CVE-2019-0201","type":"cve"},{"id":"GHSA-2hw2-62cp-p9p7","type":"osv"}],
         "remediation": []
@@ -1022,7 +1025,7 @@
     },
     "CVE-2023-44981": {
       "scores": {
-        "base_score": {"advisory":"CVE-2023-44981","version":"3.1"},
+        "selected": {"advisory":"CVE-2023-44981","version":"3.1"},
         "by_advisory": {
           "CVE-2023-44981": [{"score":9.1,"version":"3.1","severity":"critical"}],
           "GHSA-7286-pgfv-vxvh": [{"score":9.1,"version":"3.1","severity":"critical"}]
@@ -1043,7 +1046,7 @@
     },
     "CVE-2024-23944": {
       "scores": {
-        "base_score": {"advisory":"CVE-2024-23944","version":"3.1"},
+        "selected": {"advisory":"CVE-2024-23944","version":"3.1"},
         "by_advisory": {
           "CVE-2024-23944": [{"score":5.3,"version":"3.1","severity":"medium"}],
           "GHSA-r978-9m6m-6gm6": [{"score":5.3,"version":"3.1","severity":"medium"}]
@@ -1063,13 +1066,13 @@
     },
     "CVE-2024-51504": {
       "scores": {
-        "base_score": {"advisory":"CVE-2024-51504","version":"3.1"},
+        "selected": {"advisory":"GHSA-g93m-8x6h-g5gv","version":"4.0"},
         "by_advisory": {
           "CVE-2024-51504": [{"score":9.1,"version":"3.1","severity":"critical"}],
           "GHSA-g93m-8x6h-g5gv": [{"score":8.8,"version":"4.0","severity":"high"}]
         }
       },
-      "severity": "critical",
+      "severity": "high",
       "related_advisories": {
         "upstream": [{"id":"CVE-2024-51504","type":"cve"},{"id":"GHSA-g93m-8x6h-g5gv","type":"osv"}],
         "remediation": []
@@ -1078,7 +1081,7 @@
     },
     "CVE-2025-58457": {
       "scores": {
-        "base_score": {"advisory":"CVE-2025-58457","version":"3.1"},
+        "selected": {"advisory":"CVE-2025-58457","version":"3.1"},
         "by_advisory": {
           "CVE-2025-58457": [{"score":4.3,"version":"3.1","severity":"medium"}],
           "GHSA-2hmj-97jw-28jh": [{"score":4.3,"version":"3.1","severity":"medium"}]
@@ -1093,7 +1096,7 @@
     },
     "CVE-2026-24281": {
       "scores": {
-        "base_score": {"score":7.4,"severity":"high","version":"3.1","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"},
+        "selected": {"advisory":"CVE-2026-24281","version":"3.1"},
         "by_advisory": {
           "CVE-2026-24281": [
             {"score":5.9,"version":"3.1","severity":"medium","vector":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"},
@@ -1116,7 +1119,7 @@
     },
     "CVE-2026-24308": {
       "scores": {
-        "base_score": {"score":6.5,"severity":"medium","version":"3.1","vector":"CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"},
+        "selected": {"advisory":"GHSA-crhr-qqj8-rpxc","version":"4.0"},
         "by_advisory": {
           "CVE-2026-24308": [
             {"score":6.5,"version":"3.1","severity":"medium","vector":"CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"},
@@ -1125,7 +1128,7 @@
           "GHSA-crhr-qqj8-rpxc": [{"score":8.7,"version":"4.0","severity":"high"}]
         }
       },
-      "severity": "medium",
+      "severity": "high",
       "related_advisories": {
         "upstream": [{"id":"CVE-2026-24308","type":"cve"},{"id":"GHSA-crhr-qqj8-rpxc","type":"osv"}],
         "remediation": ["RHLW-2026-19f4511248f79d69"]
@@ -1139,7 +1142,7 @@
     },
     "CVE-2026-59739": {
       "scores": {
-        "base_score": {"advisory":"CVE-2026-59739","version":"3.1"},
+        "selected": {"advisory":"CVE-2026-59739","version":"3.1"},
         "by_advisory": {"CVE-2026-59739":[{"score":7.5,"version":"3.1","severity":"high"}]}
       },
       "severity": "high",
@@ -1155,7 +1158,7 @@
     },
     "CVE-2026-59969": {
       "scores": {
-        "base_score": {"advisory":"CVE-2026-59969","version":"3.1"},
+        "selected": {"advisory":"CVE-2026-59969","version":"3.1"},
         "by_advisory": {"CVE-2026-59969":[{"score":7.5,"version":"3.1","severity":"high"}]}
       },
       "severity": "high",
@@ -1171,7 +1174,7 @@
     },
     "CVE-2026-79993": {
       "scores": {
-        "base_score": {"advisory":"CVE-2026-79993","version":"3.1"},
+        "selected": {"advisory":"CVE-2026-79993","version":"3.1"},
         "by_advisory": {"CVE-2026-79993":[{"score":7.5,"version":"3.1","severity":"high"}]}
       },
       "severity": "high",
@@ -1187,7 +1190,7 @@
     },
     "CVE-2026-84439": {
       "scores": {
-        "base_score": {"advisory":"CVE-2026-84439","version":"3.1"},
+        "selected": {"advisory":"CVE-2026-84439","version":"3.1"},
         "by_advisory": {"CVE-2026-84439":[{"score":5.3,"version":"3.1","severity":"medium"}]}
       },
       "severity": "medium",
@@ -1203,7 +1206,7 @@
     },
     "CVE-2026-84501": {
       "scores": {
-        "base_score": {"advisory":"CVE-2026-84501","version":"3.1"},
+        "selected": {"advisory":"CVE-2026-84501","version":"3.1"},
         "by_advisory": {"CVE-2026-84501":[{"score":5.3,"version":"3.1","severity":"medium"}]}
       },
       "severity": "medium",
@@ -1318,37 +1321,136 @@
       "id": "withdrawn-no-replacement",
       "title": "Withdrawn, no replacement",
       "text": "`3.4.14` → CVE-2023-44981 `affected`, `lw_fixed: []`, report `none`. `3.4.14.rhlw-00001` never appears as a recommendation.",
-      "covers": ["3.4.14","3.4.14.rhlw-00001"]
+      "covers": ["3.4.14"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14",
+          "cve": "CVE-2023-44981",
+          "expect": {"status":"affected"},
+          "why": "No live advisory on this base."
+        },
+        {"kind":"report_status","purls":["pkg:maven/org.apache.zookeeper/zookeeper@3.4.14"],"status":"none","why":"Report none."},
+        {"kind":"never_offered","build":"3.4.14.rhlw-00001","why":"The withdrawn build is never a recommendation."}
+      ]
     },
     {
       "id": "withdrawn-build-installed",
       "title": "Withdrawn build installed",
       "text": "`3.4.14.rhlw-00001` matches no live base, so it is a plain version. CVE-2023-44981 is `affected` through the upstream range.",
-      "covers": ["3.4.14.rhlw-00001"]
+      "covers": ["3.4.14.rhlw-00001"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14.rhlw-00001",
+          "cve": "CVE-2023-44981",
+          "expect": {"status":"affected"},
+          "why": "A plain version, affected through the upstream range."
+        }
+      ]
     },
     {
       "id": "cross-build-report",
       "title": "Cross-build report",
       "text": "`3.8.3` → `3.8.3.rhlw-00003` for CVE-2026-24281 and `3.8.3.rhlw-00015` for CVE-2024-23944, CVE-2026-24308, CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501.",
-      "covers": ["3.8.3","3.8.3.rhlw-00003","3.8.3.rhlw-00015"]
+      "covers": ["3.8.3"],
+      "assertions": [
+        {
+          "kind": "report_has_row",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3",
+          "row": {"recommended":"3.8.3.rhlw-00003","vulnerabilities":["CVE-2026-24281"]},
+          "why": "CVE-2026-24281 under 00003."
+        },
+        {
+          "kind": "report_has_row",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3",
+          "row": {
+            "recommended": "3.8.3.rhlw-00015",
+            "vulnerabilities": ["CVE-2024-23944","CVE-2026-24308","CVE-2026-59739","CVE-2026-59969","CVE-2026-79993","CVE-2026-84439","CVE-2026-84501"]
+          },
+          "why": "The seven CVEs only 00015 carries."
+        }
+      ]
     },
     {
-      "id": "installed-build-is-offered-the-next-fix",
+      "id": "installed-build-next-fix",
       "title": "Installed build is offered the next fix",
       "text": "`3.8.3.rhlw-00003` → CVE-2026-24281 `fixed` (Applied); the seven CVEs only `00015` carries are `affected` with `lw_fixed: [3.8.3.rhlw-00015]`; report `recommended` `00015`.",
-      "covers": ["3.8.3.rhlw-00003"]
+      "covers": ["3.8.3.rhlw-00003"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003",
+          "cve": "CVE-2026-24281",
+          "expect": {"status":"fixed","display":"Applied"},
+          "why": "The installed build carries it."
+        },
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003",
+          "cves": ["CVE-2024-23944","CVE-2026-24308","CVE-2026-59739","CVE-2026-59969","CVE-2026-79993","CVE-2026-84439","CVE-2026-84501"],
+          "expect": {"status":"affected","lw_fixed":["3.8.3.rhlw-00015"]},
+          "why": "Offered the next build."
+        },
+        {
+          "kind": "report_has_row",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003",
+          "row": {"recommended":"3.8.3.rhlw-00015","status":"recommended"},
+          "why": "Report recommends 00015."
+        }
+      ]
     },
     {
       "id": "introduced-0-no-longer-counts",
       "title": "`introduced: 0` no longer counts",
       "text": "`3.4.14`, `3.5.9` and `3.7.2` sit inside the `[0, …)` ranges of the `3.8.3` / `3.9.5` advisories, but upstream says not affected, so those CVEs are `fixed` (Not affected (upstream)). This removes the 39 false positives recorded in `lightwell_CLARIFICATION.md` §9.",
-      "covers": ["3.4.14","3.5.9","3.7.2","3.8.3","3.9.5"]
+      "covers": ["3.4.14","3.5.9","3.7.2"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purls": [
+            "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14",
+            "pkg:maven/org.apache.zookeeper/zookeeper@3.5.9",
+            "pkg:maven/org.apache.zookeeper/zookeeper@3.7.2"
+          ],
+          "cves": ["CVE-2026-24281","CVE-2026-24308","CVE-2026-59739","CVE-2026-59969","CVE-2026-79993","CVE-2026-84439","CVE-2026-84501"],
+          "expect": {"status":"fixed","display":"Not affected (upstream)"},
+          "why": "Inside [0, …) RHLW ranges, but upstream says not affected."
+        },
+        {
+          "kind": "vuln",
+          "purls": ["pkg:maven/org.apache.zookeeper/zookeeper@3.4.14","pkg:maven/org.apache.zookeeper/zookeeper@3.5.9"],
+          "cve": "CVE-2024-23944",
+          "expect": {"status":"fixed","display":"Not affected (upstream)"},
+          "why": "Upstream says not affected."
+        }
+      ]
     },
     {
       "id": "not-a-base",
       "title": "Not a base",
       "text": "`3.9.2` is affected by 9 CVEs, all with upstream fixes only. CVE-2024-51504 and CVE-2025-58457 are named by no RHLW advisory.",
-      "covers": ["3.9.2"]
+      "covers": ["3.9.2"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.9.2",
+          "cves": [
+            "CVE-2024-51504",
+            "CVE-2025-58457",
+            "CVE-2026-24281",
+            "CVE-2026-24308",
+            "CVE-2026-59739",
+            "CVE-2026-59969",
+            "CVE-2026-79993",
+            "CVE-2026-84439",
+            "CVE-2026-84501"
+          ],
+          "expect": {"status":"affected"},
+          "why": "Nine CVEs, upstream fixes only."
+        },
+        {"kind":"sbom_total","sbom":"sbom_3_9_2.cdx.json","total":9,"why":"Nine CVEs count."}
+      ]
     }
   ],
   "notes": [
@@ -1356,59 +1458,5 @@
     "The `3.5.7` / `3.5.8` advisories have no SBOM here; they are vendored for completeness.",
     "`RHLW-2026-94bfc0f50bbf8711.json` carries the `withdrawn` field."
   ],
-  "callouts": [
-    {
-      "kind": "two-scores-same-version",
-      "text": "CVE-2026-24281 CVE-2026-24281: 2 CVSS 3.1 scores (CNA and ADP?); vectors kept on those entries. The UI shows whichever the API returns first."
-    },
-    {
-      "kind": "base-score-not-pointer",
-      "text": "CVE-2026-24281: base_score 7.4 (3.1) is not a single entry under by_advisory[\"CVE-2026-24281\"] (2 entries of that version), so it is kept in full."
-    },
-    {
-      "kind": "two-scores-same-version",
-      "text": "CVE-2026-24308 CVE-2026-24308: 2 CVSS 3.1 scores (CNA and ADP?); vectors kept on those entries. The UI shows whichever the API returns first."
-    },
-    {
-      "kind": "base-score-not-pointer",
-      "text": "CVE-2026-24308: base_score 6.5 (3.1) is not a single entry under by_advisory[\"CVE-2026-24308\"] (2 entries of that version), so it is kept in full."
-    },
-    {
-      "kind": "cumulative-credit",
-      "text": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00015: applied row under RHLW-2026-67695bc80de4b2e2, whose remediated_version is 3.8.3.rhlw-00003, not 3.8.3.rhlw-00015 (carried by the cumulative-builds rule). Open: add fixed_in_build to such rows?"
-    },
-    {
-      "kind": "case-covers-derived",
-      "text": "case 1 \"Withdrawn, no replacement\": covers taken from the versions named in its text (3.4.14, 3.4.14.rhlw-00001)."
-    },
-    {"kind":"case-no-assertions","text":"case 1 \"Withdrawn, no replacement\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 2 \"Withdrawn build installed\": covers taken from the versions named in its text (3.4.14.rhlw-00001)."
-    },
-    {"kind":"case-no-assertions","text":"case 2 \"Withdrawn build installed\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 3 \"Cross-build report\": covers taken from the versions named in its text (3.8.3, 3.8.3.rhlw-00003, 3.8.3.rhlw-00015)."
-    },
-    {"kind":"case-no-assertions","text":"case 3 \"Cross-build report\": no assertions; its prose rules are not machine-checked yet."},
-    {
-      "kind": "case-covers-derived",
-      "text": "case 4 \"Installed build is offered the next fix\": covers taken from the versions named in its text (3.8.3.rhlw-00003)."
-    },
-    {
-      "kind": "case-no-assertions",
-      "text": "case 4 \"Installed build is offered the next fix\": no assertions; its prose rules are not machine-checked yet."
-    },
-    {
-      "kind": "case-covers-derived",
-      "text": "case 5 \"`introduced: 0` no longer counts\": covers taken from the versions named in its text (3.4.14, 3.5.9, 3.7.2, 3.8.3, 3.9.5)."
-    },
-    {
-      "kind": "case-no-assertions",
-      "text": "case 5 \"`introduced: 0` no longer counts\": no assertions; its prose rules are not machine-checked yet."
-    },
-    {"kind":"case-covers-derived","text":"case 6 \"Not a base\": covers taken from the versions named in its text (3.9.2)."},
-    {"kind":"case-no-assertions","text":"case 6 \"Not a base\": no assertions; its prose rules are not machine-checked yet."}
-  ]
+  "callouts": []
 }

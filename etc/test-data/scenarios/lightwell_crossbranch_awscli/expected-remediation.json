@@ -558,9 +558,9 @@
           {
             "id": "CVE-2026-13769",
             "severity": "medium",
-            "score": 5.5,
-            "version": "3.1",
-            "from": "GHSA-wfp6-f47h-hxc3",
+            "score": 6.8,
+            "version": "4.0",
+            "from": "CVE-2026-13769",
             "sources": [
               "GHSA-wfp6-f47h-hxc3"
             ],
@@ -579,9 +579,9 @@
           {
             "id": "CVE-2026-18654",
             "severity": "medium",
-            "score": 6.8,
-            "version": "3.1",
-            "from": "GHSA-hqvf-45jj-mccq",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18654",
             "sources": [
               "GHSA-hqvf-45jj-mccq"
             ],
@@ -613,9 +613,9 @@
           {
             "id": "CVE-2026-13769",
             "severity": "medium",
-            "score": 5.5,
-            "version": "3.1",
-            "from": "GHSA-wfp6-f47h-hxc3",
+            "score": 6.8,
+            "version": "4.0",
+            "from": "CVE-2026-13769",
             "sources": [
               "GHSA-wfp6-f47h-hxc3"
             ],
@@ -638,9 +638,9 @@
           {
             "id": "CVE-2026-18654",
             "severity": "medium",
-            "score": 6.8,
-            "version": "3.1",
-            "from": "GHSA-hqvf-45jj-mccq",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18654",
             "sources": [
               "GHSA-hqvf-45jj-mccq"
             ],
@@ -676,9 +676,9 @@
           {
             "id": "CVE-2026-13769",
             "severity": "medium",
-            "score": 5.5,
-            "version": "3.1",
-            "from": "GHSA-wfp6-f47h-hxc3",
+            "score": 6.8,
+            "version": "4.0",
+            "from": "CVE-2026-13769",
             "sources": [
               "GHSA-wfp6-f47h-hxc3"
             ],
@@ -701,9 +701,9 @@
           {
             "id": "CVE-2026-18654",
             "severity": "medium",
-            "score": 6.8,
-            "version": "3.1",
-            "from": "GHSA-hqvf-45jj-mccq",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18654",
             "sources": [
               "GHSA-hqvf-45jj-mccq"
             ],
@@ -739,9 +739,9 @@
           {
             "id": "CVE-2026-18654",
             "severity": "medium",
-            "score": 6.8,
-            "version": "3.1",
-            "from": "GHSA-hqvf-45jj-mccq",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18654",
             "sources": [
               "GHSA-hqvf-45jj-mccq"
             ],
@@ -777,9 +777,9 @@
           {
             "id": "CVE-2026-18654",
             "severity": "medium",
-            "score": 6.8,
-            "version": "3.1",
-            "from": "GHSA-hqvf-45jj-mccq",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18654",
             "sources": [
               "GHSA-hqvf-45jj-mccq"
             ],
@@ -815,9 +815,9 @@
           {
             "id": "CVE-2026-18654",
             "severity": "medium",
-            "score": 6.8,
-            "version": "3.1",
-            "from": "GHSA-hqvf-45jj-mccq",
+            "score": 6.9,
+            "version": "4.0",
+            "from": "CVE-2026-18654",
             "sources": [
               "GHSA-hqvf-45jj-mccq"
             ],
@@ -1050,6 +1050,11 @@
           "version": "4.0"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.8,
+          "version": "4.0",
+          "source": "CVE-2026-13769"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-13769",
@@ -1133,6 +1138,11 @@
           "version": "4.0"
         },
         "severity": "medium",
+        "selected": {
+          "score": 6.9,
+          "version": "4.0",
+          "source": "CVE-2026-18654"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-18654",

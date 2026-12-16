@@ -9,9 +9,10 @@ Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-dec
 - **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
 - **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
 - **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
-- **What is recommended:** for each affected CVE, the lowest build on the base above the installed version that carries it (`lw_fixed`). This applies to the base and to an installed build alike: an installed build is offered the lowest higher build for the CVEs it does not carry. The remediation report lists each such build with the CVEs it is the lowest fix for.
+- **What is offered:** for each affected CVE, every active build on the same base (and flavour) above the installed version that carries it (`lw_fixed`, lowest first). Any one of them resolves the finding, so a package with several fixing builds still counts as one package with a remediation. This applies to the base and to an installed build alike: an installed build is offered the higher builds for the CVEs it does not carry.
+- **Remediation report:** each CVE sits under the lowest build that fixes it (the first `lw_fixed` entry), so the report lists each such build with the CVEs it is the lowest fix for.
 - **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
-- **CVSS scores** come from the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores`, computed from the vector as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only). Each page picks the severity the way trustify-ui and the backend do today (see "Expected — UI pages"). RHLW advisories never contribute.
+- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only; Trustify ignores CSAF `cvss_v4`). Lightwell never supplies a severity.
 
 ## Data
 
@@ -71,11 +72,9 @@ Version ordering for `maven/com.fasterxml.woodstox/woodstox-core` (Maven): `5.0.
 
 ## Expected — UI pages
 
-Counts are distinct vulnerability ids with status `affected`. Severity follows what each page does today (trustify-ui `3a51ba1`):
+Counts are distinct vulnerability ids with status `affected`. Every view uses the same severity for a CVE: across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it. This applies to the SBOM list, the SBOM Vulnerabilities tab and donut, the Packages tab, the Package list, package details and the vulnerability details header.
 
-- SBOM list: the highest severity of any score of the advisories stating affected (server-side).
-- SBOM Vulnerabilities tab and donut: per advisory the score of the first type in the order 3.1 > 3.0 > 4.0 (2.0 first if present); across advisories the earlier type in that order wins, equal types keep the higher score; an advisory without any score makes the CVE `unknown`.
-- Packages tab, Package list, package details, vulnerability details header: `base_score` (CVE record only).
+Trustify today picks severity differently per page (SBOM list: highest score of any advisory stating affected; Vulnerabilities tab: trustify-ui prefers CVSS 3.1 over 4.0 and shows `unknown` when one advisory has no score; package views: `base_score` only), so those pages can disagree with these expectations until the views follow this rule.
 
 Full values are under `pages` in `expected-remediation.json`.
 
@@ -115,14 +114,14 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 | SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
 |---|---|---|---|---|---|---|---|---|
-| `sbom_5_0_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `5.0.2`: vendor —, upstream `5.4.0`, `6.4.0` |
-| `sbom_5_0_3.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-dd8ed0b211be109b | 1 | 1 | `5.0.3`: vendor `5.0.3.rhlw-00001`, upstream `5.4.0`, `6.4.0` |
+| `sbom_5_0_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, CVE-2022-40152) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `5.0.2`: vendor —, upstream `5.4.0`, `6.4.0` |
+| `sbom_5_0_3.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, CVE-2022-40152) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-dd8ed0b211be109b | 1 | 1 | `5.0.3`: vendor `5.0.3.rhlw-00001`, upstream `5.4.0`, `6.4.0` |
 | `sbom_5_0_3_rhlw_00001.cdx.json` | 0 | — | | | | | | |
-| `sbom_6_0_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `6.0.2`: vendor —, upstream `5.4.0`, `6.4.0` |
-| `sbom_6_0_3.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-403d1e66c95ef9bb | 1 | 1 | `6.0.3`: vendor `6.0.3.rhlw-00001`, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_0_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, CVE-2022-40152) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `6.0.2`: vendor —, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_0_3.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, CVE-2022-40152) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-403d1e66c95ef9bb | 1 | 1 | `6.0.3`: vendor `6.0.3.rhlw-00001`, upstream `5.4.0`, `6.4.0` |
 | `sbom_6_0_3_rhlw_00001.cdx.json` | 0 | — | | | | | | |
-| `sbom_6_1_0.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `6.1.0`: vendor —, upstream `5.4.0`, `6.4.0` |
-| `sbom_6_2_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, GHSA-3f7h-mf4q-vrm4) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-36d9ed0bb47c794f | 1 | 1 | `6.2.2`: vendor `6.2.2.rhlw-00004`, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_1_0.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, CVE-2022-40152) | GHSA-3f7h-mf4q-vrm4 | — | 1 | 1 | `6.1.0`: vendor —, upstream `5.4.0`, `6.4.0` |
+| `sbom_6_2_2.cdx.json` | 1 (1 medium) | CVE-2022-40152 | 6.5 medium (3.1, CVE-2022-40152) | GHSA-3f7h-mf4q-vrm4 | RHLW-2026-36d9ed0bb47c794f | 1 | 1 | `6.2.2`: vendor `6.2.2.rhlw-00004`, upstream `5.4.0`, `6.4.0` |
 | `sbom_6_2_2_rhlw_00004.cdx.json` | 0 | — | | | | | | |
 | `sbom_6_4_0.cdx.json` | 0 | — | | | | | | |
 
@@ -143,7 +142,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Package details — affected CVEs with remediation
 
-| Package | CVE | CVSS (base_score) | Vendor (Lightwell) | Upstream |
+| Package | CVE | CVSS | Vendor (Lightwell) | Upstream |
 |---|---|---|---|---|
 | `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.2` | CVE-2022-40152 | 6.5 medium | — | `5.4.0`, `6.4.0` |
 | `pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3` | CVE-2022-40152 | 6.5 medium | `5.0.3.rhlw-00001` | `5.4.0`, `6.4.0` |
@@ -158,9 +157,9 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Vulnerability details
 
-| CVE | base_score | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+| CVE | Severity | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
 |---|---|---|---|---|
-| CVE-2022-40152 | 6.5 medium | CVE-2022-40152 (CVE record), GHSA-3f7h-mf4q-vrm4 (OSV) | RHLW-2026-36d9ed0bb47c794f, RHLW-2026-403d1e66c95ef9bb, RHLW-2026-dd8ed0b211be109b | `sbom_5_0_2.cdx.json` affected<br>`sbom_5_0_3.cdx.json` affected<br>`sbom_5_0_3_rhlw_00001.cdx.json` fixed<br>`sbom_6_0_2.cdx.json` affected<br>`sbom_6_0_3.cdx.json` affected<br>`sbom_6_0_3_rhlw_00001.cdx.json` fixed<br>`sbom_6_1_0.cdx.json` affected<br>`sbom_6_2_2.cdx.json` affected<br>`sbom_6_2_2_rhlw_00004.cdx.json` fixed |
+| CVE-2022-40152 | 6.5 medium (3.1, CVE-2022-40152) | CVE-2022-40152 (CVE record), GHSA-3f7h-mf4q-vrm4 (OSV) | RHLW-2026-36d9ed0bb47c794f, RHLW-2026-403d1e66c95ef9bb, RHLW-2026-dd8ed0b211be109b | `sbom_5_0_2.cdx.json` affected<br>`sbom_5_0_3.cdx.json` affected<br>`sbom_5_0_3_rhlw_00001.cdx.json` fixed<br>`sbom_6_0_2.cdx.json` affected<br>`sbom_6_0_3.cdx.json` affected<br>`sbom_6_0_3_rhlw_00001.cdx.json` fixed<br>`sbom_6_1_0.cdx.json` affected<br>`sbom_6_2_2.cdx.json` affected<br>`sbom_6_2_2_rhlw_00004.cdx.json` fixed |
 
 ### Remediation report (all SBOMs selected)
 

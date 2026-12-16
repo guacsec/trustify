@@ -75,7 +75,9 @@
           "CVE-2026-64607": {
             "status": "affected",
             "lw_fixed": [
-              "5.6.1.rhlw-00012"
+              "5.6.1.rhlw-00012",
+              "5.6.1.rhlw-00026",
+              "5.6.1.rhlw-00027"
             ],
             "upstream_fixed": [
               "5.6.3"
@@ -84,7 +86,8 @@
           "CVE-2026-71290": {
             "status": "affected",
             "lw_fixed": [
-              "5.6.1.rhlw-00026"
+              "5.6.1.rhlw-00026",
+              "5.6.1.rhlw-00027"
             ],
             "upstream_fixed": [
               "5.6.4"
@@ -110,6 +113,7 @@
                 "CVE-2026-71290"
               ],
               "carries": [
+                "CVE-2026-64607",
                 "CVE-2026-71290"
               ]
             }
@@ -125,7 +129,8 @@
           "CVE-2026-71290": {
             "status": "affected",
             "lw_fixed": [
-              "5.6.1.rhlw-00026"
+              "5.6.1.rhlw-00026",
+              "5.6.1.rhlw-00027"
             ],
             "upstream_fixed": [
               "5.6.4"
@@ -501,7 +506,9 @@
             "fixes": {
               "httpclient5-5_6_1": {
                 "vendor": [
-                  "5.6.1.rhlw-00012"
+                  "5.6.1.rhlw-00012",
+                  "5.6.1.rhlw-00026",
+                  "5.6.1.rhlw-00027"
                 ],
                 "upstream": [
                   "5.6.3"
@@ -527,7 +534,8 @@
             "fixes": {
               "httpclient5-5_6_1": {
                 "vendor": [
-                  "5.6.1.rhlw-00026"
+                  "5.6.1.rhlw-00026",
+                  "5.6.1.rhlw-00027"
                 ],
                 "upstream": [
                   "5.6.4"
@@ -566,7 +574,8 @@
             "fixes": {
               "httpclient5-5_6_1_rhlw_00012": {
                 "vendor": [
-                  "5.6.1.rhlw-00026"
+                  "5.6.1.rhlw-00026",
+                  "5.6.1.rhlw-00027"
                 ],
                 "upstream": [
                   "5.6.4"
@@ -758,7 +767,9 @@
           "severity": "medium",
           "score": 5.3,
           "vendor": [
-            "5.6.1.rhlw-00012"
+            "5.6.1.rhlw-00012",
+            "5.6.1.rhlw-00026",
+            "5.6.1.rhlw-00027"
           ],
           "upstream": [
             "5.6.3"
@@ -769,7 +780,8 @@
           "severity": "critical",
           "score": 9.1,
           "vendor": [
-            "5.6.1.rhlw-00026"
+            "5.6.1.rhlw-00026",
+            "5.6.1.rhlw-00027"
           ],
           "upstream": [
             "5.6.4"
@@ -782,7 +794,8 @@
           "severity": "critical",
           "score": 9.1,
           "vendor": [
-            "5.6.1.rhlw-00026"
+            "5.6.1.rhlw-00026",
+            "5.6.1.rhlw-00027"
           ],
           "upstream": [
             "5.6.4"
@@ -820,6 +833,11 @@
           "version": "3.1"
         },
         "severity": "medium",
+        "selected": {
+          "score": 5.3,
+          "version": "3.1",
+          "source": "CVE-2026-64607"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-64607",
@@ -903,6 +921,11 @@
           "version": "3.1"
         },
         "severity": "critical",
+        "selected": {
+          "score": 9.1,
+          "version": "3.1",
+          "source": "CVE-2026-71290"
+        },
         "scores": [
           {
             "advisory": "CVE-2026-71290",
