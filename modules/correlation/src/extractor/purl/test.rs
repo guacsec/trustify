@@ -2109,10 +2109,22 @@ pub(crate) async fn assert_independent_of_row_order(
         sorted_matches(actual.into_iter().flatten().collect()),
         expected
     );
-    let spilled = advisory_matches::matching_with_node_budget(advisory_id, 0, tx)
-        .await?
-        .try_collect::<Vec<_>>()
-        .await?;
+    let spilled = advisory_matches::matching(
+        advisory_id,
+        crate::service::tuning::AdvisoryMatchConfig {
+            node_bytes: 0,
+            fetch_rows: std::num::NonZeroUsize::MIN,
+            version_cache_bytes: 0,
+            claim_cache_bytes: 0,
+            claim_index_bytes: 0,
+            range_index_bytes: 0,
+            package_index_bytes: 0,
+        },
+        tx,
+    )
+    .await?
+    .try_collect::<Vec<_>>()
+    .await?;
     assert_eq!(
         sorted_matches(spilled.into_iter().flatten().collect()),
         expected
@@ -2271,10 +2283,11 @@ impl Extractor for FailAfterAdvisoryWrite {
         Ok(Vec::new())
     }
 
-    async fn match_advisory<'a>(
+    async fn match_advisory_configured<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         use futures_util::StreamExt;
         use sea_orm::PaginatorTrait;
@@ -2322,7 +2335,12 @@ async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::R
     ctx.db
         .execute_unprepared("UPDATE correlation_extraction_queue SET retry_at = clock_timestamp()")
         .await?;
-    let bounded = extractors().with_match_batch(1);
+    let bounded = extractors().with_advisory_config(
+        Default::default(),
+        crate::service::tuning::AdvisoryWriteConfig {
+            batch_bytes: std::num::NonZeroUsize::MIN,
+        },
+    );
     assert!(extraction::run_step(&db, &bounded, &config).await?);
     let mut bounded_ids = count
         .clone()
@@ -2368,10 +2386,11 @@ impl Extractor for DeleteSbomBetweenBatches {
         Ok(Vec::new())
     }
 
-    async fn match_advisory<'a>(
+    async fn match_advisory_configured<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         use sea_orm::PaginatorTrait;
 

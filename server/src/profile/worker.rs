@@ -9,7 +9,9 @@ use trustify_common::{
 use trustify_infrastructure::{Infrastructure, InfrastructureConfig, InitContext};
 use trustify_module_correlation::{
     extractor::worker::run_extraction_workers,
-    service::tuning::{DEFAULT_MATCH_BATCH, WorkerConfig, parse_work_mem},
+    service::tuning::{
+        AdvisoryMatchConfig, AdvisoryWriteConfig, DEFAULT_MATCH_BATCH, WorkerConfig, parse_work_mem,
+    },
 };
 use trustify_module_notification::config::NotificationConfig;
 
@@ -28,10 +30,9 @@ pub struct CorrelationWorkerArgs {
     #[arg(long, env = "TRUSTD_CORRELATION_WORKERS", default_value = "1", value_parser = parse_concurrency)]
     pub correlation_workers: NonZeroUsize,
 
-    /// The number of matches of an SBOM held in memory before their evidence is written.
+    /// The number of advisory or SBOM matches held before writing evidence.
     ///
-    /// Bounds the memory of extracting an SBOM. The matches of a node are written together, so a
-    /// node with more matches exceeds it.
+    /// A single node can exceed this target.
     #[arg(
         long,
         env = "TRUSTD_CORRELATION_MATCH_BATCH",
@@ -39,6 +40,73 @@ pub struct CorrelationWorkerArgs {
         value_parser = parse_match_batch
     )]
     pub correlation_match_batch: usize,
+
+    #[command(flatten)]
+    advisory_matching: AdvisoryMatchingArgs,
+
+    #[command(flatten)]
+    advisory_writing: AdvisoryWritingArgs,
+}
+
+/// Resource settings for matching an advisory.
+#[derive(clap::Args, Debug, Clone)]
+struct AdvisoryMatchingArgs {
+    /// Rows fetched per advisory cursor page.
+    #[arg(long = "correlation-advisory-fetch-rows", env = "TRUSTD_CORRELATION_ADVISORY_FETCH_ROWS", default_value = "1000", value_parser = parse_advisory_fetch_rows)]
+    fetch_rows: NonZeroUsize,
+
+    /// Budget for cached version matches per advisory. Zero disables the cache.
+    #[arg(long = "correlation-advisory-version-cache", env = "TRUSTD_CORRELATION_ADVISORY_VERSION_CACHE", default_value = "12MiB", value_parser = parse_advisory_bytes)]
+    version_cache: usize,
+
+    /// Budget for cached claims per advisory. Zero disables the cache.
+    #[arg(long = "correlation-advisory-claim-cache", env = "TRUSTD_CORRELATION_ADVISORY_CLAIM_CACHE", default_value = "4MiB", value_parser = parse_advisory_bytes)]
+    claim_cache: usize,
+
+    /// Estimated per-node budget before resolving matches one vulnerability at a time.
+    #[arg(long = "correlation-advisory-node-budget", env = "TRUSTD_CORRELATION_ADVISORY_NODE_BUDGET", default_value = "24MiB", value_parser = parse_advisory_nonzero_bytes)]
+    node_budget: NonZeroUsize,
+
+    /// Budget for the in-memory claim spool index. Zero uses the disk index.
+    #[arg(long = "correlation-advisory-claim-spool-index", env = "TRUSTD_CORRELATION_ADVISORY_CLAIM_SPOOL_INDEX", default_value = "6MiB", value_parser = parse_advisory_bytes)]
+    claim_spool_index: usize,
+
+    /// Budget for the in-memory range spool index. Zero uses the disk index.
+    #[arg(long = "correlation-advisory-range-spool-index", env = "TRUSTD_CORRELATION_ADVISORY_RANGE_SPOOL_INDEX", default_value = "1MiB", value_parser = parse_advisory_bytes)]
+    range_spool_index: usize,
+
+    /// Budget for the in-memory package spool index. Zero uses the disk index.
+    #[arg(long = "correlation-advisory-package-spool-index", env = "TRUSTD_CORRELATION_ADVISORY_PACKAGE_SPOOL_INDEX", default_value = "1MiB", value_parser = parse_advisory_bytes)]
+    package_spool_index: usize,
+}
+
+/// Resource settings for writing advisory evidence.
+#[derive(clap::Args, Debug, Clone)]
+struct AdvisoryWritingArgs {
+    /// Estimated buffered evidence before flushing an advisory write batch.
+    #[arg(long = "correlation-advisory-write-batch", env = "TRUSTD_CORRELATION_ADVISORY_WRITE_BATCH", default_value = "16MiB", value_parser = parse_advisory_nonzero_bytes)]
+    batch_bytes: NonZeroUsize,
+}
+
+fn parse_advisory_bytes(value: &str) -> Result<usize, String> {
+    let bytes = value.parse::<ByteSize>()?.as_u64();
+    if bytes > isize::MAX as u64 {
+        return Err("byte budget exceeds the addressable allocation size".into());
+    }
+    Ok(bytes as usize)
+}
+
+fn parse_advisory_nonzero_bytes(value: &str) -> Result<NonZeroUsize, String> {
+    NonZeroUsize::new(parse_advisory_bytes(value)?)
+        .ok_or_else(|| "must be at least one byte".into())
+}
+
+fn parse_advisory_fetch_rows(value: &str) -> Result<NonZeroUsize, String> {
+    let rows = value
+        .parse::<NonZeroUsize>()
+        .map_err(|error| error.to_string())?;
+    i64::try_from(rows.get()).map_err(|error| error.to_string())?;
+    Ok(rows)
 }
 
 /// Parse the matches held before writing, at least one.
@@ -56,6 +124,18 @@ impl From<CorrelationWorkerArgs> for WorkerConfig {
             workers: args.correlation_workers,
             work_mem: args.correlation_work_mem,
             match_batch: args.correlation_match_batch,
+            advisory_match: AdvisoryMatchConfig {
+                fetch_rows: args.advisory_matching.fetch_rows,
+                version_cache_bytes: args.advisory_matching.version_cache,
+                claim_cache_bytes: args.advisory_matching.claim_cache,
+                node_bytes: args.advisory_matching.node_budget.get(),
+                claim_index_bytes: args.advisory_matching.claim_spool_index,
+                range_index_bytes: args.advisory_matching.range_spool_index,
+                package_index_bytes: args.advisory_matching.package_spool_index,
+            },
+            advisory_write: AdvisoryWriteConfig {
+                batch_bytes: args.advisory_writing.batch_bytes,
+            },
         }
     }
 }
@@ -216,6 +296,64 @@ mod test {
     use test_context::test_context;
     use trustify_test_context::TrustifyContext;
 
+    #[test]
+    fn advisory_worker_settings() -> anyhow::Result<()> {
+        let command = || CorrelationWorkerArgs::augment_args(Command::new("cmd"));
+        let defaults: WorkerConfig =
+            CorrelationWorkerArgs::from_arg_matches(&command().try_get_matches_from(["cmd"])?)?
+                .into();
+        assert_eq!(defaults.advisory_match, AdvisoryMatchConfig::default());
+        assert_eq!(defaults.advisory_write, AdvisoryWriteConfig::default());
+
+        let options = [
+            ("fetch-rows", "FETCH_ROWS", "7"),
+            ("version-cache", "VERSION_CACHE", "0"),
+            ("claim-cache", "CLAIM_CACHE", "2MiB"),
+            ("node-budget", "NODE_BUDGET", "3MiB"),
+            ("claim-spool-index", "CLAIM_SPOOL_INDEX", "4MiB"),
+            ("range-spool-index", "RANGE_SPOOL_INDEX", "0"),
+            ("package-spool-index", "PACKAGE_SPOOL_INDEX", "5MiB"),
+            ("write-batch", "WRITE_BATCH", "6MiB"),
+        ];
+        let schema = command();
+        let mut args = vec!["cmd".to_string()];
+        for (flag, env, value) in options {
+            let flag = format!("correlation-advisory-{flag}");
+            let argument = schema
+                .get_arguments()
+                .find(|arg| arg.get_long() == Some(&flag))
+                .unwrap();
+            assert_eq!(
+                argument.get_env().unwrap(),
+                format!("TRUSTD_CORRELATION_ADVISORY_{env}").as_str()
+            );
+            args.extend([format!("--{flag}"), value.to_string()]);
+        }
+        let config: WorkerConfig =
+            CorrelationWorkerArgs::from_arg_matches(&command().try_get_matches_from(args)?)?.into();
+        assert_eq!(
+            config.advisory_match,
+            AdvisoryMatchConfig {
+                fetch_rows: NonZeroUsize::new(7).unwrap(),
+                version_cache_bytes: 0,
+                claim_cache_bytes: 2 * 1024 * 1024,
+                node_bytes: 3 * 1024 * 1024,
+                claim_index_bytes: 4 * 1024 * 1024,
+                range_index_bytes: 0,
+                package_index_bytes: 5 * 1024 * 1024,
+            }
+        );
+        assert_eq!(config.advisory_write.batch_bytes.get(), 6 * 1024 * 1024);
+        for flag in ["fetch-rows", "node-budget", "write-batch"] {
+            assert!(
+                command()
+                    .try_get_matches_from(["cmd", &format!("--correlation-advisory-{flag}"), "0"])
+                    .is_err()
+            );
+        }
+        Ok(())
+    }
+
     /// Zero workers mean one per available CPU.
     #[test]
     fn workers_per_cpu() -> anyhow::Result<()> {
@@ -256,6 +394,7 @@ mod test {
                 workers: NonZeroUsize::new(3).ok_or_else(|| anyhow::anyhow!("zero"))?,
                 work_mem: None,
                 match_batch: DEFAULT_MATCH_BATCH,
+                ..Default::default()
             }
         );
         assert_eq!(init.tasks().len(), 1);

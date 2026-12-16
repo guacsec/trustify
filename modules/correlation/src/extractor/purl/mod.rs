@@ -735,13 +735,23 @@ impl Extractor for PurlExtractor {
         match_batched(components, BATCH, Cursor::before_rules(), sink, tx).await
     }
 
-    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
     async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
     ) -> Result<AdvisoryMatches<'a>, Error> {
-        advisory_matches::matching(advisory_id, tx).await
+        self.match_advisory_configured(advisory_id, tx, Default::default())
+            .await
+    }
+
+    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        advisory_matches::matching(advisory_id, config, tx).await
     }
 }
 

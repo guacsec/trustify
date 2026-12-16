@@ -18,6 +18,7 @@ pub(super) struct Spool<T> {
     index: File,
     data: File,
     index_cache: Option<Vec<Record>>,
+    index_limit: usize,
     count: usize,
     offset: u64,
     buffer: Vec<u8>,
@@ -29,7 +30,8 @@ impl<T: Serialize + DeserializeOwned> Spool<T> {
         Ok(Self {
             index: tempfile::tempfile()?,
             data: tempfile::tempfile()?,
-            index_cache: Some(Vec::with_capacity(index_bytes / size_of::<Record>())),
+            index_cache: Some(Vec::new()),
+            index_limit: index_bytes / size_of::<Record>(),
             count: 0,
             offset: 0,
             buffer: Vec::new(),
@@ -53,11 +55,19 @@ impl<T: Serialize + DeserializeOwned> Spool<T> {
         bytes[16..24].copy_from_slice(&self.offset.to_le_bytes());
         bytes[24..].copy_from_slice(&length.to_le_bytes());
         self.index.write_all(&bytes)?;
-        if let Some(cache) = &mut self.index_cache {
-            if cache.len() < cache.capacity() {
+        if let Some(mut cache) = self.index_cache.take()
+            && cache.len() < self.index_limit
+        {
+            let target = cache
+                .capacity()
+                .saturating_mul(2)
+                .max(64)
+                .min(self.index_limit);
+            if cache.len() < cache.capacity()
+                || cache.try_reserve_exact(target - cache.len()).is_ok()
+            {
                 cache.push(record);
-            } else {
-                self.index_cache = None;
+                self.index_cache = Some(cache);
             }
         }
         self.offset += length;

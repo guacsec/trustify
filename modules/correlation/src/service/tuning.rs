@@ -13,6 +13,46 @@ const MAX_WORK_MEM: ByteSize = ByteSize::kib(i32::MAX as u64);
 /// The default of [`WorkerConfig::match_batch`].
 pub const DEFAULT_MATCH_BATCH: usize = 100_000;
 
+/// Resource budgets for matching an advisory against SBOM nodes. Byte budgets are per task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdvisoryMatchConfig {
+    pub fetch_rows: NonZeroUsize,
+    pub version_cache_bytes: usize,
+    pub claim_cache_bytes: usize,
+    pub node_bytes: usize,
+    pub claim_index_bytes: usize,
+    pub range_index_bytes: usize,
+    pub package_index_bytes: usize,
+}
+
+impl Default for AdvisoryMatchConfig {
+    fn default() -> Self {
+        Self {
+            fetch_rows: NonZeroUsize::new(1_000).unwrap(),
+            version_cache_bytes: 12 * 1024 * 1024,
+            claim_cache_bytes: 4 * 1024 * 1024,
+            node_bytes: 24 * 1024 * 1024,
+            claim_index_bytes: 6 * 1024 * 1024,
+            range_index_bytes: 1024 * 1024,
+            package_index_bytes: 1024 * 1024,
+        }
+    }
+}
+
+/// Buffering threshold for writing advisory evidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdvisoryWriteConfig {
+    pub batch_bytes: NonZeroUsize,
+}
+
+impl Default for AdvisoryWriteConfig {
+    fn default() -> Self {
+        Self {
+            batch_bytes: NonZeroUsize::new(16 * 1024 * 1024).unwrap(),
+        }
+    }
+}
+
 /// Settings of the correlation worker.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkerConfig {
@@ -29,6 +69,8 @@ pub struct WorkerConfig {
     /// The matches of a node are written together, so a node with more matches (e.g. the kernel of
     /// a RHEL SBOM) exceeds it.
     pub match_batch: usize,
+    pub advisory_match: AdvisoryMatchConfig,
+    pub advisory_write: AdvisoryWriteConfig,
 }
 
 impl Default for WorkerConfig {
@@ -37,6 +79,8 @@ impl Default for WorkerConfig {
             workers: NonZeroUsize::MIN,
             work_mem: None,
             match_batch: DEFAULT_MATCH_BATCH,
+            advisory_match: AdvisoryMatchConfig::default(),
+            advisory_write: AdvisoryWriteConfig::default(),
         }
     }
 }

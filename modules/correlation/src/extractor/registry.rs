@@ -16,7 +16,7 @@ use crate::{
     model::{ConfidenceReason, IdentifierKind, IdentifierRef},
     service::{
         freshness::{lock_revision, lock_sboms},
-        tuning::DEFAULT_MATCH_BATCH,
+        tuning::{AdvisoryMatchConfig, AdvisoryWriteConfig, DEFAULT_MATCH_BATCH},
     },
 };
 use futures_util::TryStreamExt;
@@ -30,9 +30,6 @@ use std::{
 use tracing::{Span, field, info_span, instrument};
 use trustify_common::purl::Purl;
 use uuid::Uuid;
-
-// Leave space for matching and for the writer's temporary copies of a batch.
-const ADVISORY_BATCH_BYTES: usize = 16 * 1024 * 1024;
 
 /// Receives the progress of extracting an SBOM.
 #[async_trait::async_trait]
@@ -54,6 +51,8 @@ pub struct Extractors {
     chunk: usize,
     /// The number of matches held before writing evidence.
     match_batch: usize,
+    advisory_match: AdvisoryMatchConfig,
+    advisory_write: AdvisoryWriteConfig,
     /// The connection to store the details of evidence with, outside the extraction's
     /// transaction, see [`Target::details`].
     details: Option<DatabaseConnection>,
@@ -78,6 +77,8 @@ impl Extractors {
             extractors,
             chunk: CHUNK,
             match_batch: DEFAULT_MATCH_BATCH,
+            advisory_match: AdvisoryMatchConfig::default(),
+            advisory_write: AdvisoryWriteConfig::default(),
             details: None,
         }
     }
@@ -86,6 +87,17 @@ impl Extractors {
     #[cfg(test)]
     pub fn with_chunk(self, chunk: usize) -> Self {
         Self { chunk, ..self }
+    }
+
+    /// Set the advisory matcher and writer resource budgets.
+    pub fn with_advisory_config(
+        mut self,
+        matching: AdvisoryMatchConfig,
+        writing: AdvisoryWriteConfig,
+    ) -> Self {
+        self.advisory_match = matching;
+        self.advisory_write = writing;
+        self
     }
 
     /// Write evidence once about `match_batch` matches are held, see
@@ -224,7 +236,9 @@ impl Extractors {
         lock_revision(tx).await?;
         let mut streams = Vec::new();
         for extractor in &self.extractors {
-            let mut stream = extractor.match_advisory(advisory_id, tx).await?;
+            let mut stream = extractor
+                .match_advisory_configured(advisory_id, tx, self.advisory_match)
+                .await?;
             let next = next_advisory_node(&mut stream).await?;
             streams.push((stream, next));
         }
@@ -257,7 +271,9 @@ impl Extractors {
                 .flatten()
                 .map(advisory_match_bytes)
                 .sum::<usize>();
-            if !batch.is_empty() && batch_bytes.saturating_add(node_bytes) > ADVISORY_BATCH_BYTES {
+            if !batch.is_empty()
+                && batch_bytes.saturating_add(node_bytes) > self.advisory_write.batch_bytes.get()
+            {
                 total +=
                     write_advisory_batch(take(&mut batch), &mut last_locked, &mut scoper, target)
                         .await?;
@@ -285,7 +301,7 @@ impl Extractors {
             );
             batch_bytes += node_bytes;
             peak_batch_bytes = peak_batch_bytes.max(batch_bytes);
-            if node_bytes > ADVISORY_BATCH_BYTES {
+            if node_bytes > self.advisory_write.batch_bytes.get() {
                 // Evidence identity includes the vulnerability. Preserve the order of assertions
                 // within each vulnerability so evidence and context merging keep their tie order.
                 let mut groups = BTreeMap::<_, Vec<_>>::new();

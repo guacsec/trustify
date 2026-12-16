@@ -144,11 +144,21 @@ impl Extractor for DigestExtractor {
     }
 
     /// Look up SBOM checksums by value, then compare normalized algorithms.
-    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
     async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        self.match_advisory_configured(advisory_id, tx, Default::default())
+            .await
+    }
+
+    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        config: crate::service::tuning::AdvisoryMatchConfig,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         let hashes = advisory_vulnerability_hash::Entity::find()
             .filter(advisory_vulnerability_hash::Column::AdvisoryId.eq(advisory_id))
@@ -169,6 +179,7 @@ impl Extractor for DigestExtractor {
             ),
             |row: &sbom_node_checksum::Model| (row.sbom_id, &row.node_id),
             tx,
+            config.fetch_rows,
         )
         .await?;
         Ok(Box::pin(rows.map_ok(move |checksums| {

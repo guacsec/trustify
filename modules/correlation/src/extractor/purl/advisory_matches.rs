@@ -6,7 +6,10 @@ use super::{
     advisory_targets, group, group_prepared, map_status, purl_status, purl_status_matches,
     qualified_purl, rules, sources, sql,
 };
-use crate::extractor::{NodeMatch, advisory_cursor::matching_nodes};
+use crate::{
+    extractor::{NodeMatch, advisory_cursor::matching_nodes},
+    service::tuning::AdvisoryMatchConfig,
+};
 use futures_util::{
     TryStreamExt,
     stream::{self, BoxStream},
@@ -18,15 +21,6 @@ use std::{
     sync::Arc,
 };
 
-/// One cache for each advisory stream. Charge shared allocations to each entry that references
-/// them so eviction cannot hide the cost of retained data.
-const CACHE_BYTES: usize = 12 * 1024 * 1024;
-const CLAIM_CACHE_BYTES: usize = 4 * 1024 * 1024;
-const NODE_BYTES: usize = 24 * 1024 * 1024;
-const CLAIM_INDEX_BYTES: usize = 6 * 1024 * 1024;
-const RANGE_INDEX_BYTES: usize = 1024 * 1024;
-const PACKAGE_INDEX_BYTES: usize = 1024 * 1024;
-
 #[derive(FromQueryResult)]
 struct Target {
     sbom_id: Uuid,
@@ -37,14 +31,7 @@ struct Target {
 
 pub(super) async fn matching(
     advisory_id: Uuid,
-    tx: &DatabaseTransaction,
-) -> Result<AdvisoryMatches<'_>, Error> {
-    matching_with_node_budget(advisory_id, NODE_BYTES, tx).await
-}
-
-pub(super) async fn matching_with_node_budget(
-    advisory_id: Uuid,
-    node_budget: usize,
+    config: AdvisoryMatchConfig,
     tx: &DatabaseTransaction,
 ) -> Result<AdvisoryMatches<'_>, Error> {
     if purl_status::Entity::find()
@@ -99,7 +86,7 @@ pub(super) async fn matching_with_node_budget(
     ))
     .await?;
 
-    let cache = VersionCache::load(advisory_id, &table, tx).await?;
+    let cache = VersionCache::load(advisory_id, &table, tx, config).await?;
     let targets = advisory_targets(&Alias::new(&table));
     let (query, values) = targets.build(PostgresQueryBuilder);
     let targets = matching_nodes(
@@ -107,6 +94,7 @@ pub(super) async fn matching_with_node_budget(
         Statement::from_sql_and_values(DbBackend::Postgres, query, values),
         |row: &Target| (row.sbom_id, &row.node_id),
         tx,
+        config.fetch_rows,
     )
     .await?;
     let initial = (targets, rules, table, cache, None);
@@ -134,7 +122,7 @@ pub(super) async fn matching_with_node_budget(
                     .await?;
                     return Ok(None);
                 };
-                match match_node(rows, &mut cache, &table, &rules, node_budget, tx).await? {
+                match match_node(rows, &mut cache, &table, &rules, tx).await? {
                     NodeMatches::Complete(matches) => {
                         return Ok(Some((matches, (targets, rules, table, cache, spill))));
                     }
@@ -153,6 +141,7 @@ struct VersionCache {
     packages: Spool<PackageRow>,
     advisory_id: Uuid,
     publisher: Option<Arc<str>>,
+    config: AdvisoryMatchConfig,
 }
 
 struct BudgetCache<T> {
@@ -195,10 +184,15 @@ struct PreparedClaim {
 }
 
 impl VersionCache {
-    async fn load(advisory_id: Uuid, table: &str, tx: &DatabaseTransaction) -> Result<Self, Error> {
-        let mut ranges = Spool::new(RANGE_INDEX_BYTES)?;
-        let mut claims = Spool::new(CLAIM_INDEX_BYTES)?;
-        let mut packages = Spool::new(PACKAGE_INDEX_BYTES)?;
+    async fn load(
+        advisory_id: Uuid,
+        table: &str,
+        tx: &DatabaseTransaction,
+        config: AdvisoryMatchConfig,
+    ) -> Result<Self, Error> {
+        let mut ranges = Spool::new(config.range_index_bytes)?;
+        let mut claims = Spool::new(config.claim_index_bytes)?;
+        let mut packages = Spool::new(config.package_index_bytes)?;
         let query = PurlStatusMatch::find_by_statement(sql(
             &format!(
                 "SELECT * FROM (
@@ -208,7 +202,7 @@ impl VersionCache {
                  ) bounded
                  WHERE expanded <= $1 ORDER BY versioned_purl_id"
             ),
-            [((NODE_BYTES / size_of::<PreparedClaim>()) as i64).into()],
+            [((config.node_bytes / size_of::<PreparedClaim>()) as i64).into()],
         ));
         let mut rows = query.stream(tx).await?;
         while let Some(row) = rows.try_next().await? {
@@ -262,6 +256,7 @@ impl VersionCache {
             packages,
             advisory_id,
             publisher,
+            config,
         })
     }
 
@@ -313,7 +308,7 @@ impl VersionCache {
                 for row in candidates {
                     let size = row_bytes(&row);
                     bytes += size;
-                    if bytes > NODE_BYTES {
+                    if bytes > self.config.node_bytes {
                         return Ok(None);
                     }
                     cache_bytes += size_of::<PreparedClaim>();
@@ -327,8 +322,12 @@ impl VersionCache {
             }
         }
         let rows: Arc<[PreparedClaim]> = rows.into();
-        self.versions
-            .insert(version, rows.clone(), cache_bytes, CACHE_BYTES);
+        self.versions.insert(
+            version,
+            rows.clone(),
+            cache_bytes,
+            self.config.version_cache_bytes,
+        );
         Ok(Some(rows))
     }
 
@@ -367,7 +366,7 @@ impl VersionCache {
                     id,
                     claim.clone(),
                     stated_bytes(&claim) + 128,
-                    CLAIM_CACHE_BYTES,
+                    self.config.claim_cache_bytes,
                 );
                 result.insert(id, claim);
             }
@@ -453,7 +452,6 @@ async fn match_node<'a>(
     cache: &mut VersionCache,
     table: &str,
     rules: &[Box<dyn RangeRule>],
-    node_budget: usize,
     tx: &'a DatabaseTransaction,
 ) -> Result<NodeMatches<'a>, Error> {
     let Some(first) = rows.first() else {
@@ -478,7 +476,7 @@ async fn match_node<'a>(
         let qualifiers = qualified_purl::Qualifiers(qualifiers.clone());
         let Some(claims) = cache.get(*version)? else {
             drop(by_vulnerability);
-            return spill_node(node, &keys, table, tx)
+            return spill_node(node, &keys, table, tx, cache.config)
                 .await
                 .map(NodeMatches::Spilled);
         };
@@ -486,10 +484,10 @@ async fn match_node<'a>(
             let row = &claim.row;
             if row.qualifiers_match_for(&qualifiers) {
                 bytes += claim.bytes;
-                if bytes > node_budget {
+                if bytes > cache.config.node_bytes {
                     drop(by_vulnerability);
                     drop(claims);
-                    return spill_node(node, &keys, table, tx)
+                    return spill_node(node, &keys, table, tx, cache.config)
                         .await
                         .map(NodeMatches::Spilled);
                 }
@@ -546,6 +544,7 @@ async fn spill_node<'a>(
     keys: &BTreeSet<super::Key>,
     table: &str,
     tx: &'a DatabaseTransaction,
+    config: AdvisoryMatchConfig,
 ) -> Result<SpilledNode<'a>, Error> {
     let keys = keys
         .iter()
@@ -575,6 +574,7 @@ async fn spill_node<'a>(
         statement,
         |row: &SpillMatch| (row.sbom_id, &row.node_id),
         tx,
+        config.fetch_rows,
     )
     .await?;
     Ok(SpilledNode { node, rows })

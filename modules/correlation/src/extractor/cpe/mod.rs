@@ -347,11 +347,21 @@ WHERE {MATCH_CONDITION}
     ///
     /// Both directions must produce the same matches (and so the same evidence IDs), which is why
     /// they share `MATCH_CONDITION`.
-    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
     async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        self.match_advisory_configured(advisory_id, tx, Default::default())
+            .await
+    }
+
+    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        config: crate::service::tuning::AdvisoryMatchConfig,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         let stated = AssertionRow::find_by_statement(trustify_common::db::sql(
             &format!(
@@ -385,6 +395,7 @@ WHERE a.advisory_id = $1 AND {MATCH_CONDITION}
             ),
             |row: &NodeRow| (row.sbom_id, &row.node_id),
             tx,
+            config.fetch_rows,
         )
         .await?;
         Ok(Box::pin(rows.and_then(move |rows| {

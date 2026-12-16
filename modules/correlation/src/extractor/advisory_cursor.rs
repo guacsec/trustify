@@ -1,11 +1,9 @@
 use crate::error::Error;
 use futures_util::{stream, stream::BoxStream};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, FromQueryResult, Statement};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, num::NonZeroUsize};
 use trustify_common::db::sql;
 use uuid::Uuid;
-
-const FETCH_SIZE: usize = 1000;
 
 /// Fetch complete nodes from a transaction-local cursor. Between fetches the
 /// caller can run additional queries or write evidence on the same connection.
@@ -16,6 +14,7 @@ pub(super) async fn matching_nodes<'a, Row>(
     mut query: Statement,
     node: fn(&Row) -> (Uuid, &str),
     tx: &'a DatabaseTransaction,
+    fetch_rows: NonZeroUsize,
 ) -> Result<BoxStream<'a, Result<Vec<Row>, Error>>, Error>
 where
     Row: FromQueryResult + Send + 'a,
@@ -29,7 +28,8 @@ where
     );
     tx.execute_raw(query).await?;
 
-    let fetch = format!("FETCH {FETCH_SIZE} FROM {cursor}");
+    let fetch_size = fetch_rows.get();
+    let fetch = format!("FETCH {fetch_size} FROM {cursor}");
     let close = format!("CLOSE {cursor}");
     Ok(Box::pin(stream::try_unfold(
         (VecDeque::<Row>::new(), false, fetch, close, 0usize, 0usize),
@@ -39,7 +39,7 @@ where
                 if pending.is_empty() && !exhausted {
                     let page = Row::find_by_statement(sql(&fetch, [])).all(tx).await?;
                     rows += page.len();
-                    exhausted = page.len() < FETCH_SIZE;
+                    exhausted = page.len() < fetch_size;
                     if exhausted {
                         tx.execute_raw(sql(&close, [])).await?;
                     }
@@ -75,6 +75,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FETCH_SIZE: usize = 1000;
     use futures_util::TryStreamExt;
     use sea_orm::TransactionTrait;
     use test_context::test_context;
@@ -99,14 +101,27 @@ mod tests {
             [Uuid::new_v4().into(), (FETCH_SIZE as i32 + 1).into()],
         );
         let node: fn(&Row) -> (Uuid, &str) = |row| (row.sbom_id, &row.node_id);
-        let mut first = matching_nodes("test_advisory_cursor", query.clone(), node, &tx).await?;
+        let mut first = matching_nodes(
+            "test_advisory_cursor",
+            query.clone(),
+            node,
+            &tx,
+            NonZeroUsize::new(FETCH_SIZE).unwrap(),
+        )
+        .await?;
         assert!(first.try_next().await?.is_some());
         drop(first);
 
-        let second = matching_nodes("test_advisory_cursor", query, node, &tx)
-            .await?
-            .try_collect::<Vec<_>>()
-            .await?;
+        let second = matching_nodes(
+            "test_advisory_cursor",
+            query,
+            node,
+            &tx,
+            NonZeroUsize::new(FETCH_SIZE).unwrap(),
+        )
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
         assert_eq!(second.len(), FETCH_SIZE + 1);
         tx.commit().await?;
         Ok(())
@@ -126,6 +141,7 @@ mod tests {
             ),
             |row: &Row| (row.sbom_id, &row.node_id),
             &tx,
+            NonZeroUsize::new(FETCH_SIZE).unwrap(),
         )
         .await?;
         let first = nodes.try_next().await?.expect("first node");

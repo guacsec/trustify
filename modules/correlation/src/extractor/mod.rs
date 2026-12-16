@@ -220,4 +220,14 @@ pub trait Extractor: Send + Sync {
     ) -> Result<AdvisoryMatches<'a>, Error> {
         Ok(Box::pin(futures_util::stream::empty()))
     }
+
+    /// Find matches using the advisory worker's resource budgets.
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        self.match_advisory(advisory_id, tx).await
+    }
 }

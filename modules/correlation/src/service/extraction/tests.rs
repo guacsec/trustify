@@ -172,10 +172,11 @@ impl Extractor for FailingExtractor {
         Ok(vec![])
     }
 
-    async fn match_advisory<'a>(
+    async fn match_advisory_configured<'a>(
         &'a self,
         _: Uuid,
         tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         // This mutation must roll back with the failed extraction.
         tx.execute_unprepared("UPDATE correlation_extraction_state SET completed_revision = 99")
@@ -289,10 +290,11 @@ impl Extractor for PausedExtractor {
         Ok(vec![])
     }
 
-    async fn match_advisory<'a>(
+    async fn match_advisory_configured<'a>(
         &'a self,
         _: Uuid,
         _: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         self.0.wait().await;
         self.0.wait().await;

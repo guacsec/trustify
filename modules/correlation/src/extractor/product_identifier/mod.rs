@@ -205,11 +205,21 @@ impl Extractor for ProductIdentifierExtractor {
     }
 
     /// Look up an advisory's exact values and CSAF globs in one query per identifier type.
-    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
     async fn match_advisory<'a>(
         &'a self,
         advisory_id: Uuid,
         tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        self.match_advisory_configured(advisory_id, tx, Default::default())
+            .await
+    }
+
+    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        config: crate::service::tuning::AdvisoryMatchConfig,
     ) -> Result<AdvisoryMatches<'a>, Error> {
         let advisory_pids = advisory_vulnerability_product_identifier::Entity::find()
             .filter(advisory_vulnerability_product_identifier::Column::AdvisoryId.eq(advisory_id))
@@ -274,6 +284,7 @@ impl Extractor for ProductIdentifierExtractor {
                 .build(DbBackend::Postgres),
             |row: &sbom_node_product_identifier::Model| (row.sbom_id, &row.node_id),
             tx,
+            config.fetch_rows,
         )
         .await?;
         Ok(Box::pin(rows.map_ok(move |candidates| {

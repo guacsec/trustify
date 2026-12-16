@@ -44,6 +44,14 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `OIDC_ALLOW_HTTP` | Set to `true` to allow trusted plain-HTTP issuers in `trustd api`, including for authentication, Swagger UI, and Exploit Intelligence. For an HTTP issuer, signing keys must come from the same origin. Set to `false` to require HTTPS even in development mode. | `false` by default, `true` with `--devmode` or `--embedded-oidc` |
 | `TRUSTD_CORRELATION_WORKERS` | Concurrent background correlation tasks per API or worker process; `0` uses available CPU parallelism | `1` |
 | `TRUSTD_CORRELATION_MATCH_BATCH` | Target number of buffered matches per correlation task before writing advisory or SBOM evidence; must be > 0; a single node can exceed it | `100000` |
+| `TRUSTD_CORRELATION_ADVISORY_FETCH_ROWS` | Rows in each advisory cursor fetch | `1000` |
+| `TRUSTD_CORRELATION_ADVISORY_VERSION_CACHE` | Advisory version-match cache budget | `12MiB` |
+| `TRUSTD_CORRELATION_ADVISORY_CLAIM_CACHE` | Advisory claim cache budget | `4MiB` |
+| `TRUSTD_CORRELATION_ADVISORY_NODE_BUDGET` | Estimated per-node budget before resolving one vulnerability at a time | `24MiB` |
+| `TRUSTD_CORRELATION_ADVISORY_CLAIM_SPOOL_INDEX` | In-memory spool index budget for claims | `6MiB` |
+| `TRUSTD_CORRELATION_ADVISORY_RANGE_SPOOL_INDEX` | In-memory spool index budget for ranges | `1MiB` |
+| `TRUSTD_CORRELATION_ADVISORY_PACKAGE_SPOOL_INDEX` | In-memory spool index budget for packages | `1MiB` |
+| `TRUSTD_CORRELATION_ADVISORY_WRITE_BATCH` | Estimated evidence buffer before flushing an advisory write batch | `16MiB` |
 | `TRUSTD_CORRELATION_WORK_MEM` | Transaction-local PostgreSQL `work_mem` for correlation tasks (e.g. `256MiB`); unset uses the database setting; not a total worker memory limit |  |
 | `TRUSTD_AWS_USE_IMDS` | Opt into the AWS default credential chain for IMDS-only credentials (e.g. EC2); only the exact value `true` enables this |  |
 | `TRUSTD_CHANGE_LOG_RETENTION`            | Retention of the change log entries, which notify clients and wake up workers (humantime)| `1d`                                    |
@@ -182,6 +190,13 @@ setting or a strict memory cap: all matches for one node are written together.
 `TRUSTD_CORRELATION_WORK_MEM` applies PostgreSQL `work_mem` only for the duration
 of correlation transactions and does not cap the total memory used by a task or
 process.
+
+The advisory budgets apply independently to each active advisory task. Use
+`--correlation-advisory-*` on the API server or dedicated worker for the
+corresponding settings. Byte sizes accept values such as `8MiB`. Zero disables
+a cache or keeps a spool index on disk. The node and write budgets and cursor
+fetch count require positive values. Increasing the budgets can increase peak
+RAM, especially with multiple workers.
 
 ## TLS key-exchange groups
 
