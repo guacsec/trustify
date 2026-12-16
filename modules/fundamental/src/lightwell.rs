@@ -43,6 +43,26 @@ pub(crate) fn not_record_key_sql(column: &str) -> String {
     format!("{column} NOT LIKE '{RECORD_PREFIX}%'")
 }
 
+/// A SQL predicate on `column` matching exactly the given CVE IDs (`FALSE` when there are none).
+/// IDs that are not plain identifiers are skipped rather than quoted.
+pub(crate) fn id_in_sql<'a>(column: &str, ids: impl IntoIterator<Item = &'a str>) -> String {
+    let ids = ids
+        .into_iter()
+        .filter(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+        })
+        .map(|id| format!("'{id}'"))
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        "FALSE".to_string()
+    } else {
+        format!("{column} IN ({})", ids.join(", "))
+    }
+}
+
 /// One token of a normalized version.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Token {
@@ -272,35 +292,56 @@ impl Evidence {
         if base_purl_ids.is_empty() {
             return Ok(Self::default());
         }
+        Self::load_where(Some(base_purl_ids), db).await
+    }
 
-        let statuses = RecordStatusRow::find_by_statement(Statement::from_sql_and_values(
-            DbBackend::Postgres,
-            format!(
-                r#"
-                SELECT
-                    ps.advisory_id,
-                    ps.base_purl_id,
-                    s.slug AS status,
-                    vr.version_scheme_id,
-                    vr.low_version,
-                    vr.low_inclusive,
-                    vr.high_version,
-                    vr.high_inclusive
-                FROM purl_status ps
-                JOIN advisory a ON a.id = ps.advisory_id
-                JOIN status s ON s.id = ps.status_id
-                JOIN version_range vr ON vr.id = ps.version_range_id
-                WHERE ps.base_purl_id = ANY($1::uuid[])
-                  AND ps.vulnerability_id = a.identifier
-                  AND a.identifier LIKE '{RECORD_PREFIX}%'
-                  AND NOT a.deprecated
-                  AND a.withdrawn IS NULL
-                "#
-            ),
-            [base_purl_ids.to_vec().into()],
-        ))
-        .all(db)
-        .await?;
+    /// Load the evidence of every active Lightwell record in the catalog, with the same
+    /// eligibility as [`Self::load`].
+    pub(crate) async fn load_all<C: ConnectionTrait>(db: &C) -> Result<Self, DbErr> {
+        Self::load_where(None, db).await
+    }
+
+    /// Load active record rows, for the given packages or for all of them.
+    async fn load_where<C: ConnectionTrait>(
+        base_purl_ids: Option<&[Uuid]>,
+        db: &C,
+    ) -> Result<Self, DbErr> {
+        let sql = format!(
+            r#"
+            SELECT
+                ps.advisory_id,
+                ps.base_purl_id,
+                s.slug AS status,
+                vr.version_scheme_id,
+                vr.low_version,
+                vr.low_inclusive,
+                vr.high_version,
+                vr.high_inclusive
+            FROM purl_status ps
+            JOIN advisory a ON a.id = ps.advisory_id
+            JOIN status s ON s.id = ps.status_id
+            JOIN version_range vr ON vr.id = ps.version_range_id
+            WHERE ps.vulnerability_id = a.identifier
+              AND a.identifier LIKE '{RECORD_PREFIX}%'
+              AND NOT a.deprecated
+              AND a.withdrawn IS NULL
+              {}
+            "#,
+            if base_purl_ids.is_some() {
+                "AND ps.base_purl_id = ANY($1::uuid[])"
+            } else {
+                ""
+            }
+        );
+        let statement = match base_purl_ids {
+            Some(ids) => {
+                Statement::from_sql_and_values(DbBackend::Postgres, sql, [ids.to_vec().into()])
+            }
+            None => Statement::from_string(DbBackend::Postgres, sql),
+        };
+        let statuses = RecordStatusRow::find_by_statement(statement)
+            .all(db)
+            .await?;
 
         let advisory_ids = statuses
             .iter()
@@ -328,6 +369,18 @@ impl Evidence {
         .await?;
 
         Ok(Self::from_rows(statuses, upstream))
+    }
+
+    /// The CVEs for which at least one eligible record supplies a fixed version: an active
+    /// record with a single base, a fixed version on that base's line, and an explicit upstream
+    /// link to the CVE. A bare upstream link without such a fix does not count.
+    pub(crate) fn fixed_cves(&self) -> BTreeSet<&str> {
+        self.records
+            .values()
+            .flatten()
+            .flat_map(|record| &record.cves)
+            .map(String::as_str)
+            .collect()
     }
 
     /// Build the evidence from a record's stored rows. Rows must belong to active records only.

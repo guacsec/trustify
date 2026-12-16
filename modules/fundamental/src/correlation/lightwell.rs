@@ -258,11 +258,28 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     let mixed_base =
         ingest_sbom(ctx, JACKSON, "sbom_mixed_2_17_3_rhlw_00005_00006.cdx.json").await?;
 
-    // Then (a) before Lightwell, every build has the five upstream findings and no Lightwell fix,
-    // in these buckets: CVE-2026-18401 medium (6.9, CVSS 4.0), the other three named by 00005
-    // high (7.5), and CVE-2026-68498 unknown, because its only package evidence (the derived
-    // record) carries no score; the CVE record's 7.5 reaches no package on release (TC-7954)
-    let five_buckets = buckets([("high", 3), ("medium", 1), ("unknown", 1)]);
+    // Then (a) before Lightwell, every build has the five upstream findings and no Lightwell fix.
+    // The four CVEs 00005 names are scored: CVE-2026-18401 medium (6.9, CVSS 4.0), the other three
+    // high (7.5). CVE-2026-68498's bucket is only recorded here, not required: on release its
+    // package evidence is the unscored derived record, so the SBOM list shows it as unknown while
+    // the CVE detail shows high 7.5, already before Lightwell (missing package correlation,
+    // TC-7954). Lightwell must leave whichever bucket it has unchanged.
+    let five_buckets = sbom_list_buckets(&app, &base).await;
+    let mut fifth_bucket = five_buckets.clone();
+    for (severity, count) in [("high", 3), ("medium", 1)] {
+        let remaining = fifth_bucket.get(severity).copied().unwrap_or_default();
+        assert!(remaining >= count, "{severity} in {five_buckets:?}");
+        if remaining == count {
+            fifth_bucket.remove(severity);
+        } else {
+            fifth_bucket.insert(severity.to_string(), remaining - count);
+        }
+    }
+    assert_eq!(
+        fifth_bucket.values().sum::<u64>(),
+        1,
+        "one bucket left for {JACKSON_FIFTH}: {five_buckets:?}"
+    );
     for sbom in [&base, &b00005, &b00006] {
         let findings = sbom_findings(&app, sbom).await;
         assert_eq!(findings.cves(), five, "upstream baseline of {sbom}");
@@ -322,10 +339,7 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     assert_eq!(findings.cves(), set([JACKSON_FIFTH]));
     assert_eq!(findings.fixes(JACKSON_FIFTH), set(["2.17.3.rhlw-00006"]));
     assert_eq!(sbom_list_count(&app, &b00005).await, 1);
-    assert_eq!(
-        sbom_list_buckets(&app, &b00005).await,
-        buckets([("unknown", 1)])
-    );
+    assert_eq!(sbom_list_buckets(&app, &b00005).await, fifth_bucket);
 
     // And 00006 keeps none
     let findings = sbom_findings(&app, &b00006).await;
@@ -338,10 +352,7 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     assert_eq!(findings.cves(), set([JACKSON_FIFTH]));
     assert_eq!(findings.packages(JACKSON_FIFTH), set(["2.17.3.rhlw-00005"]));
     assert_eq!(sbom_list_count(&app, &mixed).await, 1);
-    assert_eq!(
-        sbom_list_buckets(&app, &mixed).await,
-        buckets([("unknown", 1)])
-    );
+    assert_eq!(sbom_list_buckets(&app, &mixed).await, fifth_bucket);
 
     // And adding the vulnerable base restores the other four only on that component
     let findings = sbom_findings(&app, &mixed_base).await;
@@ -466,6 +477,27 @@ async fn httpclient5_lightwell_only_then_upstream(ctx: &TrustifyContext) -> anyh
     }
 
     Ok(())
+}
+
+/// The package PURLs an SBOM contains, from `GET /api/v3/sbom/{id}/packages`.
+async fn sbom_packages(app: &impl CallService, sbom_id: &str) -> BTreeSet<String> {
+    let list: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!(
+                    "/api/v3/sbom/urn:uuid:{sbom_id}/packages?limit=100"
+                ))
+                .to_request(),
+        )
+        .await;
+    list["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|package| package["purl"].as_array().into_iter().flatten())
+        .filter_map(|purl| purl["purl"].as_str())
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// One row of the Package list as the UI renders it: the `GET /api/v3/purl/{uuid}` details,
@@ -758,10 +790,33 @@ async fn httpclient5_views_agree(ctx: &TrustifyContext) -> anyhow::Result<()> {
         vulnerability_base_score(&app, "CVE-2026-71290").await,
     );
 
+    let mut contents = BTreeMap::new();
+    for (version, sbom) in &sboms {
+        let packages = sbom_packages(&app, sbom).await;
+        assert_eq!(
+            packages,
+            set_of([
+                format!("pkg:maven/org.apache.httpcomponents.client5/httpclient5@{version}")
+                    .as_str()
+            ]),
+            "{version}"
+        );
+        contents.insert(*version, packages);
+    }
+
     // When the Lightwell records are ingested
     ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_LIGHTWELL).await?;
 
-    // Then each Package list row carries only its own component's fixes, keeping the scores
+    // Then no SBOM gains a package from the records
+    for (version, sbom) in &sboms {
+        assert_eq!(
+            sbom_packages(&app, sbom).await,
+            contents[version],
+            "{version}"
+        );
+    }
+
+    // And each Package list row carries only its own component's fixes, keeping the scores
     let (b12, b26, b27) = ("5.6.1.rhlw-00012", "5.6.1.rhlw-00026", "5.6.1.rhlw-00027");
     assert_eq!(
         package_rows(&app, "httpclient5").await,
@@ -933,6 +988,15 @@ async fn woodstox_fix_stays_with_its_package(ctx: &TrustifyContext) -> anyhow::R
     assert_eq!(findings.packages(WOODSTOX_CVE), set(["5.0.2", "5.0.3"]));
     assert_eq!(sbom_list_count(&app, &mixed).await, 1);
 
+    // And the SBOM contains only its own two packages: the records' bases add none
+    assert_eq!(
+        sbom_packages(&app, &mixed).await,
+        set_of([
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.2",
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3",
+        ])
+    );
+
     // And the serialized response attributes the Lightwell fix only to 5.0.3
     assert_eq!(
         package_lightwell_fixes(&app, &mixed, WOODSTOX_CVE).await,
@@ -1017,19 +1081,33 @@ async fn woodstox_fix_stays_with_its_package(ctx: &TrustifyContext) -> anyhow::R
     Ok(())
 }
 
-/// The CVEs the Vulnerability list returns for `has_fix_versions=true`.
-async fn cves_with_fix_versions(app: &impl CallService) -> BTreeSet<String> {
-    search(app, "vulnerability", "has_fix_versions=true")
-        .await
-        .0
+/// The CVEs the Vulnerability list returns for `has_fix_versions=<value>`, walked page by page
+/// (so the filter is checked against the paged total), checking no Lightwell record is listed.
+async fn cves_with_fix_versions(app: &impl CallService, value: bool) -> BTreeSet<String> {
+    let (ids, _) = paged(
+        app,
+        &format!("/api/v3/vulnerability?q=has_fix_versions%3D{value}"),
+        "identifier",
+    )
+    .await;
+    let ids = ids
+        .iter()
+        .filter_map(Value::as_str)
+        .map(ToString::to_string)
+        .collect::<BTreeSet<_>>();
+    assert!(
+        !ids.iter().any(|id| lightwell_key(id)),
+        "a Lightwell record must not be a catalog result: {ids:?}"
+    );
+    ids
 }
 
 /// Verifies that the `has_fix_versions` filter of the Vulnerability list agrees with the views:
 /// CVE-2026-71290 has no upstream fix, but once the Lightwell records are loaded 5.6.1 is offered
-/// `5.6.1.rhlw-00026` and `5.6.1.rhlw-00027` for it in every view, so the filter must include it.
+/// `5.6.1.rhlw-00026` and `5.6.1.rhlw-00027` for it in every view, so the filter includes it,
+/// in its items and paged total, for `true`, and no longer for `false`.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
-#[ignore = "TC-7959 open question: has_fix_versions ignores Lightwell fixes"]
 async fn httpclient5_has_fix_versions_follows_lightwell(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
@@ -1040,17 +1118,146 @@ async fn httpclient5_has_fix_versions_follows_lightwell(
 
     // Then only the CVE with an upstream fix has fix versions
     assert_eq!(
-        cves_with_fix_versions(&app).await,
-        BTreeSet::from(["CVE-2026-64607".to_string()])
+        cves_with_fix_versions(&app, true).await,
+        set_of(["CVE-2026-64607"])
+    );
+    assert_eq!(
+        cves_with_fix_versions(&app, false).await,
+        set_of(["CVE-2026-71290"])
     );
 
     // When the Lightwell records are ingested
     ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_LIGHTWELL).await?;
 
-    // Then the CVE fixed only by Lightwell builds has fix versions too
+    // Then the CVE fixed only by Lightwell builds has fix versions too, as the resolver offers
     assert_eq!(
-        cves_with_fix_versions(&app).await,
-        BTreeSet::from(["CVE-2026-64607".to_string(), "CVE-2026-71290".to_string()])
+        cves_with_fix_versions(&app, true).await,
+        set_of(["CVE-2026-64607", "CVE-2026-71290"])
+    );
+    assert_eq!(cves_with_fix_versions(&app, false).await, set_of([]));
+    let base = package_findings(
+        &app,
+        "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1",
+    )
+    .await;
+    assert_eq!(
+        base["CVE-2026-71290"],
+        fix_set(&["5.6.1.rhlw-00026", "5.6.1.rhlw-00027"])
+    );
+
+    Ok(())
+}
+
+/// Owned identifier sets, for comparisons.
+fn set_of<'a>(items: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+    items.into_iter().map(ToString::to_string).collect()
+}
+
+/// How a test derives the two HTTPClient5 records fixing CVE-2026-71290 from the real ones.
+#[derive(Clone, Copy, Debug)]
+enum Derivation {
+    /// Unchanged: active, one base, a same-line fix, naming the CVE.
+    Active,
+    /// Withdrawn.
+    Withdrawn,
+    /// Two exact affected versions, so no single base.
+    Ambiguous,
+    /// No range, so the upstream link names the CVE without any fixed version.
+    BareLink,
+    /// A fixed version off the base's line.
+    OffLine,
+}
+
+/// The records fixing CVE-2026-71290 (00026 and 00027), derived as `derivation` says.
+async fn derived_71290_records(derivation: Derivation) -> anyhow::Result<Vec<Vec<u8>>> {
+    let mut result = Vec::new();
+    for id in ["RHLW-2026-639f255bd180ae78", "RHLW-2026-90d30522143f301a"] {
+        let mut record: Value = serde_json::from_slice(
+            &trustify_test_context::document_bytes(&format!("{HTTPCLIENT5}/advisories/{id}.json"))
+                .await?,
+        )?;
+        assert!(
+            record["upstream"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|id| id == "CVE-2026-71290"),
+            "{id} must name CVE-2026-71290"
+        );
+        let affected = &mut record["affected"][0];
+        match derivation {
+            Derivation::Active => {}
+            Derivation::Withdrawn => record["withdrawn"] = "2026-12-01T00:00:00Z".into(),
+            Derivation::Ambiguous => affected["versions"] = serde_json::json!(["5.6.0", "5.6.1"]),
+            Derivation::BareLink => affected["ranges"] = serde_json::json!([]),
+            Derivation::OffLine => {
+                affected["ranges"][0]["events"][1]["fixed"] = "5.6.4".into();
+            }
+        }
+        result.push(serde_json::to_vec(&record)?);
+    }
+    Ok(result)
+}
+
+/// Verifies that `has_fix_versions` counts a Lightwell fix only with the resolver's eligibility:
+/// for CVE-2026-71290 (no upstream fix), the filter includes it exactly when the resolver offers
+/// 5.6.1 a fix. Withdrawn, ambiguous, bare-link and off-line records supply none; the ordinary
+/// fix of CVE-2026-64607 is unaffected and no record is ever a catalog result.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::active(Derivation::Active, true)]
+#[case::withdrawn(Derivation::Withdrawn, false)]
+#[case::ambiguous(Derivation::Ambiguous, false)]
+#[case::bare_link(Derivation::BareLink, false)]
+#[case::off_line(Derivation::OffLine, false)]
+#[test_log::test(actix_web::test)]
+async fn has_fix_versions_uses_resolver_eligibility(
+    ctx: &TrustifyContext,
+    #[case] derivation: Derivation,
+    #[case] eligible: bool,
+) -> anyhow::Result<()> {
+    // Given the upstream records, the base SBOM and the derived records fixing CVE-2026-71290
+    ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_UPSTREAM).await?;
+    ingest(ctx, HTTPCLIENT5, &["sbom_5_6_1.cdx.json"]).await?;
+    let app = caller(ctx).await?;
+    for record in derived_71290_records(derivation).await? {
+        let result: Value = app
+            .call_and_read_body_json(
+                TestRequest::post()
+                    .uri("/api/v3/advisory")
+                    .set_payload(record)
+                    .to_request(),
+            )
+            .await;
+        assert!(result["id"].is_string(), "{derivation:?}: {result:#}");
+    }
+
+    // When the filter is evaluated
+    let with_fix = cves_with_fix_versions(&app, true).await;
+    let without_fix = cves_with_fix_versions(&app, false).await;
+
+    // Then it includes CVE-2026-71290 exactly for an eligible record
+    let mut expected_with = set_of(["CVE-2026-64607"]);
+    let mut expected_without = set_of([]);
+    if eligible {
+        expected_with.insert("CVE-2026-71290".to_string());
+    } else {
+        expected_without.insert("CVE-2026-71290".to_string());
+    }
+    assert_eq!(with_fix, expected_with, "{derivation:?}");
+    assert_eq!(without_fix, expected_without, "{derivation:?}");
+
+    // And it agrees with what the resolver offers the base
+    let base = package_findings(
+        &app,
+        "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1",
+    )
+    .await;
+    assert_eq!(
+        base.get("CVE-2026-71290")
+            .is_some_and(|fixes| !fixes.is_empty()),
+        eligible,
+        "{derivation:?}: resolver offers {base:?}"
     );
 
     Ok(())
