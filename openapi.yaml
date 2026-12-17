@@ -3102,7 +3102,7 @@ paths:
           - 'null'
       requestBody:
         content:
-          text/plain:
+          application/json:
             schema:
               type: boolean
         required: true
