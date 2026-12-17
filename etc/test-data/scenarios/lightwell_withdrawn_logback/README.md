@@ -70,7 +70,7 @@ Version ordering for `maven/ch.qos.logback/logback-classic` (Maven): `1.5.15` < 
 |---|---|---|---|
 | `1.5.15` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
 | `1.5.16` | `1.5.16` | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
-| `1.5.16.rhlw-00002` | `1.5.16` | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
+| `1.5.16.rhlw-00002` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
 | `1.5.16.rhlw-00003` | `1.5.16` | `Applied` (`applied`) | <ul><li>`CVE-2026-104721` `fixed` (Applied)</li><li>`CVE-2026-19880` `fixed` (Applied)</li></ul> absent: CVE-2026-10532 |
 | `1.5.17` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
 
