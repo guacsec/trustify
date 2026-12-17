@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797494444504,
+  "lastUpdate": 1797499150714,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27224,6 +27224,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "49699333+dependabot[bot]@users.noreply.github.com",
+            "name": "dependabot[bot]",
+            "username": "dependabot[bot]"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "bf84424fdeb86cd5a3cd55c37b67735e1c73d1ad",
+          "message": "build(deps): bump itertools\n\nBumps the rust-dependencies group with 1 update: [itertools](https://github.com/rust-itertools/itertools).\n\n\nUpdates `itertools` from 0.15.0 to 0.16.0\n- [Changelog](https://github.com/rust-itertools/itertools/blob/master/CHANGELOG.md)\n- [Commits](https://github.com/rust-itertools/itertools/commits)\n\n---\nupdated-dependencies:\n- dependency-name: itertools\n  dependency-version: 0.16.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n  dependency-group: rust-dependencies\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>",
+          "timestamp": "2026-12-17T07:45:30Z",
+          "tree_id": "76fa32ec6ac1ea7441529733ed5dd10d215a8e46",
+          "url": "https://github.com/guacsec/trustify/commit/bf84424fdeb86cd5a3cd55c37b67735e1c73d1ad"
+        },
+        "date": 1797499147906,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 6,
             "unit": "s"
           }
         ]
