@@ -78,7 +78,7 @@ Version ordering for `maven/com.fasterxml.jackson.core/jackson-databind` (Maven)
 | `sbom_2_13_4.cdx.json` | `jackson-databind-2_13_4` | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4` | Base: `2.13.4.rhlw-00027` fixes CVE-2026-54514 only |
 | `sbom_2_13_4_1.cdx.json` | `jackson-databind-2_13_4_1` | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.1` | Base (four-part version): `2.13.4.1-rhlw-00013` fixes 4 CVEs |
 | `sbom_2_13_4_2.cdx.json` | `jackson-databind-2_13_4_2` | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2` | Base: `2.13.4.2-rhlw-00004` fixes CVE-2026-91776 only |
-| `sbom_2_13_4_2_rhlw_00004.cdx.json` | `jackson-databind-2_13_4_2_rhlw_00004` | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2-rhlw-00004` | Build: CVE-2026-91776 Applied, every other upstream CVE still affected |
+| `sbom_2_13_4_2_rhlw_00004.cdx.json` | `jackson-databind-2_13_4_2_rhlw_00004` | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2-rhlw-00004` | Build: CVE-2026-91776 Applied; 9 other CVEs remain affected upstream, while 4 are fixed or not affected upstream |
 | `sbom_2_17_3.cdx.json` | `jackson-databind-2_17_3` | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.17.3` | Base: `2.17.3.rhlw-00013` fixes 8 CVEs |
 | `sbom_2_18_0.cdx.json` | `jackson-databind-2_18_0` | `pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.0` | Base: `2.18.0.rhlw-00010` fixes 7 CVEs |
 
@@ -371,7 +371,7 @@ Impact summary: **7** SBOMs with recommendations, **7** addressable packages. Ea
 ## Cases
 
 - **C-1 — One build per base:** `2.13.4`, `2.13.4.1` and `2.13.4.2` are three different bases with three different builds. Each is offered only its own build, matched by string, never a neighbour's.
-- **C-2 — Partial coverage:** on every base, CVEs its advisory does not name keep `lw_fixed: []` and stay in `unremediated_cves`, for example CVE-2026-59889 on `2.17.3` and CVE-2026-54512 on `2.18.0`.
+- **C-2 — Partial coverage:** on every base, upstream-affected CVEs its Lightwell advisory does not name keep `lw_fixed: []` and remain in `unremediated_cves`, for example CVE-2026-59889 on `2.17.3` and CVE-2026-54512 on `2.18.0`.
 - **C-3 — Applied build keeps upstream CVEs:** `2.13.4.2-rhlw-00004` → CVE-2026-91776 `fixed` (Applied); the other 9 upstream-affected CVEs stay `affected`.
 - **C-4 — Upstream not affected:** CVE-2026-59888 does not reach `2.11.x` / `2.13.x` upstream, so it is `fixed` (Not affected (upstream)) there even though `2.17.3` / `2.18.0` advisories name it.
 

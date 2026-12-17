@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = CVEs of its recommended rows; unremediated_cves = its affected CVEs not in those rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = distinct CVEs of its recommended rows when recommended rows exist, otherwise distinct CVEs of its applied rows when applied rows exist, otherwise []; unremediated_cves = its affected CVEs not in its recommended rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2026-55856.cve.json",
@@ -252,7 +252,7 @@
     {
       "id": "nothing-from-lightwell",
       "title": "Nothing from Lightwell",
-      "text": "for `3.5.3.redhat-00001`, `lw_fixed` is empty for all three CVEs, the remediation report is `none`, `/purl/recommend` returns nothing, and no Lightwell advisory appears as a source or remediation on any page. `3.5.8.rhlw-00003` / `3.5.8.rhlw-00005` must never be suggested.",
+      "text": "for `3.5.3.redhat-00001`, `lw_fixed` is empty for all three CVEs, the remediation report is `none`, `/purl/recommend` returns nothing, and no Lightwell advisory appears as a source or remediation on this SBOM's or its packages' pages. `3.5.8.rhlw-00003` / `3.5.8.rhlw-00005` must never be suggested.",
       "covers": ["3.5.3.redhat-00001"],
       "assertions": [
         {
@@ -274,7 +274,7 @@
         {
           "kind": "no_lightwell",
           "purls": ["pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001"],
-          "why": "No Lightwell advisory as a source or remediation."
+          "why": "No Lightwell advisory as a source or remediation on this SBOM's or its packages' pages."
         },
         {"kind":"never_offered","build":"3.5.8.rhlw-00003","why":"Never suggested."},
         {"kind":"never_offered","build":"3.5.8.rhlw-00005","why":"Never suggested."}
@@ -283,14 +283,14 @@
     {
       "id": "ranges-do-not-make-it-affected",
       "title": "Ranges do not make it affected",
-      "text": "the component is affected only because the upstream GHSA / CVE ranges (`[3.5.0, 3.5.9)`) and the Red Hat CSAF `known_affected` statements say so. The Vulnerabilities tab lists them as Sources (2 per row; see the notes).",
+      "text": "the component is affected only because the upstream GHSA ranges (`[3.5.0, 3.5.9)`) and the applicable Red Hat CSAF `known_affected` statements say so. The Vulnerabilities tab lists them as Sources (2 per row; see the notes).",
       "covers": ["3.5.3.redhat-00001"],
       "assertions": [
         {
           "kind": "tab_sources",
           "sbom": "rhint-debezium-3.6.spdx.json",
           "count": 2,
-          "why": "Two upstream sources per row (GHSA / CVE and the Red Hat CSAF)."
+          "why": "Two package-status sources per row: the GHSA and the applicable Red Hat CSAF; the CVE record does not match this package."
         }
       ]
     },
@@ -340,7 +340,7 @@
   "notes": [
     "The scenario name still says *csaf_agree*: Red Hat CSAF agrees with upstream. Lightwell is deliberately silent.",
     "The jar and the pom are two SBOM components with the same purl apart from `type`, so pages keyed by purl (Package list, package details, recommend) show one entry.",
-    "The Red Hat CSAF documents use the CVE id as their tracking id (`CVE-2026-55856` …). trustify-ui keys the advisories of a row by identifier, so the CSAF and the CVE record merge into one Source: each row shows **2 Sources** (the CVE id and the GHSA) for 3 advisories. Vulnerability details lists both as separate Related Advisories with the same id.",
+    "Each vulnerability row has **2 Sources**: the GHSA and the applicable Red Hat CSAF. The CSAF documents use the CVE id as their tracking id (`CVE-2026-55856` …), so the Source with that identifier is the CSAF, not the CVE record. The vendored CVE records name only a product and lack the package identifiers required by the matching rule; they supply CVSS scores and appear separately from the CSAF in global Related Advisories, but do not establish this package's affected status.",
     "The two RHLW advisories still appear under *Related Advisories (Lightwell remediation)* on the vulnerability details page, because that page is per CVE, not per package. No page that is about this SBOM or its packages cites them."
   ],
   "callouts": []

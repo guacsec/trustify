@@ -203,7 +203,7 @@ Impact summary: **5** SBOMs with recommendations, **5** addressable packages. Ea
 
 ## Notes and open questions
 
-- Only 7 of the 26 bases have an SBOM; the other advisories are vendored so the whole package is loaded, as a user would load it.
+- Seven SBOMs cover four of the 26 Lightwell bases, one installed build of a covered base, and two non-base negative cases. The other advisories are vendored so the whole package is loaded, as a user would load it.
 
 ## References
 - LW advisories: `advisories/RHLW-2026-0312b1cf47b59afa.json`, `advisories/RHLW-2026-117e9d65cf818f64.json`, `advisories/RHLW-2026-1763f216d7094434.json`, `advisories/RHLW-2026-25b237f54b4f9d3d.json`, `advisories/RHLW-2026-3426680fa5972b01.json`, `advisories/RHLW-2026-34a6fbbb3613d57f.json`, `advisories/RHLW-2026-3a892da0cc13f73e.json`, `advisories/RHLW-2026-3c5ac26414ac9b77.json`, `advisories/RHLW-2026-44708ceba415ae26.json`, `advisories/RHLW-2026-48366294d4cd6593.json`, `advisories/RHLW-2026-5e763e72a48b6650.json`, `advisories/RHLW-2026-73097f6ce756a988.json`, `advisories/RHLW-2026-7855ffd3c771f84b.json`, `advisories/RHLW-2026-7b77032877fa1d4b.json`, `advisories/RHLW-2026-7ef969e7634c1976.json`, `advisories/RHLW-2026-8065eda6bc963fa9.json`, `advisories/RHLW-2026-97e929296ede7d05.json`, `advisories/RHLW-2026-99ebe1903e3c289b.json`, `advisories/RHLW-2026-9d28f6ff4e0d35fb.json`, `advisories/RHLW-2026-b608f5dfb93c6055.json`, `advisories/RHLW-2026-bbb99ad3c1b670f2.json`, `advisories/RHLW-2026-cb42e1f09802826e.json`, `advisories/RHLW-2026-eda2d09955a817e6.json`, `advisories/RHLW-2026-f46f3f0d8767776c.json`, `advisories/RHLW-2026-f4d5a89c4ea8ef6f.json`, `advisories/RHLW-2026-fd7a3ee0235c73d3.json`
