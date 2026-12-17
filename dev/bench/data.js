@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797499150714,
+  "lastUpdate": 1797501652225,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27253,6 +27253,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 6,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "24864698f47467f23ee142bda63c28f1fa77bf92",
+          "message": "fix(auth): use openid 0.27.1 for OIDC discovery\n\nUse the library’s HTTP 4xx discovery fallback and remove the workaround introduced in https://github.com/guacsec/trustify/pull/3038.\n\nSigned-off-by: Jens Reimann <ctron@dentrassi.de>\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-17T08:46:19Z",
+          "tree_id": "aa8cf982fe00f858eabc30d9606c7fbd69e5db3f",
+          "url": "https://github.com/guacsec/trustify/commit/24864698f47467f23ee142bda63c28f1fa77bf92"
+        },
+        "date": 1797501649220,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
