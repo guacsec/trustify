@@ -324,17 +324,20 @@ async fn existing_advisory_evidence(
     {
         let rows = tx
             .query_all_raw(sql(
-                "SELECT e.id, CASE WHEN e.source_assertions = i.sources THEN true
+                // Bound the primary-key scan to the current batch. Filtering on advisory_id
+                // inside it can make PostgreSQL rescan the entire advisory on every flush.
+                "WITH existing AS MATERIALIZED (
+                    SELECT id, advisory_id, source_assertions FROM correlation_evidence
+                    WHERE id = ANY($2::uuid[])
+                 )
+                 SELECT e.id, CASE WHEN e.source_assertions = i.sources THEN true
                                   ELSE NOT EXISTS (
                                       SELECT jsonb_array_elements(i.sources)
                                       EXCEPT
                                       SELECT jsonb_array_elements(e.source_assertions)
                                   ) END AS unchanged
                  FROM unnest($2::uuid[], $3::jsonb[]) AS i(id, sources)
-                 CROSS JOIN LATERAL (
-                     SELECT id, source_assertions FROM correlation_evidence
-                     WHERE id = i.id AND advisory_id = $1 OFFSET 0
-                 ) e",
+                 JOIN existing e USING (id) WHERE e.advisory_id = $1",
                 [
                     advisory.into(),
                     ids.to_vec().into(),
