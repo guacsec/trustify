@@ -84,15 +84,8 @@ struct AdvisoryMatchingArgs {
 #[derive(clap::Args, Debug, Clone)]
 struct AdvisoryWritingArgs {
     /// Estimated buffered evidence before flushing an advisory write batch.
-    #[arg(long = "correlation-advisory-write-batch", env = "TRUSTD_CORRELATION_ADVISORY_WRITE_BATCH", default_value = "16MiB", value_parser = parse_advisory_nonzero_bytes)]
+    #[arg(long = "correlation-advisory-write-batch", env = "TRUSTD_CORRELATION_ADVISORY_WRITE_BATCH", default_value = "6MiB", value_parser = parse_advisory_nonzero_bytes)]
     batch_bytes: NonZeroUsize,
-
-    /// Let different advisories write the same SBOM concurrently.
-    #[arg(
-        long = "correlation-advisory-pair-locks",
-        env = "TRUSTD_CORRELATION_ADVISORY_PAIR_LOCKS"
-    )]
-    pair_locks: bool,
 }
 
 fn parse_advisory_bytes(value: &str) -> Result<usize, String> {
@@ -142,7 +135,6 @@ impl From<CorrelationWorkerArgs> for WorkerConfig {
             },
             advisory_write: AdvisoryWriteConfig {
                 batch_bytes: args.advisory_writing.batch_bytes,
-                pair_locks: args.advisory_writing.pair_locks,
             },
         }
     }
@@ -321,7 +313,7 @@ mod test {
             ("claim-spool-index", "CLAIM_SPOOL_INDEX", "4MiB"),
             ("range-spool-index", "RANGE_SPOOL_INDEX", "0"),
             ("package-spool-index", "PACKAGE_SPOOL_INDEX", "5MiB"),
-            ("write-batch", "WRITE_BATCH", "6MiB"),
+            ("write-batch", "WRITE_BATCH", "7MiB"),
         ];
         let schema = command();
         let mut args = vec!["cmd".to_string()];
@@ -351,21 +343,7 @@ mod test {
                 package_index_bytes: 5 * 1024 * 1024,
             }
         );
-        assert_eq!(config.advisory_write.batch_bytes.get(), 6 * 1024 * 1024);
-        assert!(!config.advisory_write.pair_locks);
-        let pair_locks = schema
-            .get_arguments()
-            .find(|arg| arg.get_long() == Some("correlation-advisory-pair-locks"))
-            .unwrap();
-        assert_eq!(
-            pair_locks.get_env().unwrap(),
-            "TRUSTD_CORRELATION_ADVISORY_PAIR_LOCKS"
-        );
-        let config: WorkerConfig = CorrelationWorkerArgs::from_arg_matches(
-            &command().try_get_matches_from(["cmd", "--correlation-advisory-pair-locks"])?,
-        )?
-        .into();
-        assert!(config.advisory_write.pair_locks);
+        assert_eq!(config.advisory_write.batch_bytes.get(), 7 * 1024 * 1024);
         for flag in ["fetch-rows", "node-budget", "write-batch"] {
             assert!(
                 command()

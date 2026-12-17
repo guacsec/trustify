@@ -292,8 +292,7 @@ async fn busy_sbom_defers_advisory_without_counting_a_failure(
     freshness::lock_sboms(&refresh, vec![sbom]).await?;
 
     let db = db::ReadWrite::new(ctx.db.clone());
-    let mut config = WorkerConfig::default();
-    config.advisory_write.pair_locks = true;
+    let config = WorkerConfig::default();
     let extractors =
         Extractors::default().with_advisory_config(config.advisory_match, config.advisory_write);
     assert!(

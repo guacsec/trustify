@@ -229,22 +229,23 @@ also fails if the evidence IDs differ from the baseline. The reported extraction
 time starts after snapshot restoration. Compare process RSS with the same setup
 for both builds.
 
-### Compare advisory pair locks
+### Advisory concurrency
 
-The advisory pair-lock switch is off by default. It leaves one transaction
-per advisory. Advisory writes share the SBOM extraction-state lock and take
-an exclusive transaction lock for the SBOM and advisory pair. Full SBOM
-refreshes still take the exclusive extraction-state lock.
+Each advisory runs in one transaction. Writers take a shared SBOM extraction-state
+lock and an exclusive transaction lock per SBOM and advisory pair. Full SBOM
+refreshes take the exclusive extraction-state lock.
 
-Run the following committed-throughput probe against disposable PostgreSQL.
-Both workers process advisories that match the same set of SBOMs. Compare
-alternating runs with `CORRELATION_BENCH_PAIR_LOCKS=false` and `true`.
-Use the same switch with `correlation_continuous_import` to check routine
-ingestion with one worker.
+The evidence and context triggers collect changed verdict groups in a temporary
+table. At the end of extraction the writer updates each affected SBOM revision
+once and publishes its dirty groups. Rollback discards both evidence and pending
+groups. The write budget defaults to 6 MiB per worker.
+
+Compare alternating runs of the baseline and candidate binaries on disposable
+PostgreSQL. Both workers process advisories that match the same set of SBOMs.
+Use `correlation_continuous_import` to check routine ingestion with one worker.
 
 ```sh
 CORRELATION_BENCH_CONFIG='{"sboms":8,"packages":120,"advisory_pairs":12,"targets_per_advisory":80}' \
-CORRELATION_BENCH_PAIR_LOCKS=true \
   cargo test --release -p trustify-module-correlation --test performance \
     -- --ignored --exact advisory_pair_lock_throughput --nocapture
 ```
@@ -274,8 +275,7 @@ process's peak. A run above 120% of the respective upstream peak fails the
 memory gate. Check PostgreSQL sort spill and temporary relation sizes separately
 from the RAM measurements.
 
-Set `CORRELATION_PROFILE_PAIR_LOCKS=true` to replay with the pair locks
-enabled. Use different advisory IDs that touch overlapping SBOMs. This checks
+Use different advisory IDs that touch overlapping SBOMs. This checks
 evidence equality and resource use. Use the committed-throughput probe for
 queue drain timing and retries.
 

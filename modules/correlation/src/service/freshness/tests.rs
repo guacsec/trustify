@@ -1273,3 +1273,45 @@ async fn advisory_writes_wait_for_verdict_state_only_at_publication(
     assert_eq!(verdict_input_revision(&ctx.db, id).await?, before);
     Ok(())
 }
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn failed_verdict_publication_rolls_back_the_advisory_savepoint(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let evidence = seed_verdict_evidence(ctx).await?;
+    let id = evidence.sbom_id;
+    let before = verdict_input_revision(&ctx.db, id).await?;
+    let tx = ctx.db.begin().await?;
+    let writer = tx.begin().await?;
+    let invalidation = DeferredVerdictInvalidation::begin(&writer).await?;
+    writer
+        .execute_raw(sql(
+            "DELETE FROM correlation_evidence WHERE id=$1",
+            [evidence.id.into()],
+        ))
+        .await?;
+    // Force publication to fail after the trigger has collected the deleted group.
+    writer
+        .execute_unprepared("DROP TABLE pg_temp.correlation_pending_groups")
+        .await?;
+    assert!(invalidation.publish().await.is_err());
+    writer.rollback().await?;
+    assert_eq!(verdict_input_revision(&tx, id).await?, before);
+    assert!(
+        correlation_evidence::Entity::find_by_id(evidence.id)
+            .one(&tx)
+            .await?
+            .is_some()
+    );
+    let retry = DeferredVerdictInvalidation::begin(&tx).await?;
+    tx.execute_raw(sql(
+        "DELETE FROM correlation_evidence WHERE id=$1",
+        [evidence.id.into()],
+    ))
+    .await?;
+    retry.publish().await?;
+    assert_eq!(verdict_input_revision(&tx, id).await?, before + 1);
+    tx.commit().await?;
+    Ok(())
+}

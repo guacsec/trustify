@@ -3,7 +3,7 @@
 use sea_orm::{ConnectionTrait, Database, TransactionTrait};
 use std::{env, time::Instant};
 use trustify_common::db::sql;
-use trustify_module_correlation::{extractor::Extractors, service::tuning::AdvisoryWriteConfig};
+use trustify_module_correlation::extractor::Extractors;
 use uuid::Uuid;
 
 #[tokio::test]
@@ -19,11 +19,6 @@ async fn replay_advisories() -> anyhow::Result<()> {
         .map(|value| value.parse::<std::num::NonZeroUsize>())
         .transpose()?
         .map_or(1, std::num::NonZeroUsize::get);
-    let pair_locks = env::var("CORRELATION_PROFILE_PAIR_LOCKS")
-        .ok()
-        .map(|value| value.parse::<bool>())
-        .transpose()?
-        .unwrap_or_default();
     for batch in advisories.chunks(workers) {
         let mut tasks = tokio::task::JoinSet::new();
         for &advisory in batch {
@@ -37,13 +32,6 @@ async fn replay_advisories() -> anyhow::Result<()> {
                 let start = Instant::now();
                 // Use the transaction for shared evidence details too.
                 let result = Extractors::default()
-                    .with_advisory_config(
-                        Default::default(),
-                        AdvisoryWriteConfig {
-                            pair_locks,
-                            ..Default::default()
-                        },
-                    )
                     .extract_for_advisory(advisory, &tx)
                     .await;
                 let elapsed = start.elapsed();

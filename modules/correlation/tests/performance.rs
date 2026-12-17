@@ -454,14 +454,6 @@ fn write_result(report: &Value) -> anyhow::Result<()> {
 /// Number of batches advisories arrive in, in [`correlation_continuous_import`].
 const IMPORT_BATCHES: usize = 10;
 
-fn bench_advisory_pair_locks() -> anyhow::Result<bool> {
-    Ok(env::var("CORRELATION_BENCH_PAIR_LOCKS")
-        .ok()
-        .map(|value| value.parse::<bool>())
-        .transpose()?
-        .unwrap_or_default())
-}
-
 /// Advisories arriving in batches while SBOMs already have verdicts, as in a continuous import.
 ///
 /// After each batch, one worker drains all work like `run_extraction_worker`: one step of advisory
@@ -486,8 +478,7 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
     extract(ctx).await?;
 
     let db = db::ReadWrite::new(ctx.db.clone());
-    let mut config = WorkerConfig::default();
-    config.advisory_write.pair_locks = bench_advisory_pair_locks()?;
+    let config = WorkerConfig::default();
     let connection: &DatabaseConnection = &ctx.db;
     let extractors = Extractors::default()
         .with_match_batch(config.match_batch)
@@ -548,7 +539,6 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
     write_result(&json!({
         "workload_version": WORKLOAD_VERSION, "scenario": "continuous_import", "workload": workload,
         "batches": IMPORT_BATCHES, "migration": migration,
-        "pair_locks": config.advisory_write.pair_locks,
         "git_commit": command_output("git", &["rev-parse", "HEAD"])?,
         "git_dirty": !command_output("git", &["status", "--porcelain"])?.is_empty(),
         "machine": env::var("CORRELATION_BENCH_MACHINE").ok(),
@@ -559,11 +549,22 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
     }))
 }
 
-/// Two workers drain identical advisory events that target the same SBOMs.
+/// Workers divide the advisory queue across overlapping SBOMs.
 #[test_context(TrustifyContext)]
 #[test_log::test(tokio::test)]
 #[ignore = "measures committed advisory throughput with overlapping SBOMs"]
 async fn advisory_pair_lock_throughput(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    measure_advisory_throughput(ctx, 2).await
+}
+
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "measures committed advisory throughput with four workers"]
+async fn advisory_four_worker_throughput(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    measure_advisory_throughput(ctx, 4).await
+}
+
+async fn measure_advisory_throughput(ctx: &TrustifyContext, workers: usize) -> anyhow::Result<()> {
     ensure!(!cfg!(debug_assertions), "run this benchmark with --release");
     ensure!(
         env::var_os("EXTERNAL_TEST_DB").is_none(),
@@ -572,6 +573,9 @@ async fn advisory_pair_lock_throughput(ctx: &TrustifyContext) -> anyhow::Result<
     let workload = Workload::from_env()?;
     let documents = Documents::generate(&workload).await?;
     ingest(ctx, &documents.sboms).await?;
+    // Publication requires current SBOM extraction revisions. Finish the initial
+    // refresh before importing advisories so it cannot overwrite their evidence.
+    extract(ctx).await?;
     ingest(ctx, &documents.advisories).await?;
     let pending = "SELECT count(*) FROM correlation_extraction_queue";
     let advisories = count(ctx, pending).await?;
@@ -581,12 +585,11 @@ async fn advisory_pair_lock_throughput(ctx: &TrustifyContext) -> anyhow::Result<
     );
 
     let db = db::ReadWrite::new(ctx.db.clone());
-    let mut config = WorkerConfig {
+    let config = WorkerConfig {
         work_mem: Some(bytesize::ByteSize::mib(256)),
         match_batch: 10_000,
         ..Default::default()
     };
-    config.advisory_write.pair_locks = bench_advisory_pair_locks()?;
     let connection: &DatabaseConnection = &ctx.db;
     let extractors = Extractors::default()
         .with_match_batch(config.match_batch)
@@ -605,7 +608,7 @@ async fn advisory_pair_lock_throughput(ctx: &TrustifyContext) -> anyhow::Result<
     let initial_deadlocks = count(ctx, deadlock_count).await?;
     let start = Instant::now();
     let drain = tokio::time::timeout(std::time::Duration::from_secs(300), async {
-        tokio::try_join!(drain(), drain())
+        futures_util::future::try_join_all((0..workers).map(|_| drain())).await
     });
     tokio::pin!(drain);
     let mut timer = tokio::time::interval(std::time::Duration::from_millis(100));
@@ -638,12 +641,22 @@ async fn advisory_pair_lock_throughput(ctx: &TrustifyContext) -> anyhow::Result<
         evidence == i64::try_from(workload.verdicts() * 2)?,
         "unexpected evidence count: {evidence}"
     );
+    ensure!(deadlocks == 0, "observed {deadlocks} deadlocks");
+    // Check publication outside the measured queue drain. Each pair of advisories
+    // describes the same vulnerability, so each group must produce one verdict.
+    let groups = count(ctx, "SELECT count(*) FROM correlation_verdict_dirty_group").await?;
+    ensure!(
+        groups == i64::try_from(workload.verdicts())?,
+        "unexpected dirty group count: {groups}"
+    );
+    while projection::run_step(&db, &config).await? {}
+    let verdicts = count(ctx, "SELECT count(*) FROM correlation_verdict").await?;
+    ensure!(verdicts == groups, "unexpected verdict count: {verdicts}");
     write_result(&json!({
         "scenario": "advisory_pair_lock_throughput",
         "workload_version": WORKLOAD_VERSION,
         "workload": workload,
-        "workers": 2,
-        "pair_locks": config.advisory_write.pair_locks,
+        "workers": workers,
         "advisories": advisories,
         "seconds": seconds,
         "advisories_per_minute": advisories as f64 * 60.0 / seconds,

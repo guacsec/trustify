@@ -51,8 +51,7 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `TRUSTD_CORRELATION_ADVISORY_CLAIM_SPOOL_INDEX` | In-memory spool index budget for claims | `6MiB` |
 | `TRUSTD_CORRELATION_ADVISORY_RANGE_SPOOL_INDEX` | In-memory spool index budget for ranges | `1MiB` |
 | `TRUSTD_CORRELATION_ADVISORY_PACKAGE_SPOOL_INDEX` | In-memory spool index budget for packages | `1MiB` |
-| `TRUSTD_CORRELATION_ADVISORY_WRITE_BATCH` | Estimated evidence buffer before flushing an advisory write batch | `16MiB` |
-| `TRUSTD_CORRELATION_ADVISORY_PAIR_LOCKS` | Allow concurrent writes for different advisories on the same SBOM. Full SBOM refreshes still take an exclusive SBOM guard. | `false` |
+| `TRUSTD_CORRELATION_ADVISORY_WRITE_BATCH` | Estimated evidence buffer before flushing an advisory write batch | `6MiB` |
 | `TRUSTD_CORRELATION_WORK_MEM` | Transaction-local PostgreSQL `work_mem` for correlation tasks (e.g. `256MiB`); unset uses the database setting; not a total worker memory limit |  |
 | `TRUSTD_AWS_USE_IMDS` | Opt into the AWS default credential chain for IMDS-only credentials (e.g. EC2); only the exact value `true` enables this |  |
 | `TRUSTD_CHANGE_LOG_RETENTION`            | Retention of the change log entries, which notify clients and wake up workers (humantime)| `1d`                                    |

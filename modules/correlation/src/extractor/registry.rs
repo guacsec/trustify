@@ -251,7 +251,6 @@ impl Extractors {
             ..self.target(tx)
         };
         let invalidation = DeferredVerdictInvalidation::begin(tx).await?;
-        let pair_lock = self.advisory_write.pair_locks.then_some(advisory_id);
         let mut scoper = Scoper::default();
         let mut last_locked = None;
         let mut total = 0;
@@ -284,7 +283,7 @@ impl Extractors {
                     &mut last_locked,
                     &mut scoper,
                     target,
-                    pair_lock,
+                    advisory_id,
                 )
                 .await?;
                 batch_bytes = 0;
@@ -327,7 +326,7 @@ impl Extractors {
                         &mut last_locked,
                         &mut scoper,
                         target,
-                        pair_lock,
+                        advisory_id,
                     )
                     .await?;
                     writes += 1;
@@ -339,7 +338,7 @@ impl Extractors {
                     &mut last_locked,
                     &mut scoper,
                     target,
-                    pair_lock,
+                    advisory_id,
                 )
                 .await?;
                 batch_bytes = 0;
@@ -347,8 +346,9 @@ impl Extractors {
             }
         }
         if !batch.is_empty() {
-            total += write_advisory_batch(batch, &mut last_locked, &mut scoper, target, pair_lock)
-                .await?;
+            total +=
+                write_advisory_batch(batch, &mut last_locked, &mut scoper, target, advisory_id)
+                    .await?;
             writes += 1;
         }
         invalidation.publish().await?;
@@ -764,7 +764,7 @@ async fn write_advisory_batch(
     last_locked: &mut Option<Uuid>,
     scoper: &mut Scoper,
     target: Target<'_>,
-    pair_lock: Option<Uuid>,
+    advisory_id: Uuid,
 ) -> Result<usize, Error> {
     // All cursors are merged in SBOM UUID order. Preserve parent-before-metadata
     // locking for each batch, and hold the locks until extraction commits.
@@ -777,10 +777,8 @@ async fn write_advisory_batch(
     sboms.dedup();
     let locked = if sboms.is_empty() {
         Vec::new()
-    } else if let Some(advisory) = pair_lock {
-        lock_advisory_sboms(target.tx, sboms, advisory).await?
     } else {
-        lock_sboms(target.tx, sboms).await?
+        lock_advisory_sboms(target.tx, sboms, advisory_id).await?
     };
     if let Some(&last) = locked.last() {
         *last_locked = Some(last);
