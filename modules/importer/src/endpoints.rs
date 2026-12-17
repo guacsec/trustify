@@ -194,7 +194,7 @@ async fn patch_json_merge(
 #[utoipa::path(
     tag = "importer",
     operation_id = "enableImporter",
-    request_body = bool,
+    request_body(content = bool, content_type = "application/json"),
     params(
         ("name", Path, description = "The name of the importer"),
         ("if-match"=Option<String>, Header, description = "The revision to update"),
