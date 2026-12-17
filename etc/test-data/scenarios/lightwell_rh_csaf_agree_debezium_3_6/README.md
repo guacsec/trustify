@@ -129,8 +129,8 @@ No package rows.
 
 ## Cases
 
-- **C-1 — Nothing from Lightwell:** for `3.5.3.redhat-00001`, `lw_fixed` is empty for all three CVEs, the remediation report is `none`, `/purl/recommend` returns nothing, and no Lightwell advisory appears as a source or remediation on any page. `3.5.8.rhlw-00003` / `3.5.8.rhlw-00005` must never be suggested.
-- **C-2 — Ranges do not make it affected:** the component is affected only because the upstream GHSA / CVE ranges (`[3.5.0, 3.5.9)`) and the Red Hat CSAF `known_affected` statements say so. The Vulnerabilities tab lists them as Sources (2 per row; see the notes).
+- **C-1 — Nothing from Lightwell:** for `3.5.3.redhat-00001`, `lw_fixed` is empty for all three CVEs, the remediation report is `none`, `/purl/recommend` returns nothing, and no Lightwell advisory appears as a source or remediation on this SBOM's or its packages' pages. `3.5.8.rhlw-00003` / `3.5.8.rhlw-00005` must never be suggested.
+- **C-2 — Ranges do not make it affected:** the component is affected only because the upstream GHSA ranges (`[3.5.0, 3.5.9)`) and the applicable Red Hat CSAF `known_affected` statements say so. The Vulnerabilities tab lists them as Sources (2 per row; see the notes).
 - **C-3 — Upstream fix only:** `upstream_fixed` is `[2.7.14, 3.3.5, 3.4.3, 3.5.9]`; Remediations count 1 per CVE through these upstream fixes, never through Lightwell.
 - **C-4 — Fixed rebuild:** `3.5.9.redhat-00001` is past the upstream fix, so all three CVEs are `fixed` (Fixed (upstream)) and the component counts 0.
 
@@ -138,7 +138,7 @@ No package rows.
 
 - The scenario name still says *csaf_agree*: Red Hat CSAF agrees with upstream. Lightwell is deliberately silent.
 - The jar and the pom are two SBOM components with the same purl apart from `type`, so pages keyed by purl (Package list, package details, recommend) show one entry.
-- The Red Hat CSAF documents use the CVE id as their tracking id (`CVE-2026-55856` …). trustify-ui keys the advisories of a row by identifier, so the CSAF and the CVE record merge into one Source: each row shows **2 Sources** (the CVE id and the GHSA) for 3 advisories. Vulnerability details lists both as separate Related Advisories with the same id.
+- Each vulnerability row has **2 Sources**: the GHSA and the applicable Red Hat CSAF. The CSAF documents use the CVE id as their tracking id (`CVE-2026-55856` …), so the Source with that identifier is the CSAF, not the CVE record. The vendored CVE records name only a product and lack the package identifiers required by the matching rule; they supply CVSS scores and appear separately from the CSAF in global Related Advisories, but do not establish this package's affected status.
 - The two RHLW advisories still appear under *Related Advisories (Lightwell remediation)* on the vulnerability details page, because that page is per CVE, not per package. No page that is about this SBOM or its packages cites them.
 
 ## References

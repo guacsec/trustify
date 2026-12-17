@@ -1,6 +1,6 @@
 # lightwell_triple_build_httpclient5 — three successive builds on one base, the report splits across two of them
 
-`org.apache.httpcomponents.client5:httpclient5` has three Lightwell advisories on base `5.6.1`: `5.6.1.rhlw-00012` (CVE-2026-64607), `5.6.1.rhlw-00026` (CVE-2026-64607, CVE-2026-71290) and `5.6.1.rhlw-00027` (the same two). Every build that carries a CVE is offered (`5.6.1` → CVE-2026-64607: `00012`, `00026`, `00027`; CVE-2026-71290: `00026`, `00027`), while the remediation report files each CVE under its lowest build, so `5.6.1` gets two report rows, `00012` and `00026`, and `00027` never gets a report row.
+`org.apache.httpcomponents.client5:httpclient5` has three Lightwell advisories on base `5.6.1`: `5.6.1.rhlw-00012` (CVE-2026-64607), `5.6.1.rhlw-00026` (CVE-2026-64607, CVE-2026-71290) and `5.6.1.rhlw-00027` (the same two). Every build that carries a CVE is offered (`5.6.1` → CVE-2026-64607: `00012`, `00026`, `00027`; CVE-2026-71290: `00026`, `00027`), while the remediation report files each CVE under its lowest build, so `5.6.1` gets two report rows, `00012` and `00026`, and `00027` is never recommended as an upgrade target; an SBOM with `00027` installed retains its Applied report rows.
 
 ## Rules applied
 
