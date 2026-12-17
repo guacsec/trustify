@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797501652225,
+  "lastUpdate": 1797505632185,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27277,6 +27277,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/24864698f47467f23ee142bda63c28f1fa77bf92"
         },
         "date": 1797501649220,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "4657db25205a4bd76b8d480f13625e002a8ddf1b",
+          "message": "fix(deps): use the roxmltree 0.21.3 release\n\nReplace the temporary Git patch with the crates.io release and remove the cargo-deny source exception.\n\nRefs TC-6347 and TC-6348.\n\nSigned-off-by: Jens Reimann <ctron@dentrassi.de>\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-17T10:03:43Z",
+          "tree_id": "f79a26b9b227b85d780aa79e8a2738dd7e92e615",
+          "url": "https://github.com/guacsec/trustify/commit/4657db25205a4bd76b8d480f13625e002a8ddf1b"
+        },
+        "date": 1797505628722,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
