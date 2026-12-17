@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797515746768,
+  "lastUpdate": 1797533042757,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27340,6 +27340,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 6,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "gilles@redhat.com",
+            "name": "gildub",
+            "username": "gildub"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": true,
+          "id": "e48ad0fcfc23716caa50ea15c5585d6131c105ce",
+          "message": "docs(importer): document application/json request body for enableImporter\n\nset_enabled extracts web::Json<bool>, but utoipa defaults bare request_body = bool to text/plain, causing generated clients to send text/plain and receive HTTP 415. Specify content_type = \"application/json\" and regenerate openapi.yaml.",
+          "timestamp": "2026-12-17T17:31:08Z",
+          "tree_id": "27a3a6145834672d900a9ac12ffc1af7120ee499",
+          "url": "https://github.com/guacsec/trustify/commit/e48ad0fcfc23716caa50ea15c5585d6131c105ce"
+        },
+        "date": 1797533039705,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
