@@ -441,6 +441,22 @@ async fn httpclient5_lightwell_only_then_upstream(ctx: &TrustifyContext) -> anyh
         );
     }
 
+    // And no CVE exists to relate an SBOM to, fixed or otherwise
+    for cve in ["CVE-2026-64607", "CVE-2026-71290"] {
+        let response = app
+            .call_service(
+                TestRequest::get()
+                    .uri(&format!("/api/v3/vulnerability/{cve}"))
+                    .to_request(),
+            )
+            .await;
+        assert_eq!(
+            response.status(),
+            actix_web::http::StatusCode::NOT_FOUND,
+            "{cve}"
+        );
+    }
+
     // When the upstream records are ingested afterwards
     ingest(ctx, HTTPCLIENT5, &HTTPCLIENT5_UPSTREAM).await?;
 
@@ -465,6 +481,37 @@ async fn httpclient5_lightwell_only_then_upstream(ctx: &TrustifyContext) -> anyh
         set(["5.6.1.rhlw-00026", "5.6.1.rhlw-00027"])
     );
     assert_eq!(sbom_list_count(&app, &sboms["5.6.1.rhlw-00012"]).await, 1);
+
+    // And the CVE details list each installed build the records resolve as fixed, and only the
+    // remaining findings as affected
+    let id = |version: &str| format!("urn:uuid:{}", sboms[version]);
+    let related = vulnerability_sbom_statuses(&app, "CVE-2026-64607").await;
+    assert_eq!(
+        related[&id("5.6.1")],
+        statuses([("affected", &["5.6.1"][..])])
+    );
+    for version in ["5.6.1.rhlw-00012", "5.6.1.rhlw-00026", "5.6.1.rhlw-00027"] {
+        assert_eq!(
+            related[&id(version)],
+            statuses([("fixed", &[version][..])]),
+            "{version}"
+        );
+    }
+    let related = vulnerability_sbom_statuses(&app, "CVE-2026-71290").await;
+    for version in ["5.6.1", "5.6.1.rhlw-00012"] {
+        assert_eq!(
+            related[&id(version)],
+            statuses([("affected", &[version][..])]),
+            "{version}"
+        );
+    }
+    for version in ["5.6.1.rhlw-00026", "5.6.1.rhlw-00027"] {
+        assert_eq!(
+            related[&id(version)],
+            statuses([("fixed", &[version][..])]),
+            "{version}"
+        );
+    }
 
     // And 00026 and 00027 keep none
     for version in ["5.6.1.rhlw-00026", "5.6.1.rhlw-00027"] {
@@ -1611,6 +1658,232 @@ async fn jackson_vulnerability_views(ctx: &TrustifyContext) -> anyhow::Result<()
     Ok(())
 }
 
+/// Per SBOM ID, the package versions `GET /api/v3/vulnerability/{id}` lists under each status
+/// (Related SBOMs), merged over the advisories.
+async fn vulnerability_sbom_statuses(
+    app: &impl CallService,
+    id: &str,
+) -> BTreeMap<String, BTreeMap<String, BTreeSet<String>>> {
+    let details: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/vulnerability/{id}"))
+                .to_request(),
+        )
+        .await;
+    let mut result = BTreeMap::<String, BTreeMap<String, BTreeSet<String>>>::new();
+    for sbom in details["advisories"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|advisory| advisory["sboms"].as_array().into_iter().flatten())
+    {
+        let statuses = result
+            .entry(sbom["id"].as_str().unwrap_or_default().to_string())
+            .or_default();
+        for (status, packages) in sbom["purl_statuses"].as_object().into_iter().flatten() {
+            let versions = statuses.entry(status.clone()).or_default();
+            for package in packages.as_array().into_iter().flatten() {
+                let purl = package["purl"].as_str().unwrap_or_default();
+                let version = purl.split_once('@').map_or("", |(_, rest)| {
+                    rest.split_once('?').map_or(rest, |(version, _)| version)
+                });
+                versions.insert(version.to_string());
+            }
+        }
+    }
+    result
+}
+
+/// Statuses → versions, for comparisons.
+fn statuses<'a>(
+    items: impl IntoIterator<Item = (&'a str, &'a [&'a str])>,
+) -> BTreeMap<String, BTreeSet<String>> {
+    items
+        .into_iter()
+        .map(|(status, versions)| (status.to_string(), set_of(versions.iter().copied())))
+        .collect()
+}
+
+/// Verifies Related SBOMs on the CVE details with the mixed Jackson SBOM (00005 and 00006): for
+/// CVE-2026-68498 the SBOM lists 00005 as affected and 00006 as fixed, and counts as one affected
+/// SBOM; for CVE-2026-18401 both builds are fixed, so the SBOM is listed as fixed but is not an
+/// affected SBOM. The base SBOM, which only could install a fix, gets no fixed relationship;
+/// upstream fixed relationships stay; and the 00006 record, which does not name CVE-2026-18401,
+/// does not become its related advisory through the inherited fix.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn jackson_related_sboms_list_lightwell_resolutions_as_fixed(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given the upstream records, the derived fifth record, and the base and mixed SBOMs
+    ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
+    ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
+    let app = caller(ctx).await?;
+    let base = format!(
+        "urn:uuid:{}",
+        ingest_sbom(ctx, JACKSON, "sbom_2_17_3.cdx.json").await?
+    );
+    let mixed = format!(
+        "urn:uuid:{}",
+        ingest_sbom(ctx, JACKSON, "sbom_mixed_rhlw_00005_00006.cdx.json").await?
+    );
+    let mut before = BTreeMap::new();
+    for cve in ["CVE-2026-18401", JACKSON_FIFTH] {
+        before.insert(cve, vulnerability_sbom_statuses(&app, cve).await);
+    }
+    let (b5, b6) = ("2.17.3.rhlw-00005", "2.17.3.rhlw-00006");
+    assert_eq!(
+        before["CVE-2026-18401"][&mixed],
+        statuses([("affected", &[b5, b6][..])]),
+        "upstream baseline"
+    );
+
+    // When the Lightwell records are ingested
+    ingest(
+        ctx,
+        JACKSON,
+        &[
+            "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
+            "advisories/RHLW-2026-18cc190ee66fb1ed.json",
+        ],
+    )
+    .await?;
+
+    // Then CVE-2026-68498 lists the mixed SBOM once: 00005 affected, 00006 fixed
+    let fifth = vulnerability_sbom_statuses(&app, JACKSON_FIFTH).await;
+    assert_eq!(
+        fifth[&mixed],
+        statuses([("affected", &[b5][..]), ("fixed", &[b6][..])])
+    );
+    assert_eq!(fifth[&base], statuses([("affected", &["2.17.3"][..])]));
+    assert_eq!(
+        vulnerability_affected_sboms(&app, JACKSON_FIFTH).await,
+        set_of([base.as_str(), mixed.as_str()])
+    );
+
+    // And CVE-2026-18401 lists both builds as fixed, so the SBOM is not an affected one, while the
+    // base, which has a fix available but not installed, stays affected only
+    let first = vulnerability_sbom_statuses(&app, "CVE-2026-18401").await;
+    assert_eq!(first[&mixed], statuses([("fixed", &[b5, b6][..])]));
+    assert_eq!(first[&base], statuses([("affected", &["2.17.3"][..])]));
+    assert_eq!(
+        vulnerability_affected_sboms(&app, "CVE-2026-18401").await,
+        set_of([base.as_str()])
+    );
+
+    // And every upstream fixed relationship is kept
+    for (cve, before) in &before {
+        let after = vulnerability_sbom_statuses(&app, cve).await;
+        for (sbom, statuses) in before {
+            let fixed = statuses.get("fixed").cloned().unwrap_or_default();
+            let kept = after
+                .get(sbom)
+                .and_then(|s| s.get("fixed"))
+                .cloned()
+                .unwrap_or_default();
+            assert!(
+                fixed.is_subset(&kept),
+                "{cve} {sbom}: {fixed:?} vs {kept:?}"
+            );
+        }
+    }
+
+    // And the inherited fix does not make the 00006 record a related advisory of CVE-2026-18401
+    let related = vulnerability_advisories(&app, "CVE-2026-18401")
+        .await
+        .iter()
+        .filter_map(|advisory| advisory["identifier"].as_str().map(ToString::to_string))
+        .collect::<BTreeSet<_>>();
+    assert!(
+        related.contains("RHLW-2026-7dcb1a44e2edeb0e"),
+        "{related:?}"
+    );
+    assert!(
+        !related.contains("RHLW-2026-18cc190ee66fb1ed"),
+        "{related:?}"
+    );
+
+    Ok(())
+}
+
+const LOGBACK: &str = "scenarios/lightwell_crossbranch_per_cve_logback";
+
+/// Verifies the unlisted Logback build `1.5.16.rhlw-00022`: it carries the `1.5.16.rhlw-00002`
+/// fix for CVE-2026-10532, so only CVE-2026-1225 (named only by a record on base 1.5.18) remains
+/// affected, and the CVE-2026-10532 details list its SBOM as fixed while the base SBOM stays the
+/// only affected one. Versions that look similar but whose prefix or flavor no active record
+/// establishes keep both findings without Lightwell fixes.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn logback_unlisted_build_carries_the_line_fix(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    // Given the upstream records, both Lightwell records and the base and 00022 SBOMs
+    ingest(
+        ctx,
+        LOGBACK,
+        &[
+            "advisories/CVE-2026-10532.cve.json",
+            "advisories/GHSA-jhq6-gfmj-v8fx.json",
+            "advisories/CVE-2026-1225.cve.json",
+            "advisories/GHSA-qqpg-mvqg-649v.json",
+            "advisories/RHLW-2026-666a4e7d1066f856.json",
+            "advisories/RHLW-2026-730f8211b080b586.json",
+        ],
+    )
+    .await?;
+    let app = caller(ctx).await?;
+    let base = ingest_sbom(ctx, LOGBACK, "sbom_1_5_16.cdx.json").await?;
+    let build = ingest_sbom(ctx, LOGBACK, "sbom_1_5_16_rhlw_00022.cdx.json").await?;
+
+    // Then the base keeps both, offered 00002 for CVE-2026-10532 only
+    let findings = sbom_findings(&app, &base).await;
+    assert_eq!(findings.cves(), set(["CVE-2026-10532", "CVE-2026-1225"]));
+    assert_eq!(findings.fixes("CVE-2026-10532"), set(["1.5.16.rhlw-00002"]));
+    assert_eq!(findings.fixes("CVE-2026-1225"), set([]));
+
+    // And 00022 keeps only CVE-2026-1225, with no Lightwell fix
+    let findings = sbom_findings(&app, &build).await;
+    assert_eq!(findings.cves(), set(["CVE-2026-1225"]));
+    assert_eq!(findings.fixes("CVE-2026-1225"), set([]));
+    assert_eq!(sbom_list_count(&app, &build).await, 1);
+
+    // And CVE-2026-10532 lists 00022 as fixed and only the base as affected
+    let (base_id, build_id) = (format!("urn:uuid:{base}"), format!("urn:uuid:{build}"));
+    let related = vulnerability_sbom_statuses(&app, "CVE-2026-10532").await;
+    assert_eq!(related[&base_id], statuses([("affected", &["1.5.16"][..])]));
+    assert_eq!(
+        related[&build_id],
+        statuses([("fixed", &["1.5.16.rhlw-00022"][..])])
+    );
+    assert_eq!(
+        vulnerability_affected_sboms(&app, "CVE-2026-10532").await,
+        set_of([base_id.as_str()])
+    );
+    assert_eq!(
+        vulnerability_affected_sboms(&app, "CVE-2026-1225").await,
+        set_of([base_id.as_str(), build_id.as_str()])
+    );
+
+    // And similar-looking versions on no established line keep both, without Lightwell fixes
+    let purl = |version: &str| format!("pkg:maven/ch.qos.logback/logback-core@{version}");
+    let both = expected([("CVE-2026-10532", &[][..]), ("CVE-2026-1225", &[][..])]);
+    let requested = [
+        purl("1.5.16.rhlw-00022"),
+        purl("1.5.16.redhat-00022"),
+        purl("1.5.16.android-rhlw-00022"),
+    ];
+    assert_eq!(
+        analyze_v3(&app, &requested, false).await,
+        BTreeMap::from([
+            (requested[0].clone(), expected([("CVE-2026-1225", &[][..])])),
+            (requested[1].clone(), both.clone()),
+            (requested[2].clone(), both),
+        ])
+    );
+
+    Ok(())
+}
+
 const AWSCLI: &str = "scenarios/lightwell_crossbranch_awscli";
 const AWSCLI_CVES: [&str; 2] = ["CVE-2026-13769", "CVE-2026-18654"];
 
@@ -2563,6 +2836,17 @@ async fn withdrawn_record_is_referenced_but_not_a_remediation(
     assert_eq!(
         package_findings(&app, "pkg:maven/org.apache.zookeeper/zookeeper@3.4.14").await,
         expected([(ZOOKEEPER_CVE, &[][..])])
+    );
+
+    // And the CVE details list the build as affected, never as fixed by the withdrawn record
+    let related = vulnerability_sbom_statuses(&app, ZOOKEEPER_CVE).await;
+    assert_eq!(
+        related[&format!("urn:uuid:{build}")],
+        statuses([("affected", &["3.4.14.rhlw-00001"][..])])
+    );
+    assert_eq!(
+        related[&format!("urn:uuid:{base}")],
+        statuses([("affected", &["3.4.14"][..])])
     );
 
     Ok(())
