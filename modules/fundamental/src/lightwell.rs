@@ -93,17 +93,16 @@ fn tokens(version: &str) -> Vec<Token> {
     tokens
 }
 
-/// Whether a fixed version (or its naming prefix) stays on the base's line and flavor: the base's
-/// tokens are a proper prefix of its tokens, and what follows includes a non-numeric marker, so an
-/// ordinary later release (`2.17.3` → `2.17.4`) or another flavor never counts.
+/// Whether a fixed version (or its naming prefix) is a build of exactly the base version: it
+/// spells the base (trailing zero release segments aside, so `2.0` is `2.0.0`) and continues with
+/// a non-numeric marker (`.rhlw-`, `-android-rhlw-`, `.lightwell-final`). A further release
+/// number before the marker names another upstream version (`2.17.0` → `2.17.4.rhlw-`, `2.0` →
+/// `2.1.rhlw-`, `2.17.3` → `2.17.3.1.rhlw-`), and so does an ordinary later release or another
+/// flavor; none of them counts.
 fn extends_base(base: &str, fixed: &str) -> bool {
     let base = tokens(base);
     let fixed = tokens(fixed);
-    fixed.len() > base.len()
-        && fixed.starts_with(&base)
-        && fixed[base.len()..]
-            .iter()
-            .any(|token| matches!(token, Token::Text(_)))
+    fixed.starts_with(&base) && matches!(fixed.get(base.len()), Some(Token::Text(_)))
 }
 
 /// The naming a recorded fixed version demonstrates: its literal prefix and terminal revision,
@@ -502,10 +501,14 @@ impl Evidence {
             .iter()
             .filter(|record| record.base == version)
             .collect::<Vec<_>>();
+        // Fixes without a terminal revision, each once and in a stable order (records are
+        // otherwise in advisory-id order), then each line's fixes in revision order.
         let mut fixes = based
             .iter()
             .filter(|record| record.naming.is_none() && record.cves.contains(cve))
             .map(|record| record.fix_version.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect::<Vec<_>>();
         let prefixes = based
             .iter()
@@ -521,7 +524,6 @@ impl Evidence {
                 fixes.extend(line_fixes(&line, earliest));
             }
         }
-        fixes.dedup();
         Resolution::Remaining { fixes }
     }
 
