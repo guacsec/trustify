@@ -230,6 +230,45 @@ async fn snapshot(
     (snapshot, missing)
 }
 
+/// The fixed versions of a scenario's active (not withdrawn) Lightwell records, per package.
+fn line_fixes(dir: &Path, records: &[String]) -> anyhow::Result<Vec<compare::LineFix>> {
+    let mut result = Vec::new();
+    for file in records {
+        let record: Value = serde_json::from_slice(&std::fs::read(dir.join(file))?)?;
+        if !record["withdrawn"].is_null() {
+            continue;
+        }
+        let cves = record["upstream"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|id| id.starts_with("CVE-"))
+            .map(ToString::to_string)
+            .collect::<BTreeSet<_>>();
+        for affected in record["affected"].as_array().into_iter().flatten() {
+            let Some(package) = affected["package"]["purl"].as_str() else {
+                continue;
+            };
+            for event in affected["ranges"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|range| range["events"].as_array().into_iter().flatten())
+            {
+                if let Some(fixed) = event["fixed"].as_str() {
+                    result.push(compare::LineFix {
+                        package: package.to_string(),
+                        fixed: fixed.to_string(),
+                        cves: cves.clone(),
+                    });
+                }
+            }
+        }
+    }
+    Ok(result)
+}
+
 /// The Lightwell records of a scenario whose document sets `withdrawn`.
 fn withdrawn_records(dir: &Path, records: &[String]) -> anyhow::Result<BTreeSet<String>> {
     let mut result = BTreeSet::new();
@@ -308,12 +347,14 @@ async fn sweep(ctx: &TrustifyContext, #[case] scenario: &str) -> anyhow::Result<
     }
     let (full, missing) = snapshot(&app, &app_rhlw, &expected, &ids).await;
     let withdrawn = withdrawn_records(&advisories_dir, &records)?;
+    let line_fixes = line_fixes(&advisories_dir, &records)?;
     let differences = compare::compare(&Inputs {
         scenario,
         expected: &expected,
         full: &full,
         baseline: &baseline,
         withdrawn: &withdrawn,
+        line_fixes: &line_fixes,
     });
 
     // Then the snapshots and the classified differences are written

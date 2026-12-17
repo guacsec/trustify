@@ -12,9 +12,13 @@
 //!   upstream advisory references), so the difference exists without Lightwell.
 //! * [`Class::OutOfScope`]: the Recommendation endpoint and the remediation report, which
 //!   TC-7959 leaves unchanged.
-//! * [`Class::Decision`]: an agreed rule that differs from the expected file. Only one: a
-//!   withdrawn record stays listed among the CVE's related advisories (withdrawal removes it as
-//!   fix evidence, not as a reference). The record is identified by its own `withdrawn` field.
+//! * [`Class::Decision`]: an agreed rule that differs from the expected file, recognized from the
+//!   scenario's own records rather than listed by hand:
+//!   - a withdrawn record stays listed among the CVE's related advisories (withdrawal removes it
+//!     as fix evidence, not as a reference; decided 2026-12-15), from the record's `withdrawn`;
+//!   - an unlisted build carries its line's fix (decided 2026-12-17): the installed version is no
+//!     recorded fix but an active record's literal fix prefix followed by a terminal number at or
+//!     above that record's, on the same package, and the record names the CVE.
 //!
 //! Fixed versions are split: the baseline's fixed versions are the upstream ones, the remainder
 //! of the full snapshot's are Lightwell's, so each part is classified on its own.
@@ -55,6 +59,45 @@ pub(super) struct Inputs<'a> {
     pub(super) baseline: &'a Value,
     /// The Lightwell records whose document sets `withdrawn`.
     pub(super) withdrawn: &'a BTreeSet<String>,
+    /// The fixes of the active (not withdrawn) Lightwell records.
+    pub(super) line_fixes: &'a [LineFix],
+}
+
+/// One active Lightwell record's fixed version for a package, with the CVEs it names.
+#[derive(Clone, Debug)]
+pub(super) struct LineFix {
+    /// The package PURL, without version.
+    pub(super) package: String,
+    pub(super) fixed: String,
+    pub(super) cves: BTreeSet<String>,
+}
+
+/// The literal prefix and terminal revision of a version ending in ASCII digits.
+fn naming(version: &str) -> Option<(&str, u64)> {
+    let prefix = version.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = &version[prefix.len()..];
+    (!prefix.is_empty() && !digits.is_empty()).then_some(())?;
+    Some((prefix, digits.parse().ok()?))
+}
+
+/// Whether the installed `package@version` is an unlisted build that carries a recorded fix of
+/// `cve` on its line (the decided unlisted-build rule).
+fn carries_line_fix(fixes: &[LineFix], purl: &str, cve: &str) -> bool {
+    let Some((package, version)) = purl.rsplit_once('@') else {
+        return false;
+    };
+    let recorded = fixes
+        .iter()
+        .any(|fix| fix.package == package && fix.fixed == version);
+    !recorded
+        && fixes.iter().any(|fix| {
+            fix.package == package
+                && fix.cves.contains(cve)
+                && naming(&fix.fixed).is_some_and(|(prefix, revision)| {
+                    naming(version)
+                        .is_some_and(|(own, installed)| own == prefix && installed >= revision)
+                })
+        })
 }
 
 /// A CVE as one package's details report it.
@@ -258,23 +301,11 @@ impl Comparison<'_> {
         });
     }
 
-    /// The class of differences already recorded for a PURL or SBOM, for a derived field:
-    /// baseline when all of them are, in scope otherwise (also when there are none).
+    /// The class of a derived field (a count or list derived from per-CVE values) of a PURL or
+    /// SBOM: in scope when any per-CVE difference there is, or when there is none to explain it;
+    /// otherwise a decision when any is, otherwise baseline.
     fn derived_class(&self, purl: Option<&str>, sbom: Option<&str>) -> Class {
-        let related = self
-            .differences
-            .iter()
-            .filter(|d| {
-                d.cve.is_some()
-                    && (purl.is_some() && d.purl.as_deref() == purl
-                        || sbom.is_some() && d.sbom.as_deref() == sbom)
-            })
-            .collect::<Vec<_>>();
-        if !related.is_empty() && related.iter().all(|d| d.class == Class::Baseline) {
-            Class::Baseline
-        } else {
-            Class::InScope
-        }
+        derived_class(&self.differences, purl, sbom)
     }
 
     /// Compare affected-ness. `cleared_by_lightwell` says the expected file has the CVE resolved
@@ -398,6 +429,85 @@ impl Comparison<'_> {
     }
 }
 
+/// See [`Comparison::derived_class`].
+fn derived_class(differences: &[Difference], purl: Option<&str>, sbom: Option<&str>) -> Class {
+    let related = differences
+        .iter()
+        .filter(|d| {
+            d.cve.is_some()
+                && (purl.is_some() && d.purl.as_deref() == purl
+                    || sbom.is_some() && d.sbom.as_deref() == sbom)
+        })
+        .map(|d| d.class)
+        .collect::<BTreeSet<_>>();
+    if related.is_empty() || related.contains(&Class::InScope) {
+        Class::InScope
+    } else if related.contains(&Class::Decision) {
+        Class::Decision
+    } else {
+        Class::Baseline
+    }
+}
+
+/// Whether a field is derived from per-CVE values.
+fn is_derived(field: &str) -> bool {
+    field.ends_with("package_list")
+        || field.ends_with("sbom_list")
+        || field.ends_with(".remediations")
+        || field.ends_with(".sbom_total")
+}
+
+/// Reclassify as decisions the in-scope differences the unlisted-build rule explains, then the
+/// derived fields from their per-CVE differences.
+fn apply_decisions(inputs: &Inputs<'_>, differences: &mut [Difference]) {
+    for difference in differences.iter_mut() {
+        if difference.class != Class::InScope {
+            continue;
+        }
+        let Some(cve) = difference.cve.as_deref() else {
+            continue;
+        };
+        let purls = match (&difference.purl, &difference.sbom) {
+            (Some(purl), _) => vec![purl.clone()],
+            (None, Some(sbom)) => inputs.expected["sboms"][sbom]["components"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(_, c)| {
+                    format!(
+                        "{}@{}",
+                        c["package"].as_str().unwrap_or_default(),
+                        c["version"].as_str().unwrap_or_default()
+                    )
+                })
+                .collect(),
+            (None, None) => vec![],
+        };
+        if purls
+            .iter()
+            .any(|purl| carries_line_fix(inputs.line_fixes, purl, cve))
+        {
+            difference.class = Class::Decision;
+            difference.reason =
+                "an unlisted build carries its line's fix (decided 2026-12-17)".to_string();
+        }
+    }
+    let derived = differences
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.cve.is_none() && is_derived(&d.field) && d.class != Class::OutOfScope)
+        .map(|(index, d)| {
+            (
+                index,
+                derived_class(differences, d.purl.as_deref(), d.sbom.as_deref()),
+            )
+        })
+        .collect::<Vec<_>>();
+    for (index, class) in derived {
+        differences[index].class = class;
+    }
+}
+
 /// `(package, version)` → its details in a snapshot.
 fn details<'a>(snapshot: &'a Value, package: &str, version: &str) -> Option<&'a Value> {
     snapshot["purls"]
@@ -416,7 +526,9 @@ pub(super) fn compare(inputs: &Inputs<'_>) -> Vec<Difference> {
     sboms(&mut c, expected);
     vulnerabilities(&mut c, expected);
     assertions(&mut c, expected);
-    c.differences
+    let mut differences = c.differences;
+    apply_decisions(inputs, &mut differences);
+    differences
 }
 
 fn packages(c: &mut Comparison<'_>, expected: &Value) {
@@ -1374,6 +1486,7 @@ mod test {
             full,
             baseline,
             withdrawn: &withdrawn,
+            line_fixes: &[],
         })
         .into_iter()
         .map(|d| (d.class, d.field))
@@ -1455,5 +1568,53 @@ mod test {
         let mut unscored = row(&[("A", "3.1", 5.3, "medium")]);
         unscored.per_advisory.insert("B".into(), vec![]);
         assert_eq!(ui_tab_severity(&unscored), ("unknown".to_string(), None));
+    }
+
+    /// Verifies the unlisted-build decision: a later revision on a recorded line carries the
+    /// fix of the CVEs that record names; a recorded fix itself, an earlier revision, another
+    /// prefix or flavor, another package and another CVE do not.
+    #[test]
+    fn unlisted_build_carries_only_its_line_fix() {
+        let fixes = [LineFix {
+            package: "pkg:maven/ch.qos.logback/logback-core".into(),
+            fixed: "1.5.16.rhlw-00002".into(),
+            cves: BTreeSet::from(["CVE-2026-10532".to_string()]),
+        }];
+        let core = |version: &str| format!("pkg:maven/ch.qos.logback/logback-core@{version}");
+        assert!(carries_line_fix(
+            &fixes,
+            &core("1.5.16.rhlw-00022"),
+            "CVE-2026-10532"
+        ));
+        assert!(!carries_line_fix(
+            &fixes,
+            &core("1.5.16.rhlw-00002"),
+            "CVE-2026-10532"
+        ));
+        assert!(!carries_line_fix(
+            &fixes,
+            &core("1.5.16.rhlw-00001"),
+            "CVE-2026-10532"
+        ));
+        assert!(!carries_line_fix(
+            &fixes,
+            &core("1.5.16.redhat-00022"),
+            "CVE-2026-10532"
+        ));
+        assert!(!carries_line_fix(
+            &fixes,
+            &core("1.5.16.android-rhlw-00022"),
+            "CVE-2026-10532"
+        ));
+        assert!(!carries_line_fix(
+            &fixes,
+            &core("1.5.16.rhlw-00022"),
+            "CVE-2026-1225"
+        ));
+        assert!(!carries_line_fix(
+            &fixes,
+            "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00022",
+            "CVE-2026-10532"
+        ));
     }
 }
