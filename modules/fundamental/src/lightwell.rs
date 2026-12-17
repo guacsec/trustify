@@ -24,6 +24,7 @@
 
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, FromQueryResult, Statement};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use tracing::instrument;
 use trustify_entity::version_scheme::VersionScheme;
 use uuid::Uuid;
 
@@ -41,26 +42,6 @@ pub(crate) fn is_record_key(vulnerability_id: &str) -> bool {
 /// A SQL predicate excluding Lightwell record keys stored in `column`.
 pub(crate) fn not_record_key_sql(column: &str) -> String {
     format!("{column} NOT LIKE '{RECORD_PREFIX}%'")
-}
-
-/// A SQL predicate on `column` matching exactly the given CVE IDs (`FALSE` when there are none).
-/// IDs that are not plain identifiers are skipped rather than quoted.
-pub(crate) fn id_in_sql<'a>(column: &str, ids: impl IntoIterator<Item = &'a str>) -> String {
-    let ids = ids
-        .into_iter()
-        .filter(|id| {
-            !id.is_empty()
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
-        })
-        .map(|id| format!("'{id}'"))
-        .collect::<Vec<_>>();
-    if ids.is_empty() {
-        "FALSE".to_string()
-    } else {
-        format!("{column} IN ({})", ids.join(", "))
-    }
 }
 
 /// One token of a normalized version.
@@ -182,10 +163,16 @@ impl RecordStatusRow {
 /// Advisory views show these references in place of the record's own key. They are references
 /// only: no score, description or finding is derived from them, and GHSA references are not
 /// counted. Advisories that are not Lightwell records have no entry.
+#[instrument(skip_all, err(level = tracing::Level::INFO))]
 pub(crate) async fn references<C: ConnectionTrait>(
-    advisory_ids: &[Uuid],
+    advisory_ids: impl IntoIterator<Item = Uuid>,
     db: &C,
 ) -> Result<HashMap<Uuid, Vec<String>>, DbErr> {
+    let advisory_ids = advisory_ids
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
     if advisory_ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -204,7 +191,7 @@ pub(crate) async fn references<C: ConnectionTrait>(
             ORDER BY avu.advisory_id, avu.upstream_id
             "#
         ),
-        [advisory_ids.to_vec().into()],
+        [advisory_ids.into()],
     ))
     .all(db)
     .await?;
@@ -219,20 +206,40 @@ pub(crate) async fn references<C: ConnectionTrait>(
     Ok(references)
 }
 
-/// SQL condition on an `advisory_vulnerability` row joined to its `advisory`: the row is a
-/// Lightwell record's own entry, and the record explicitly names the CVE bound as `$1` in its
-/// upstream array. A vulnerability view lists such a record as a related advisory only.
-pub(crate) fn names_upstream_sql() -> String {
-    format!(
-        r#""advisory_vulnerability"."vulnerability_id" = "advisory"."identifier"
-        AND "advisory"."identifier" LIKE '{RECORD_PREFIX}%'
-        AND EXISTS (
-            SELECT 1 FROM advisory_vulnerability_upstream avu
-            WHERE avu.advisory_id = "advisory_vulnerability"."advisory_id"
-              AND avu.vulnerability_id = "advisory_vulnerability"."vulnerability_id"
-              AND avu.upstream_id = $1
-        )"#
-    )
+/// The `advisory_vulnerability` entries `(advisory, record key)` of the Lightwell records that
+/// explicitly name `cve` in their upstream array, whatever their state (callers apply
+/// deprecation). A vulnerability view lists such a record as a related advisory only. Collected
+/// first, so that the view's own query filters on indexed `advisory_vulnerability` columns.
+#[instrument(skip(db), err(level = tracing::Level::INFO))]
+pub(crate) async fn naming_records<C: ConnectionTrait>(
+    cve: &str,
+    db: &C,
+) -> Result<Vec<(Uuid, String)>, DbErr> {
+    #[derive(FromQueryResult)]
+    struct Entry {
+        advisory_id: Uuid,
+        vulnerability_id: String,
+    }
+    let entries = Entry::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        format!(
+            r#"
+            SELECT avu.advisory_id, avu.vulnerability_id
+            FROM advisory_vulnerability_upstream avu
+            JOIN advisory a ON a.id = avu.advisory_id
+            WHERE avu.upstream_id = $1
+              AND avu.vulnerability_id = a.identifier
+              AND a.identifier LIKE '{RECORD_PREFIX}%'
+            "#
+        ),
+        [cve.into()],
+    ))
+    .all(db)
+    .await?;
+    Ok(entries
+        .into_iter()
+        .map(|entry| (entry.advisory_id, entry.vulnerability_id))
+        .collect())
 }
 
 /// An upstream link of a Lightwell record.
@@ -285,9 +292,14 @@ impl Evidence {
     /// Load the evidence of active (neither deprecated nor withdrawn) Lightwell records for the
     /// given packages, in two batched queries.
     pub(crate) async fn load<C: ConnectionTrait>(
-        base_purl_ids: &[Uuid],
+        base_purl_ids: impl IntoIterator<Item = Uuid>,
         db: &C,
     ) -> Result<Self, DbErr> {
+        let base_purl_ids = base_purl_ids
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
         if base_purl_ids.is_empty() {
             return Ok(Self::default());
         }
@@ -301,8 +313,9 @@ impl Evidence {
     }
 
     /// Load active record rows, for the given packages or for all of them.
+    #[instrument(skip_all, fields(catalog = base_purl_ids.is_none()), err(level = tracing::Level::INFO))]
     async fn load_where<C: ConnectionTrait>(
-        base_purl_ids: Option<&[Uuid]>,
+        base_purl_ids: Option<Vec<Uuid>>,
         db: &C,
     ) -> Result<Self, DbErr> {
         let sql = format!(
@@ -333,9 +346,7 @@ impl Evidence {
             }
         );
         let statement = match base_purl_ids {
-            Some(ids) => {
-                Statement::from_sql_and_values(DbBackend::Postgres, sql, [ids.to_vec().into()])
-            }
+            Some(ids) => Statement::from_sql_and_values(DbBackend::Postgres, sql, [ids.into()]),
             None => Statement::from_string(DbBackend::Postgres, sql),
         };
         let statuses = RecordStatusRow::find_by_statement(statement)
@@ -420,7 +431,7 @@ impl Evidence {
             let bases = candidate.bases.iter().collect::<Vec<_>>();
             let fixes = candidate.fixes.iter().collect::<Vec<_>>();
             let ([base], [fix]) = (bases.as_slice(), fixes.as_slice()) else {
-                log::debug!(
+                tracing::debug!(
                     "Lightwell record {advisory_id} has no single base and fix for {base_purl_id}"
                 );
                 continue;
@@ -432,7 +443,7 @@ impl Evidence {
                 None => extends_base(base, fix),
             };
             if !on_line {
-                log::debug!(
+                tracing::debug!(
                     "Lightwell record {advisory_id} fix {fix} is not on its base {base} for {base_purl_id}"
                 );
                 continue;

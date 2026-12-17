@@ -404,18 +404,6 @@ fn unlisted_build_of_other_vendor_or_flavor_does_not_inherit(
     assert_eq!(evidence.resolve(PKG, installed, "CVE-1"), remaining(&[]));
 }
 
-/// Verifies the CVE predicate used by `has_fix_versions`: no IDs match nothing, plain IDs are
-/// listed, and an ID that is not a plain identifier is skipped instead of being quoted.
-#[test]
-fn id_in_sql_lists_only_plain_ids() {
-    assert_eq!(super::id_in_sql("v.id", []), "FALSE");
-    assert_eq!(
-        super::id_in_sql("v.id", ["CVE-2026-71290", "CVE-2026-64607"]),
-        "v.id IN ('CVE-2026-71290', 'CVE-2026-64607')"
-    );
-    assert_eq!(super::id_in_sql("v.id", ["CVE-1' OR '1'='1"]), "FALSE");
-}
-
 /// Verifies that the fixes offered to a base list each fixing version once, in an order that does
 /// not depend on record ids: revision-less fixes sorted, then each line in revision order.
 #[rstest]

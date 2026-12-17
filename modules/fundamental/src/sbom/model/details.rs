@@ -184,7 +184,7 @@ impl SbomDetails {
             .instrument(info_span!("fetch IDs"))
             .await?;
 
-        log::debug!("Collected {} ID sets from first query", id_sets.len());
+        tracing::debug!("Collected {} ID sets from first query", id_sets.len());
 
         // Execute the raw SQL query and collect IDs
         let raw_results = tx
@@ -229,7 +229,7 @@ impl SbomDetails {
         // A Lightwell record key is remediation evidence, never a vulnerability of the SBOM.
         id_sets.retain(|id_set| !lightwell::is_record_key(&id_set.vulnerability_id));
 
-        log::debug!("Combined {} total ID sets", id_sets.len());
+        tracing::debug!("Combined {} total ID sets", id_sets.len());
 
         // Extract unique IDs for each entity type
         let mut advisory_ids_set: BTreeSet<Uuid> = BTreeSet::new();
@@ -279,7 +279,7 @@ impl SbomDetails {
             .into_iter()
             .map(|adv| (adv.id, Arc::new(adv)))
             .collect();
-        log::debug!("Pre-fetched {} advisories", advisories_map.len());
+        tracing::debug!("Pre-fetched {} advisories", advisories_map.len());
 
         let qualified_purls_map: BTreeMap<Uuid, Arc<qualified_purl::Model>> =
             qualified_purl::Entity::find()
@@ -289,7 +289,7 @@ impl SbomDetails {
                 .into_iter()
                 .map(|qp| (qp.id, Arc::new(qp)))
                 .collect();
-        log::debug!("Pre-fetched {} qualified_purls", qualified_purls_map.len());
+        tracing::debug!("Pre-fetched {} qualified_purls", qualified_purls_map.len());
 
         let (sbom_ids, node_ids): (Vec<Uuid>, Vec<String>) =
             sbom_package_ids.iter().cloned().unzip();
@@ -302,7 +302,7 @@ impl SbomDetails {
                 .into_iter()
                 .map(|sp| ((sp.sbom_id, sp.node_id.clone()), Arc::new(sp)))
                 .collect();
-        log::debug!("Pre-fetched {} sbom_packages", sbom_packages_map.len());
+        tracing::debug!("Pre-fetched {} sbom_packages", sbom_packages_map.len());
 
         let sbom_nodes_map: BTreeMap<String, Arc<sbom_node::Model>> = sbom_node::Entity::find()
             .filter(Expr::col(sbom_node::Column::NodeId).eq(PgFunc::any(node_ids)))
@@ -311,7 +311,7 @@ impl SbomDetails {
             .into_iter()
             .map(|sn| (sn.node_id.clone(), Arc::new(sn)))
             .collect();
-        log::debug!("Pre-fetched {} sbom_nodes", sbom_nodes_map.len());
+        tracing::debug!("Pre-fetched {} sbom_nodes", sbom_nodes_map.len());
 
         let (av_advisory_ids, av_vulnerability_ids): (Vec<Uuid>, Vec<String>) =
             advisory_vulnerability_ids.iter().cloned().unzip();
@@ -333,7 +333,7 @@ impl SbomDetails {
             .into_iter()
             .map(|av| ((av.advisory_id, av.vulnerability_id.clone()), Arc::new(av)))
             .collect();
-        log::debug!(
+        tracing::debug!(
             "Pre-fetched {} advisory_vulnerabilities",
             advisory_vulnerabilities_map.len()
         );
@@ -349,7 +349,7 @@ impl SbomDetails {
                 .into_iter()
                 .map(|v| (v.id.clone(), Arc::new(v)))
                 .collect();
-        log::debug!("Pre-fetched {} vulnerabilities", vulnerabilities_map.len());
+        tracing::debug!("Pre-fetched {} vulnerabilities", vulnerabilities_map.len());
 
         let cpes_map: BTreeMap<Uuid, Arc<cpe::Model>> = cpe::Entity::find()
             .filter(Expr::col(cpe::Column::Id).eq(PgFunc::any(cpe_ids)))
@@ -359,7 +359,7 @@ impl SbomDetails {
             .into_iter()
             .map(|c| (c.id, Arc::new(c)))
             .collect();
-        log::debug!("Pre-fetched {} cpes", cpes_map.len());
+        tracing::debug!("Pre-fetched {} cpes", cpes_map.len());
 
         let statuses_map: BTreeMap<Uuid, Arc<status::Model>> = status::Entity::find()
             .filter(Expr::col(status::Column::Id).eq(PgFunc::any(status_ids)))
@@ -369,7 +369,7 @@ impl SbomDetails {
             .into_iter()
             .map(|s| (s.id, Arc::new(s)))
             .collect();
-        log::debug!("Pre-fetched {} statuses", statuses_map.len());
+        tracing::debug!("Pre-fetched {} statuses", statuses_map.len());
 
         let organizations_map: BTreeMap<Uuid, Arc<organization::Model>> =
             organization::Entity::find()
@@ -380,7 +380,7 @@ impl SbomDetails {
                 .into_iter()
                 .map(|o| (o.id, Arc::new(o)))
                 .collect();
-        log::debug!("Pre-fetched {} organizations", organizations_map.len());
+        tracing::debug!("Pre-fetched {} organizations", organizations_map.len());
 
         // Pre-fetch scores from advisory_vulnerability_score table
         let scores = advisory_vulnerability_score::Entity::find()
@@ -395,7 +395,7 @@ impl SbomDetails {
             .all(tx)
             .instrument(info_span!("fetch scores"))
             .await?;
-        log::debug!("Pre-fetched {} scores", scores.len());
+        tracing::debug!("Pre-fetched {} scores", scores.len());
 
         // Build scores lookup map (needs special handling for Vec aggregation)
         let mut scores_map: BTreeMap<(Uuid, String), Vec<advisory_vulnerability_score::Model>> =
@@ -431,7 +431,7 @@ impl SbomDetails {
             .all(tx)
             .instrument(info_span!("fetch fix versions"))
             .await?;
-        log::debug!(
+        tracing::debug!(
             "Pre-fetched {} fix version entries",
             fix_version_entries.len()
         );
@@ -460,15 +460,9 @@ impl SbomDetails {
         }
 
         // Lightwell evidence for the PURL-matched packages, resolved per component and CVE below.
-        let lightwell_base_purls = id_sets
-            .iter()
-            .filter_map(|id_set| id_set.base_purl_id)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>();
-        let lightwell = lightwell::Evidence::load(&lightwell_base_purls, tx)
-            .instrument(info_span!("fetch lightwell evidence"))
-            .await?;
+        let lightwell =
+            lightwell::Evidence::load(id_sets.iter().filter_map(|id_set| id_set.base_purl_id), tx)
+                .await?;
         let mut lightwell_fixes = LightwellFixes::new();
 
         // Reconstruct QueryCatcher objects from IDs and lookup maps
@@ -736,13 +730,13 @@ impl SbomAdvisory {
             });
         }
 
-        if log::log_enabled!(log::Level::Info) {
-            log::info!("Advisories: {}", advisories.len());
-            log::info!(
+        if tracing::enabled!(tracing::Level::INFO) {
+            tracing::info!("Advisories: {}", advisories.len());
+            tracing::info!(
                 "  Statuses: {}",
                 advisories.values().map(|v| v.status.len()).sum::<usize>()
             );
-            log::info!(
+            tracing::info!(
                 "  Packages: {}",
                 advisories
                     .values()
