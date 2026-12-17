@@ -188,7 +188,7 @@ async fn create_client(
     }
 
     let client = discover(
-        || client.new_builder(),
+        client.new_builder()?,
         config.client_id,
         None,
         config.issuer_url.parse()?,

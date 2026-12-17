@@ -342,7 +342,7 @@ impl<'a> Source<'a> {
                     request_timeout,
                     OpenIdTokenProvider::with_config_and_client_builder(
                         oidc.provider_config(credentials)?,
-                        http_client,
+                        http_client(),
                     ),
                 )
                 .await?
