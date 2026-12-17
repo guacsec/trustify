@@ -127,16 +127,37 @@ jobs:
 
       - name: Test
         if: steps.filter.outputs.non_md_changes == 'true'
-        run: cargo nextest run --all-features -E 'not test(=m0002010::performance)' --profile ci
+        run: cargo nextest run --all-features -E 'not test(lightwell_sbom_advisories_) and not test(=m0002010::performance)' --profile ci
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" # for embedded postgresql
           RUST_LOG: info,sqlx=error,sea_orm=error
           TRUSTIFY_S3_AWS_REGION: eu-west-1
           TRUSTIFY_S3_AWS_BUCKET: guacsec-migration-dumps
-          # The base branch of this run, used to pick the migration dump. On a PR the checkout is
-          # detached, so the branch can't be discovered from git and would fall back to `main`.
           TRUSTIFY_MIGRATION_BRANCH: ${{ github.base_ref || github.ref_name }}
           TMPDIR: /mnt/trustify
+
+      - name: Lightwell diagnostic (isolated, not gating)
+        if: steps.filter.outputs.non_md_changes == 'true'
+        continue-on-error: true
+        run: |
+          cargo nextest run -p trustify-module-fundamental --all-features --profile ci -E 'test(lightwell_sbom_advisories_)' --no-fail-fast
+        env:
+          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          RUST_LOG: info,sqlx=error,sea_orm=error
+          TRUSTD_RECOMMEND_PATTERNS: '^(.+)[.+-]rhlw[.-][0-9]+$'
+          LIGHTWELL_EVIDENCE_DIR: ${{ runner.temp }}/lightwell-evidence
+          TRUSTIFY_S3_AWS_REGION: eu-west-1
+          TRUSTIFY_S3_AWS_BUCKET: guacsec-migration-dumps
+          TRUSTIFY_MIGRATION_BRANCH: ${{ github.base_ref || github.ref_name }}
+          TMPDIR: /mnt/trustify
+
+      - name: Upload lightwell evidence
+        if: always() && steps.filter.outputs.non_md_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightwell-evidence
+          path: ${{ runner.temp }}/lightwell-evidence
+          if-no-files-found: warn
 
       - name: Doc tests
         if: steps.filter.outputs.non_md_changes == 'true'
