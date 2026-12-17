@@ -7,7 +7,10 @@ use opentelemetry::{
     propagation::Injector,
     trace::TracerProvider as _,
 };
-use opentelemetry_otlp::{MetricExporter, SpanExporter};
+use opentelemetry_otlp::{
+    MetricExporter, OTEL_EXPORTER_OTLP_METRICS_PROTOCOL, OTEL_EXPORTER_OTLP_PROTOCOL,
+    OTEL_EXPORTER_OTLP_TRACES_PROTOCOL, SpanExporter,
+};
 use opentelemetry_sdk::{
     Resource,
     metrics::{PeriodicReader, SdkMeterProvider},
@@ -121,6 +124,18 @@ fn sampler() -> Sampler {
     }
 }
 
+/// Whether the OTLP protocol is set for a signal, either by its own variable
+/// (e.g. `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`) or by `OTEL_EXPORTER_OTLP_PROTOCOL`.
+///
+/// If it is, the exporter builder picks the transport (`grpc`, `http/protobuf`)
+/// from the environment. If not, we stay on gRPC: the builder's own fallback
+/// would pick HTTP, which would break existing setups that rely on gRPC.
+fn protocol_from_env(signal_protocol: &str) -> bool {
+    [signal_protocol, OTEL_EXPORTER_OTLP_PROTOCOL]
+        .iter()
+        .any(|var| std::env::var_os(var).is_some())
+}
+
 static INIT: Once = Once::new();
 pub fn init_tracing(name: &str, tracing: Tracing) {
     match tracing {
@@ -141,10 +156,12 @@ pub fn init_metrics(name: &'static str, metrics: Metrics) {
 
 fn init_otlp_metrics(name: &str) {
     #[allow(clippy::expect_used)]
-    let exporter = MetricExporter::builder()
-        .with_tonic()
-        .build()
-        .expect("Unable to build metrics exporter.");
+    let exporter = if protocol_from_env(OTEL_EXPORTER_OTLP_METRICS_PROTOCOL) {
+        MetricExporter::builder().build()
+    } else {
+        MetricExporter::builder().with_tonic().build()
+    }
+    .expect("Unable to build metrics exporter.");
 
     let reader = PeriodicReader::builder(exporter).build();
 
@@ -167,10 +184,12 @@ fn init_otlp_tracing(name: &str) {
     set_text_map_propagator(TraceContextPropagator::new());
 
     #[allow(clippy::expect_used)]
-    let exporter = SpanExporter::builder()
-        .with_tonic()
-        .build()
-        .expect("Unable to build tracing exporter");
+    let exporter = if protocol_from_env(OTEL_EXPORTER_OTLP_TRACES_PROTOCOL) {
+        SpanExporter::builder().build()
+    } else {
+        SpanExporter::builder().with_tonic().build()
+    }
+    .expect("Unable to build tracing exporter");
 
     let resource = Resource::builder()
         .with_service_name(name.to_string())

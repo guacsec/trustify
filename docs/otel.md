@@ -52,6 +52,23 @@ We still have access to the [Prometheus expression browser](http://localhost:909
 
 To view Trustify's metrics in the Prometheus expression browser, use the following PromQL query: `{job="trustify"}`, then click the Execute button.
 
+## Choosing the OTLP protocol
+
+Trustify exports over OTLP/gRPC by default, to `OTEL_EXPORTER_OTLP_ENDPOINT` (default `http://localhost:4317`).
+
+To export over OTLP/HTTP instead, set the standard protocol variable. The local compose stack above receives
+OTLP/HTTP on port 4318, which is also the default endpoint for HTTP:
+
+```shell
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+  cargo run --bin trustd api --devmode --db-password trustify --auth-disabled --tracing enabled --metrics enabled
+```
+
+With HTTP, the exporter appends `/v1/traces` and `/v1/metrics` to `OTEL_EXPORTER_OTLP_ENDPOINT`
+(default `http://localhost:4318`). The per-signal variables `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` and
+`OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` override the protocol for one signal, e.g. to send metrics over HTTP and traces
+over gRPC.
+
 ## Diagrams
 
 The diagrams below reflect the **current state** of both Trustify and the [Trustify Helm Charts](https://github.com/trustification/trustify-helm-charts).

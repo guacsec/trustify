@@ -85,7 +85,7 @@ impl Authenticator {
         token: &Compact<AccessTokenClaims, Empty>,
     ) -> Result<Option<&AuthenticatorClient>, AuthenticationError> {
         let unverified_payload = token.unverified_payload().map_err(|err| {
-            log::info!("Failed to decode token payload: {err}");
+            tracing::info!("Failed to decode token payload: {err}");
             AuthenticationError::Failed
         })?;
 
@@ -102,13 +102,13 @@ impl Authenticator {
             // Right now, we do require the client id of the access token. For some, this comes in
             // form of the `azp` claim. For others, that might be different. Right now we know about
             // AWS using 'client_id'.
-            log::warn!(
+            tracing::warn!(
                 "Token did neither contain an 'azp' nor a 'client_id' claim. We do require this."
             );
             return Err(AuthenticationError::Failed);
         };
 
-        log::debug!(
+        tracing::debug!(
             "Searching client for: {} / {}",
             unverified_payload.iss,
             client_id
@@ -120,7 +120,7 @@ impl Authenticator {
             let provider_iss = &client.provider.config().issuer;
             let provider_client_id = &client.client_id;
 
-            log::debug!("Checking client: {provider_iss} / {provider_client_id}");
+            tracing::debug!("Checking client: {provider_iss} / {provider_client_id}");
             if provider_iss != &unverified_payload.iss {
                 return false;
             }
@@ -146,22 +146,22 @@ impl Authenticator {
         let mut token: Compact<AccessTokenClaims, Empty> = Jws::new_encoded(token.as_ref());
 
         let client = self.find_client(&token)?.ok_or_else(|| {
-            log::debug!("Unable to find client");
+            tracing::debug!("Unable to find client");
             AuthenticationError::Failed
         })?;
 
-        log::debug!("Using client: {}", client.client_id);
+        tracing::debug!("Using client: {}", client.client_id);
 
         client.decode_token(&mut token).map_err(|err| {
-            log::debug!("Failed to decode token: {err}");
+            tracing::debug!("Failed to decode token: {err}");
             AuthenticationError::Failed
         })?;
 
-        log::debug!("Token: {:?}", token);
+        tracing::debug!("Token: {:?}", token);
 
         validate::validate_token(client, &token, client.audience.as_deref(), None).map_err(
             |err| {
-                log::debug!("Validation failed: {err}");
+                tracing::debug!("Validation failed: {err}");
                 AuthenticationError::Failed
             },
         )?;
@@ -188,7 +188,7 @@ async fn create_client(
     }
 
     let client = discover(
-        client.new_builder()?,
+        || client.new_builder(),
         config.client_id,
         None,
         config.issuer_url.parse()?,
@@ -196,7 +196,7 @@ async fn create_client(
     )
     .await?;
 
-    log::debug!("Discovered OpenID: {:#?}", client.config());
+    tracing::debug!("Discovered OpenID: {:#?}", client.config());
 
     let group_selector = config
         .group_selector
