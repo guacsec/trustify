@@ -8,7 +8,7 @@ use crate::graph::advisory::{
 };
 use crate::service::Error;
 use cpe::cpe::Cpe;
-use csaf::schema::csaf2_0::schema::{Branch, CategoryOfTheBranch, FullProductNameT};
+use csaf_rs::schema::csaf2_0::schema::{Branch, CategoryOfTheBranch, FullProductNameT};
 use sbom_walker::report::ReportSink;
 use trustify_common::purl::Purl;
 use trustify_entity::version_scheme::VersionScheme;

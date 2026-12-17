@@ -1126,8 +1126,13 @@ mod test {
     #[case::rw_get(false, Method::GET, "/api/v3/advisory", StatusCode::OK)]
     // normal mode lets POST through to handler
     #[case::rw_post(false, Method::POST, "/api/v3/advisory", StatusCode::BAD_REQUEST)]
-    // normal mode lets PUT through to handler
-    #[case::rw_put(false, Method::PUT, "/api/v3/importer/foo", StatusCode::BAD_REQUEST)]
+    // normal mode lets PUT through to the JSON extractor
+    #[case::rw_put(
+        false,
+        Method::PUT,
+        "/api/v3/importer/foo",
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    )]
     // normal mode lets PATCH through to handler
     #[case::rw_patch(false, Method::PATCH, "/api/v3/importer/foo", StatusCode::BAD_REQUEST)]
     // normal mode lets DELETE through to handler
