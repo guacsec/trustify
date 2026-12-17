@@ -1,5 +1,5 @@
 pub mod label;
-pub mod lightwell_expected_remediation;
+pub mod lightwell;
 
 use crate::endpoints::{Config, configure};
 include!("common.rs");
