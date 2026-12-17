@@ -28,7 +28,7 @@ pub struct AdvisoryMatchConfig {
 impl Default for AdvisoryMatchConfig {
     fn default() -> Self {
         Self {
-            fetch_rows: NonZeroUsize::new(1_000).unwrap(),
+            fetch_rows: const { NonZeroUsize::new(1_000).unwrap() },
             version_cache_bytes: 12 * 1024 * 1024,
             claim_cache_bytes: 4 * 1024 * 1024,
             node_bytes: 24 * 1024 * 1024,
@@ -48,7 +48,7 @@ pub struct AdvisoryWriteConfig {
 impl Default for AdvisoryWriteConfig {
     fn default() -> Self {
         Self {
-            batch_bytes: NonZeroUsize::new(6 * 1024 * 1024).unwrap(),
+            batch_bytes: const { NonZeroUsize::new(6 * 1024 * 1024).unwrap() },
         }
     }
 }

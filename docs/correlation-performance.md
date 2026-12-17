@@ -283,7 +283,7 @@ Advisory PURL extraction stages matched ranges and claim details in PostgreSQL
 temporary tables, then streams SBOM targets separately. Each staged claim and
 range is transferred once into anonymous files in the server's temporary
 directory. Cache misses reread these files locally. The Rust cache, spool index,
-node-resolution, and write-batch thresholds together account for 64 MiB of
+node-resolution, and write-batch thresholds together account for 54 MiB of
 estimated payload per worker. Measure process RSS separately to capture allocator
 overhead, database driver buffers, scoping, serialization, and individual
 vulnerability groups. When the server's temporary directory is backed by RAM,

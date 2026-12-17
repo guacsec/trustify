@@ -81,10 +81,16 @@ impl<T: Serialize + DeserializeOwned> Spool<T> {
         }
         let mut bytes = [0; RECORD_BYTES];
         read_at(&mut self.index, &mut bytes, (index * RECORD_BYTES) as u64)?;
+        let mut key = [0; 16];
+        let mut offset = [0; 8];
+        let mut length = [0; 8];
+        key.copy_from_slice(&bytes[..16]);
+        offset.copy_from_slice(&bytes[16..24]);
+        length.copy_from_slice(&bytes[24..]);
         Ok(Record {
-            key: Uuid::from_bytes(bytes[..16].try_into().expect("UUID length")),
-            offset: u64::from_le_bytes(bytes[16..24].try_into().expect("offset length")),
-            length: u64::from_le_bytes(bytes[24..].try_into().expect("record length")),
+            key: Uuid::from_bytes(key),
+            offset: u64::from_le_bytes(offset),
+            length: u64::from_le_bytes(length),
         })
     }
 

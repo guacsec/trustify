@@ -162,12 +162,19 @@ impl<T> Default for BudgetCache<T> {
 
 impl<T> BudgetCache<T> {
     fn insert(&mut self, id: Uuid, value: T, bytes: usize, budget: usize) {
-        if bytes > budget {
+        if bytes > budget || self.entries.contains_key(&id) {
             return;
         }
         while self.bytes > budget - bytes {
-            let first = self.insertion_order.pop_front().expect("nonempty cache");
-            let (size, _) = self.entries.remove(&first).expect("tracked cache entry");
+            let Some((size, _)) = self
+                .insertion_order
+                .pop_front()
+                .and_then(|first| self.entries.remove(&first))
+            else {
+                // A cache miss is safe. Discard inconsistent accounting before filling again.
+                *self = Self::default();
+                break;
+            };
             self.bytes -= size;
         }
         self.entries.insert(id, (bytes, value));
@@ -611,3 +618,20 @@ fn resolve_spill(
         .collect())
 }
 mod spool;
+
+#[test]
+fn duplicate_cache_entries_do_not_consume_the_budget_twice() {
+    let mut cache = BudgetCache::default();
+    let first = Uuid::from_u128(1);
+    let second = Uuid::from_u128(2);
+    cache.insert(first, (), 2, 4);
+    cache.insert(first, (), 2, 4);
+    cache.insert(second, (), 2, 4);
+    assert_eq!(cache.entries.len(), 2);
+    assert_eq!(cache.bytes, 4);
+
+    cache.insert(Uuid::from_u128(3), (), 1, 4);
+    assert!(!cache.entries.contains_key(&first));
+    assert!(cache.entries.contains_key(&second));
+    assert_eq!(cache.bytes, 3);
+}
