@@ -22,7 +22,7 @@
 mod compare;
 
 use crate::{endpoints::Config, test::caller_with};
-use actix_web::test::TestRequest;
+use actix_web::test::{TestRequest, read_body};
 use anyhow::{Context, anyhow};
 use compare::{Class, Inputs};
 use regex::Regex;
@@ -30,6 +30,7 @@ use rstest::rstest;
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    env, fs,
     fs::File,
     path::{Path, PathBuf},
 };
@@ -39,7 +40,7 @@ use trustify_test_context::{TrustifyContext, call::CallService};
 
 /// The fixture root, from `LIGHTWELL_SWEEP_FIXTURES`.
 fn fixtures() -> anyhow::Result<PathBuf> {
-    std::env::var_os("LIGHTWELL_SWEEP_FIXTURES")
+    env::var_os("LIGHTWELL_SWEEP_FIXTURES")
         .map(PathBuf::from)
         .ok_or_else(|| anyhow!("set LIGHTWELL_SWEEP_FIXTURES to the scenarios directory"))
 }
@@ -47,7 +48,7 @@ fn fixtures() -> anyhow::Result<PathBuf> {
 /// The sorted file names in `dir` accepted by `keep`.
 fn files(dir: &Path, keep: impl Fn(&str) -> bool) -> anyhow::Result<Vec<String>> {
     let mut names = Vec::new();
-    for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+    for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         if let Ok(name) = entry?.file_name().into_string()
             && keep(&name)
         {
@@ -211,8 +212,7 @@ async fn snapshot(
             .await;
         let status = response.status().as_u16();
         let body = if status == 200 {
-            serde_json::from_slice(&actix_web::test::read_body(response).await)
-                .unwrap_or(Value::Null)
+            serde_json::from_slice(&read_body(response).await).unwrap_or(Value::Null)
         } else {
             Value::Null
         };
@@ -230,57 +230,12 @@ async fn snapshot(
     (snapshot, missing)
 }
 
-/// The fixed versions of a scenario's active (not withdrawn) Lightwell records, per package.
-fn line_fixes(dir: &Path, records: &[String]) -> anyhow::Result<Vec<compare::LineFix>> {
-    let mut result = Vec::new();
-    for file in records {
-        let record: Value = serde_json::from_slice(&std::fs::read(dir.join(file))?)?;
-        if !record["withdrawn"].is_null() {
-            continue;
-        }
-        let cves = record["upstream"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter(|id| id.starts_with("CVE-"))
-            .map(ToString::to_string)
-            .collect::<BTreeSet<_>>();
-        for affected in record["affected"].as_array().into_iter().flatten() {
-            let Some(package) = affected["package"]["purl"].as_str() else {
-                continue;
-            };
-            for event in affected["ranges"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .flat_map(|range| range["events"].as_array().into_iter().flatten())
-            {
-                if let Some(fixed) = event["fixed"].as_str() {
-                    result.push(compare::LineFix {
-                        package: package.to_string(),
-                        fixed: fixed.to_string(),
-                        cves: cves.clone(),
-                    });
-                }
-            }
-        }
-    }
-    Ok(result)
-}
-
-/// The Lightwell records of a scenario whose document sets `withdrawn`.
-fn withdrawn_records(dir: &Path, records: &[String]) -> anyhow::Result<BTreeSet<String>> {
-    let mut result = BTreeSet::new();
-    for file in records {
-        let record: Value = serde_json::from_slice(&std::fs::read(dir.join(file))?)?;
-        if !record["withdrawn"].is_null()
-            && let Some(id) = record["id"].as_str()
-        {
-            result.insert(id.to_string());
-        }
-    }
-    Ok(result)
+/// The parsed Lightwell record documents of a scenario.
+fn read_records(dir: &Path, records: &[String]) -> anyhow::Result<Vec<Value>> {
+    records
+        .iter()
+        .map(|file| Ok(serde_json::from_slice(&fs::read(dir.join(file))?)?))
+        .collect()
 }
 
 /// Runs one scenario against its expected file: baseline and full snapshots, then the classified
@@ -308,7 +263,7 @@ async fn sweep(ctx: &TrustifyContext, #[case] scenario: &str) -> anyhow::Result<
     // Given one scenario of the pinned fixture checkout, its upstream records and SBOMs
     let dir = fixtures()?.join(scenario);
     let expected: Value = serde_json::from_slice(
-        &std::fs::read(dir.join("expected-remediation-detailed.json"))
+        &fs::read(dir.join("expected-remediation-detailed.json"))
             .with_context(|| format!("reading the expected file of {scenario}"))?,
     )?;
     let advisories_dir = dir.join("advisories");
@@ -346,8 +301,9 @@ async fn sweep(ctx: &TrustifyContext, #[case] scenario: &str) -> anyhow::Result<
         ingest(ctx, &advisories_dir.join(file)).await?;
     }
     let (full, missing) = snapshot(&app, &app_rhlw, &expected, &ids).await;
-    let withdrawn = withdrawn_records(&advisories_dir, &records)?;
-    let line_fixes = line_fixes(&advisories_dir, &records)?;
+    let documents = read_records(&advisories_dir, &records)?;
+    let withdrawn = compare::withdrawn(&documents);
+    let line_fixes = compare::line_fixes(&documents);
     let differences = compare::compare(&Inputs {
         scenario,
         expected: &expected,
@@ -362,15 +318,15 @@ async fn sweep(ctx: &TrustifyContext, #[case] scenario: &str) -> anyhow::Result<
     for difference in &differences {
         *by_class.entry(difference.class).or_default() += 1;
     }
-    let out_dir = std::env::var_os("LIGHTWELL_SWEEP_OUT")
+    let out_dir = env::var_os("LIGHTWELL_SWEEP_OUT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("lightwell-sweep"));
-    std::fs::create_dir_all(&out_dir)?;
-    std::fs::write(
+        .unwrap_or_else(|| env::temp_dir().join("lightwell-sweep"));
+    fs::create_dir_all(&out_dir)?;
+    fs::write(
         out_dir.join(format!("{scenario}.json")),
         serde_json::to_vec_pretty(&json!({
             "scenario": scenario,
-            "fixture_revision": std::env::var("LIGHTWELL_SWEEP_REV").ok(),
+            "fixture_revision": env::var("LIGHTWELL_SWEEP_REV").ok(),
             "missing_components": missing,
             "summary": by_class,
             "differences": differences,
@@ -378,7 +334,7 @@ async fn sweep(ctx: &TrustifyContext, #[case] scenario: &str) -> anyhow::Result<
             "full": full,
         }))?,
     )?;
-    log::info!("{scenario}: {by_class:?}");
+    tracing::info!("{scenario}: {by_class:?}");
 
     // And every expected component was found, with no in-scope difference
     anyhow::ensure!(

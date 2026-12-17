@@ -1,0 +1,3739 @@
+{
+ "baseline": {
+  "purls": {
+   "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001": {
+    "advisories": [
+     {
+      "document_id": "GHSA-qxvw-fvwx-5cp7",
+      "identifier": "GHSA-qxvw-fvwx-5cp7",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:45:01Z",
+      "published": "2026-08-28T22:45:01Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-qxvw-fvwx-5cp7",
+         "identifier": "GHSA-qxvw-fvwx-5cp7",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-08-28T22:45:01Z",
+         "published": "2026-08-28T22:45:01Z",
+         "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+         "uuid": "urn:uuid:20123c5b-21b3-4700-9338-5f24d84c0bed",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "3.5.9",
+         "low_inclusive": true,
+         "low_version": "3.5.0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-319",
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, PAM dialog authentication can be coerced into transmitting the account password over an insecure connection. The mysql_clear_password plugin is gated behind a secure transport, but the sibling PAM handler SendPamAuthPacketFactory, named dialog by the server, does not declare that requirement and inherits the default secure-required value false; older branches implement the same affected behavior in SendPamAuthPacket. A hostile or man-in-the-middle server can send an Authentication Switch Request for dialog over plain TCP, causing the driver to return the user's password in cleartext when sslMode=DISABLE and restrictedAuth=null, which is the default configuration. Properly verified TLS and local Unix sockets are not exposed to this transport vector. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55857",
+         "modified": "2026-08-31T18:22:34.595Z",
+         "normative": true,
+         "published": "2026-08-28T22:44:24.351Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+      "uuid": "urn:uuid:20123c5b-21b3-4700-9338-5f24d84c0bed",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-g9jj-cgmh-9f38",
+      "identifier": "GHSA-g9jj-cgmh-9f38",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:41:56Z",
+      "published": "2026-08-28T22:41:56Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-g9jj-cgmh-9f38",
+         "identifier": "GHSA-g9jj-cgmh-9f38",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-08-28T22:41:56Z",
+         "published": "2026-08-28T22:41:56Z",
+         "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+         "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "3.5.9",
+         "low_inclusive": true,
+         "low_version": "3.5.0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55856",
+         "modified": "2026-08-31T18:37:36.732Z",
+         "normative": true,
+         "published": "2026-08-28T22:41:14.376Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+      "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-xvr9-35cr-46v9",
+      "identifier": "GHSA-xvr9-35cr-46v9",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:47:19Z",
+      "published": "2026-08-28T22:47:19Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-xvr9-35cr-46v9",
+         "identifier": "GHSA-xvr9-35cr-46v9",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-08-28T22:47:19Z",
+         "published": "2026-08-28T22:47:19Z",
+         "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+         "uuid": "urn:uuid:32f42bc6-1b14-4918-9ace-3fe9707a6d3f",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "3.5.9",
+         "low_inclusive": true,
+         "low_version": "3.5.0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-838"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, the connector encodes and decodes protocol text and performs client-side escaping under the assumption that the connection character set is UTF-8. The server can report a mid-session change to character_set_client through OK-packet session-state tracking, including a change caused by SET NAMES, a stored routine or trigger, server configuration, or a hostile server. If character_set_client changes to a non-UTF-8 value, the driver continues to read and write UTF-8 while the server interprets the same bytes under another encoding, causing silent data corruption and a client/server charset-confusion mismatch that can defeat byte-wise quoting or escaping. The fix accepts only utf8, utf8mb3, or utf8mb4 after initialization; any other value causes SQLException with SQLState 08000 and closes the connection. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55858",
+         "modified": "2026-09-01T02:06:07.389Z",
+         "normative": true,
+         "published": "2026-08-28T22:46:40.114Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Inappropriate Encoding for Output Context in org.mariadb.jdbc:mariadb-java-client",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+      "uuid": "urn:uuid:32f42bc6-1b14-4918-9ace-3fe9707a6d3f",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55858",
+      "identifier": "https://www.redhat.com/#CVE-2026-55858",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-27T08:18:59Z",
+      "published": "2026-08-28T22:46:40.114Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "CVE-2026-55858",
+         "identifier": "https://www.redhat.com/#CVE-2026-55858",
+         "issuer": {
+          "cpe_key": null,
+          "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+          "name": "Red Hat Product Security",
+          "website": null
+         },
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "csaf"
+         },
+         "modified": "2026-11-27T08:18:59Z",
+         "published": "2026-08-28T22:46:40.114Z",
+         "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+         "uuid": "urn:uuid:4bae9b54-0a17-4eea-a43c-2d3d77151c8d",
+         "withdrawn": null
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "fixed_versions": [],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": true,
+         "high_version": "3.5.3.redhat-00001",
+         "low_inclusive": true,
+         "low_version": "3.5.3.redhat-00001",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-838"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, the connector encodes and decodes protocol text and performs client-side escaping under the assumption that the connection character set is UTF-8. The server can report a mid-session change to character_set_client through OK-packet session-state tracking, including a change caused by SET NAMES, a stored routine or trigger, server configuration, or a hostile server. If character_set_client changes to a non-UTF-8 value, the driver continues to read and write UTF-8 while the server interprets the same bytes under another encoding, causing silent data corruption and a client/server charset-confusion mismatch that can defeat byte-wise quoting or escaping. The fix accepts only utf8, utf8mb3, or utf8mb4 after initialization; any other value causes SQLException with SQLState 08000 and closes the connection. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55858",
+         "modified": "2026-09-01T02:06:07.389Z",
+         "normative": true,
+         "published": "2026-08-28T22:46:40.114Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Inappropriate Encoding for Output Context in org.mariadb.jdbc:mariadb-java-client",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+      "uuid": "urn:uuid:4bae9b54-0a17-4eea-a43c-2d3d77151c8d",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55856",
+      "identifier": "https://www.redhat.com/#CVE-2026-55856",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T23:03:29Z",
+      "published": "2026-08-28T22:41:14.376Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "CVE-2026-55856",
+         "identifier": "https://www.redhat.com/#CVE-2026-55856",
+         "issuer": {
+          "cpe_key": null,
+          "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+          "name": "Red Hat Product Security",
+          "website": null
+         },
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "csaf"
+         },
+         "modified": "2026-11-26T23:03:29Z",
+         "published": "2026-08-28T22:41:14.376Z",
+         "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+         "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+         "withdrawn": null
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "fixed_versions": [],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": true,
+         "high_version": "3.5.3.redhat-00001",
+         "low_inclusive": true,
+         "low_version": "3.5.3.redhat-00001",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55856",
+         "modified": "2026-08-31T18:37:36.732Z",
+         "normative": true,
+         "published": "2026-08-28T22:41:14.376Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+      "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55857",
+      "identifier": "https://www.redhat.com/#CVE-2026-55857",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T22:58:49Z",
+      "published": "2026-08-28T22:44:24.351Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "CVE-2026-55857",
+         "identifier": "https://www.redhat.com/#CVE-2026-55857",
+         "issuer": {
+          "cpe_key": null,
+          "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+          "name": "Red Hat Product Security",
+          "website": null
+         },
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "csaf"
+         },
+         "modified": "2026-11-26T22:58:49Z",
+         "published": "2026-08-28T22:44:24.351Z",
+         "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+         "uuid": "urn:uuid:8ae71ec5-0199-4f77-8473-13708306c0e9",
+         "withdrawn": null
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "fixed_versions": [],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": true,
+         "high_version": "3.5.3.redhat-00001",
+         "low_inclusive": true,
+         "low_version": "3.5.3.redhat-00001",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-319",
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, PAM dialog authentication can be coerced into transmitting the account password over an insecure connection. The mysql_clear_password plugin is gated behind a secure transport, but the sibling PAM handler SendPamAuthPacketFactory, named dialog by the server, does not declare that requirement and inherits the default secure-required value false; older branches implement the same affected behavior in SendPamAuthPacket. A hostile or man-in-the-middle server can send an Authentication Switch Request for dialog over plain TCP, causing the driver to return the user's password in cleartext when sslMode=DISABLE and restrictedAuth=null, which is the default configuration. Properly verified TLS and local Unix sockets are not exposed to this transport vector. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55857",
+         "modified": "2026-08-31T18:22:34.595Z",
+         "normative": true,
+         "published": "2026-08-28T22:44:24.351Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+      "uuid": "urn:uuid:8ae71ec5-0199-4f77-8473-13708306c0e9",
+      "withdrawn": null
+     }
+    ],
+    "base": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+     "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+    "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+    "version": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+     "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+     "version": "3.5.3.redhat-00001"
+    }
+   },
+   "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001": {
+    "advisories": [],
+    "base": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+     "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+    "uuid": "43cb9e41-b8e3-5f45-845c-b15e7b5080ec",
+    "version": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001",
+     "uuid": "d529dd20-8abd-5f4e-81bf-cfb794503cfc",
+     "version": "3.5.9.redhat-00001"
+    }
+   }
+  },
+  "sbom_ids": {
+   "rhint-debezium-3.6.spdx.json": "01a2835d-935d-7471-b78c-37bda0aa425d"
+  },
+  "sboms": {
+   "rhint-debezium-3.6.spdx.json": {
+    "advisory": [
+     {
+      "document_id": "GHSA-qxvw-fvwx-5cp7",
+      "identifier": "GHSA-qxvw-fvwx-5cp7",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:45:01Z",
+      "published": "2026-08-28T22:45:01Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "###\u00a0Summary\n\nWhen PAM (dialog) authentication is used, the connector can be coerced into sending the account password in cleartext over an insecure connection. A hostile or man-in-the-middle server can trigger this with the default configuration, disclosing the user's password.\n\n### Details\n\nThe mysql_clear_password plugin is gated behind a secure connection: the driver refuses to transmit the password in cleartext over plain TCP. The sibling PAM plugin handler (SendPamAuthPacketFactory, server-side plugin name dialog) did not override that gate and inherited the default value false, so it was not subject to the same secure-transport requirement.\n\nAs a result, a hostile or man-in-the-middle server can issue an Authentication Switch Request for the dialog plugin over plain TCP, and the driver responds with the user's password in cleartext. With the default configuration (sslMode=DISABLE, restrictedAuth=null) this is reachable with no non-default options.\n\n### Am I affected?\n\nYou are affected if all of the following hold:\n\n\n* You use mariadb Connector/J at a version below the patched release(s).\n* Connections can occur over an insecure transport \u2014 i.e. plain TCP (sslMode=DISABLE), or a TLS mode that establishes server identity only via self-signed-certificate fingerprint validation.\n* An attacker can occupy an on-path (MITM) position, or otherwise cause the client to connect to a server they control, and present an Authentication Switch Request for the dialog plugin.\n\nConnections over properly verified TLS or a local Unix socket are not exposed to this vector.\n\n### Impact\n\nDisclosure of the authenticating account's password in cleartext to an on-path or hostile server. The captured credentials can then be reused to authenticate to the database.\n\n### Patches\n\nFixed in 2.7.14, 3.3.5, 3.4.3, and 3.5.9. Upgrade to the patched release on your branch (3.5.x \u2192 3.5.9, 3.4.x \u2192 3.4.3, 3.0/3.1/3.2/3.3.x \u2192 3.3.5, 2.x \u2192 2.7.14). PAM (dialog) is now treated exactly like mysql_clear_password: it may only run over a secure transport. SendPamAuthPacketFactory overrides the secure-required flag to true, and the authentication dispatcher permits a secure-required plugin only when the connection is TLS or a local Unix socket. The pre-existing check that blocks non-MITM-proof plugins when server identity relies solely on self-signed-certificate fingerprint validation continues to apply. Net effect: PAM is allowed over TLS or a Unix socket, and rejected over plain TCP or fingerprint-only connections.\n\n### Workarounds\n\nIf you cannot upgrade immediately:\n\n* Connect over verified TLS (set sslMode=verify-full) so a man-in-the-middle cannot impersonate the server, or use a local Unix socket.\n* Restrict the permitted authentication plugins via restrictedAuth so dialog cannot be negotiated over an insecure transport.\n\n\n### Credit\n\nReported by Yalguun Tumenkhuu ([@fg0x0](https://github.com/fg0x0/)).",
+        "discovered": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "identifier": "CVE-2026-55857",
+        "modified": "2026-08-31T18:22:34.595Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:44:24.351Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+      "uuid": "urn:uuid:20123c5b-21b3-4700-9338-5f24d84c0bed",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-xvr9-35cr-46v9",
+      "identifier": "GHSA-xvr9-35cr-46v9",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:47:19Z",
+      "published": "2026-08-28T22:47:19Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "### Summary\n\nThe connector encodes and decodes all character data assuming the connection character set is UTF-8. A server can change character_set_client mid-session to a non-UTF-8 charset, after which the driver and server interpret the same bytes under different encodings, causing silent data corruption and a client/server charset-confusion mismatch.\n\n### Details\n\nThe driver encodes and decodes all character data on the assumption that the connection character set is UTF-8. \nCharset can be changed by commands like SET NAMES... commands.\n\nIf the new charset is not UTF-8, the driver continues to read and write UTF-8 while the server interprets the same bytes under a different encoding. The result is silent data corruption and a client/server charset-confusion mismatch. Charset confusion of this kind is also the primitive that can defeat byte-wise quoting/escaping when client and server disagree on a multi-byte encoding.\n\n### Impact\n\nSilent data corruption and a client/server encoding mismatch once the connection's charset diverges from UTF-8. Because the mismatch undermines the assumption that quoting/escaping operates on UTF-8 bytes, it belongs to the charset-confusion class that can lead to SQL injection.\n\n### Patches\n\nFixed in 2.7.14, 3.3.5, 3.4.3, and 3.5.9. Upgrade to the patched release on your branch (3.5.x \u2192 3.5.9, 3.4.x \u2192 3.4.3, 3.0/3.1/3.2/3.3.x \u2192 3.3.5, 2.x \u2192 2.7.14). Once the connection is fully initialized, any subsequent charset change to a value that is not utf8 / utf8mb3 / utf8mb4 is rejected: the driver raises a SQLException with SQLState 08000 (connection exception) and closes the connection rather than continuing to exchange data under a mismatched encoding.\n\n### Workarounds\n\nThere is no reliable application-level workaround.\n\n### Credit\n\nReported by Yalguun Tumenkhuu ([@fg0x0](https://github.com/fg0x0/)).",
+        "discovered": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "identifier": "CVE-2026-55858",
+        "modified": "2026-09-01T02:06:07.389Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:46:40.114Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+      "uuid": "urn:uuid:32f42bc6-1b14-4918-9ace-3fe9707a6d3f",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55858",
+      "identifier": "https://www.redhat.com/#CVE-2026-55858",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-27T08:18:59Z",
+      "published": "2026-08-28T22:46:40.114Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "cwes": [
+         "CWE-838"
+        ],
+        "description": null,
+        "discovered": "2026-08-28T22:51:01.608394Z",
+        "fixed_versions": [],
+        "identifier": "CVE-2026-55858",
+        "modified": "2026-09-01T02:06:07.389Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:46:40.114Z",
+        "released": "2026-08-28T22:46:40.114Z",
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+      "uuid": "urn:uuid:4bae9b54-0a17-4eea-a43c-2d3d77151c8d",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-g9jj-cgmh-9f38",
+      "identifier": "GHSA-g9jj-cgmh-9f38",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:41:56Z",
+      "published": "2026-08-28T22:41:56Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "### Summary\n\nWhen a Java application connects with sslMode=verify-full (or verify-ca) and a password but does not pin a server certificate, Connector/J deliberately accepts an untrusted/self-signed certificate at the TLS layer (the \"MITM-proof without a CA\" feature) and proves the server's identity afterwards by binding the certificate fingerprint into the authentication exchange. That fingerprint enforcement is applied to the OK-packet and auth-switch paths but not to the initial-handshake path. An active man-in-the-middle that presents a self-signed certificate, claims to be MariaDB, and names the initial authentication plugin mysql_clear_password receives the victim's database password in cleartext, before any fingerprint/identity check runs. The connection is torn down a moment later, but the credential is already gone.\n\n### Details\n\nFor sslMode=verify-full/verify-ca with a password and no serverSslCert/trustStore, the connector falls back to an ephemeral trust manager (default fallbackToSystemTrustStore=true) that accepts any non-expired certificate at the TLS layer and records its fingerprint. Identity is then meant to be enforced via that fingerprint.\n\nThe enforcement guard is present on two of the three paths, the OK-packet fingerprint check and the auth-switch handler (where the clear-password plugin is only allowed when the fingerprint is already verified). It is absent on the initial-handshake send: HandshakeResponse.encode() builds the mysql_clear_password response after checking only that SSL is enabled, never consulting the recorded fingerprint, sslMode, or whether the plugin is MITM-proof. By that point the connector already knows the certificate was self-signed. The clear-password plugin does not declare itself MITM-proof (it inherits the safe default), which confirms it is meant to be refused on an unverified certificate; the initial-handshake path simply never consults that flag. The initial path also bypasses restrictedAuth.\n\n### Impact\n\nAn active man-in-the-middle steals the full cleartext database password of any Java application using Connector/J with sslMode=verify-full/verify-ca plus a password and no pinned certificate, the configuration documented as the easy, secure default. With the captured credentials the attacker can take over the database account and read or modify all data that account is authorized for. The victim takes no unusual action; the developer explicitly enabled TLS verification expecting exactly this protection.\n\n### Patches\n\nFixed in 2.7.14, 3.3.5, 3.4.3, and 3.5.9. Upgrade to the patched release on your branch (3.5.x \u2192 3.5.9, 3.4.x \u2192 3.4.3, 3.0/3.1/3.2/3.3.x \u2192 3.3.5, 2.x \u2192 2.7.14). The fix applies the same certFingerprint != null && !isMitMProof() guard to the initial-handshake path before writing the auth response, refusing to send a mysql_clear_password (or any non-MITM-proof) response on an as-yet-unverified certificate, matching the auth-switch path.\n\n### Workarounds\n\nIf you cannot upgrade immediately, pin the server certificate (serverSslCert= the real CA / server cert). With a pinned certificate the self-signed certificate of a man-in-the-middle is rejected at the TLS layer before any password is transmitted.\n\nCredit\n\nReported by haaahaaahiihiiii",
+        "discovered": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "identifier": "CVE-2026-55856",
+        "modified": "2026-08-31T18:37:36.732Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:41:14.376Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+        "withdrawn": null
+       }
+      ],
+      "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+      "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55857",
+      "identifier": "https://www.redhat.com/#CVE-2026-55857",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T22:58:49Z",
+      "published": "2026-08-28T22:44:24.351Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "cwes": [
+         "CWE-319"
+        ],
+        "description": null,
+        "discovered": "2026-08-28T22:50:58.307856Z",
+        "fixed_versions": [],
+        "identifier": "CVE-2026-55857",
+        "modified": "2026-08-31T18:22:34.595Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:44:24.351Z",
+        "released": "2026-08-28T22:44:24.351Z",
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+      "uuid": "urn:uuid:8ae71ec5-0199-4f77-8473-13708306c0e9",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55856",
+      "identifier": "https://www.redhat.com/#CVE-2026-55856",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T23:03:29Z",
+      "published": "2026-08-28T22:41:14.376Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "cwes": [
+         "CWE-295"
+        ],
+        "description": null,
+        "discovered": "2026-08-28T22:50:54.831013Z",
+        "fixed_versions": [],
+        "identifier": "CVE-2026-55856",
+        "modified": "2026-08-31T18:37:36.732Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:41:14.376Z",
+        "released": "2026-08-28T22:41:14.376Z",
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+      "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+      "withdrawn": null
+     }
+    ],
+    "id": "01a2835d-935d-7471-b78c-37bda0aa425d",
+    "list_item": {
+     "advisories": {
+      "medium": 3
+     },
+     "authors": [
+      "Organization: Red Hat Product Security (secalert@redhat.com)"
+     ],
+     "data_licenses": [
+      "CC0-1.0"
+     ],
+     "described_by": [
+      {
+       "group": null,
+       "id": "SPDXRef-a28a8a95a6a03450c8d0989940c656548fa259908cc381cda1070015a58f69b4-rhint-debezium-3.6",
+       "name": "rhint-debezium-3.6",
+       "version": ""
+      }
+     ],
+     "document_id": "https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6/2026-10-21/7453e5bb9d113e36e3c8a057232a0dab11ba66c41a19145b47f323561844b9de",
+     "id": "urn:uuid:01a2835d-935d-7471-b78c-37bda0aa425d",
+     "ingested": "2026-12-17T09:37:57.596197Z",
+     "labels": {
+      "source": "TrustifyContext",
+      "type": "spdx"
+     },
+     "name": "rhint-debezium-3.6",
+     "number_of_packages": 594,
+     "published": "2026-10-21T05:46:26Z",
+     "sha256": "sha256:e9a0bab2269b909439d7b027dbdbb74864b47cfb03d3f4ac8a52764b1435cfed",
+     "sha384": "sha384:af7f289635c45de7dffe88bd7b3090555e0acbb86ae7bbecfbc4279ae9cd47b3a95d4faf441a8406ec8c246c3e0e4739",
+     "sha512": "sha512:ce2b3f154ce8a0fb5d0064e0ca32cdbeadbb456bbcfa2366e55612ae2fe96bf0871a4e895c66bde9e47b99eb786f6652769390f21439b7e8c7583ffce60dd00b",
+     "size": 883472,
+     "suppliers": [
+      "Organization: Red Hat"
+     ]
+    }
+   }
+  },
+  "vulnerabilities": {
+   "CVE-2026-55856": {
+    "body": {
+     "advisories": [
+      {
+       "document_id": "CVE-2026-55856",
+       "identifier": "https://www.redhat.com/#CVE-2026-55856",
+       "issuer": {
+        "cpe_key": null,
+        "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+        "name": "Red Hat Product Security",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "csaf"
+       },
+       "modified": "2026-11-26T23:03:29Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-08-28T22:41:14.376Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [
+          "Organization: Red Hat Product Security (secalert@redhat.com)"
+         ],
+         "data_licenses": [
+          "CC0-1.0"
+         ],
+         "document_id": "https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6/2026-10-21/7453e5bb9d113e36e3c8a057232a0dab11ba66c41a19145b47f323561844b9de",
+         "id": "urn:uuid:01a2835d-935d-7471-b78c-37bda0aa425d",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "spdx"
+         },
+         "name": "rhint-debezium-3.6",
+         "number_of_packages": 594,
+         "published": "2026-10-21T05:46:26Z",
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           },
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ]
+         },
+         "suppliers": [
+          "Organization: Red Hat"
+         ],
+         "version": ""
+        }
+       ],
+       "scores": [
+        {
+         "severity": "medium",
+         "type": "3.1",
+         "value": 5.9,
+         "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        }
+       ],
+       "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+       "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+       "withdrawn": null
+      },
+      {
+       "document_id": "CVE-2026-55856",
+       "identifier": "CVE-2026-55856",
+       "issuer": {
+        "cpe_key": null,
+        "id": "f45020b3-81a8-4e32-be1a-c986d46a31d9",
+        "name": "GitHub_M",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "cve"
+       },
+       "modified": "2026-08-31T18:37:36.732Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-08-28T22:41:14.376Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [
+        {
+         "severity": "medium",
+         "type": "3.1",
+         "value": 5.9,
+         "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        }
+       ],
+       "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+       "uuid": "urn:uuid:cdc01c8e-2b52-4bb3-9edc-cce0b71e7713",
+       "withdrawn": null
+      },
+      {
+       "document_id": "GHSA-g9jj-cgmh-9f38",
+       "identifier": "GHSA-g9jj-cgmh-9f38",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-08-28T22:41:56Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-08-28T22:41:56Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [
+          "Organization: Red Hat Product Security (secalert@redhat.com)"
+         ],
+         "data_licenses": [
+          "CC0-1.0"
+         ],
+         "document_id": "https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6/2026-10-21/7453e5bb9d113e36e3c8a057232a0dab11ba66c41a19145b47f323561844b9de",
+         "id": "urn:uuid:01a2835d-935d-7471-b78c-37bda0aa425d",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "spdx"
+         },
+         "name": "rhint-debezium-3.6",
+         "number_of_packages": 594,
+         "published": "2026-10-21T05:46:26Z",
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           },
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ]
+         },
+         "suppliers": [
+          "Organization: Red Hat"
+         ],
+         "version": ""
+        }
+       ],
+       "scores": [
+        {
+         "severity": "medium",
+         "type": "3.1",
+         "value": 5.9,
+         "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        }
+       ],
+       "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+       "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+       "withdrawn": null
+      }
+     ],
+     "base_score": {
+      "score": 5.9,
+      "severity": "medium",
+      "type": "3.1"
+     },
+     "cwes": [
+      "CWE-522"
+     ],
+     "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+     "discovered": null,
+     "exploits": [],
+     "identifier": "CVE-2026-55856",
+     "modified": "2026-08-31T18:37:36.732Z",
+     "normative": true,
+     "published": "2026-08-28T22:41:14.376Z",
+     "released": null,
+     "reserved": "2026-06-17T16:44:40.995Z",
+     "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+     "withdrawn": null
+    },
+    "status": 200
+   }
+  },
+  "vulnerability_list": {
+   "items": [
+    {
+     "base_score": {
+      "score": 5.9,
+      "severity": "medium",
+      "type": "3.1"
+     },
+     "cwes": [
+      "CWE-522"
+     ],
+     "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+     "discovered": null,
+     "identifier": "CVE-2026-55856",
+     "modified": "2026-08-31T18:37:36.732Z",
+     "normative": true,
+     "published": "2026-08-28T22:41:14.376Z",
+     "released": null,
+     "reserved": "2026-06-17T16:44:40.995Z",
+     "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+     "withdrawn": null
+    }
+   ]
+  }
+ },
+ "expected": {
+  "cases": [],
+  "packages": {
+   "pkg:maven/org.mariadb.jdbc/mariadb-java-client": {
+    "3.5.3.redhat-00001": {
+     "package_details": [
+      {
+       "id": "CVE-2026-55856",
+       "score": 5.9,
+       "severity": "medium",
+       "upstream": [
+        "2.7.14",
+        "3.3.5",
+        "3.4.3",
+        "3.5.9"
+       ]
+      },
+      {
+       "id": "CVE-2026-55857",
+       "score": 5.9,
+       "severity": "medium",
+       "upstream": [
+        "2.7.14",
+        "3.3.5",
+        "3.4.3",
+        "3.5.9"
+       ]
+      },
+      {
+       "id": "CVE-2026-55858",
+       "score": 5.9,
+       "severity": "medium",
+       "upstream": [
+        "2.7.14",
+        "3.3.5",
+        "3.4.3",
+        "3.5.9"
+       ]
+      }
+     ],
+     "package_list": {
+      "remediations": 3,
+      "vulnerabilities": {
+       "medium": 3
+      }
+     },
+     "purpose": "Red Hat rebuild (jar) inside the Lightwell ranges by version: no Lightwell build, no Lightwell row; affected by upstream + CSAF",
+     "vulnerabilities": {
+      "CVE-2026-55856": {
+       "status": "affected",
+       "upstream_fixed": [
+        "2.7.14",
+        "3.3.5",
+        "3.4.3",
+        "3.5.9"
+       ]
+      },
+      "CVE-2026-55857": {
+       "status": "affected",
+       "upstream_fixed": [
+        "2.7.14",
+        "3.3.5",
+        "3.4.3",
+        "3.5.9"
+       ]
+      },
+      "CVE-2026-55858": {
+       "status": "affected",
+       "upstream_fixed": [
+        "2.7.14",
+        "3.3.5",
+        "3.4.3",
+        "3.5.9"
+       ]
+      }
+     }
+    },
+    "3.5.9.redhat-00001": {
+     "package_details": [],
+     "package_list": {
+      "remediations": 0,
+      "vulnerabilities": {}
+     },
+     "purpose": "Red Hat rebuild past the upstream fix `3.5.9`: fixed upstream, nothing from Lightwell",
+     "vulnerabilities": {
+      "CVE-2026-55856": {
+       "display": "Fixed (upstream)",
+       "status": "fixed"
+      },
+      "CVE-2026-55857": {
+       "display": "Fixed (upstream)",
+       "status": "fixed"
+      },
+      "CVE-2026-55858": {
+       "display": "Fixed (upstream)",
+       "status": "fixed"
+      }
+     }
+    }
+   }
+  },
+  "sboms": {
+   "rhint-debezium-3.6.spdx.json": {
+    "components": {
+     "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar": {
+      "package": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+      "qualifiers": "repository_url=https://maven.repository.redhat.com/ga/&type=jar",
+      "version": "3.5.3.redhat-00001"
+     },
+     "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom": {
+      "package": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+      "purpose": "Same purl as a pom: same expectations",
+      "qualifiers": "repository_url=https://maven.repository.redhat.com/ga/&type=pom",
+      "version": "3.5.3.redhat-00001"
+     },
+     "SPDXRef-b810703c059e3930fe72fc32674f35c28ceeb7b9467778031e5b7ad3e9044f41-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.9.redhat-00001-type-jar": {
+      "package": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+      "qualifiers": "repository_url=https://maven.repository.redhat.com/ga/&type=jar",
+      "version": "3.5.9.redhat-00001"
+     }
+    },
+    "sbom_list": {
+     "medium": 3
+    },
+    "vulnerabilities_tab": {
+     "donut": {
+      "medium": 3
+     },
+     "rows": [
+      {
+       "affected_dependencies": 2,
+       "fixes": {
+        "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar": {
+         "upstream": [
+          "2.7.14",
+          "3.3.5",
+          "3.4.3",
+          "3.5.9"
+         ]
+        },
+        "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom": {
+         "upstream": [
+          "2.7.14",
+          "3.3.5",
+          "3.4.3",
+          "3.5.9"
+         ]
+        }
+       },
+       "from": "CVE-2026-55856",
+       "id": "CVE-2026-55856",
+       "remediations": 2,
+       "score": 5.9,
+       "severity": "medium",
+       "sources": [
+        "CVE-2026-55856",
+        "GHSA-g9jj-cgmh-9f38"
+       ],
+       "version": "3.1"
+      },
+      {
+       "affected_dependencies": 2,
+       "fixes": {
+        "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar": {
+         "upstream": [
+          "2.7.14",
+          "3.3.5",
+          "3.4.3",
+          "3.5.9"
+         ]
+        },
+        "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom": {
+         "upstream": [
+          "2.7.14",
+          "3.3.5",
+          "3.4.3",
+          "3.5.9"
+         ]
+        }
+       },
+       "from": "CVE-2026-55857",
+       "id": "CVE-2026-55857",
+       "remediations": 2,
+       "score": 5.9,
+       "severity": "medium",
+       "sources": [
+        "CVE-2026-55857",
+        "GHSA-qxvw-fvwx-5cp7"
+       ],
+       "version": "3.1"
+      },
+      {
+       "affected_dependencies": 2,
+       "fixes": {
+        "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar": {
+         "upstream": [
+          "2.7.14",
+          "3.3.5",
+          "3.4.3",
+          "3.5.9"
+         ]
+        },
+        "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom": {
+         "upstream": [
+          "2.7.14",
+          "3.3.5",
+          "3.4.3",
+          "3.5.9"
+         ]
+        }
+       },
+       "from": "CVE-2026-55858",
+       "id": "CVE-2026-55858",
+       "remediations": 2,
+       "score": 5.9,
+       "severity": "medium",
+       "sources": [
+        "CVE-2026-55858",
+        "GHSA-xvr9-35cr-46v9"
+       ],
+       "version": "3.1"
+      }
+     ]
+    }
+   }
+  },
+  "vulnerabilities": {
+   "CVE-2026-55856": {
+    "related_advisories": {
+     "remediation": [
+      "RHLW-2026-7e41b237dd570c9f",
+      "RHLW-2026-960f6729dc0b7204"
+     ],
+     "upstream": [
+      {
+       "id": "CVE-2026-55856",
+       "type": "csaf"
+      },
+      {
+       "id": "CVE-2026-55856",
+       "type": "cve"
+      },
+      {
+       "id": "GHSA-g9jj-cgmh-9f38",
+       "type": "osv"
+      }
+     ]
+    },
+    "related_sboms": [
+     {
+      "components": [
+       "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+       "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom"
+      ],
+      "sbom": "rhint-debezium-3.6.spdx.json",
+      "status": "affected"
+     }
+    ],
+    "scores": {
+     "by_advisory": {
+      "CVE-2026-55856": [
+       {
+        "score": 5.9,
+        "severity": "medium",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "version": "3.1"
+       },
+       {
+        "score": 5.9,
+        "severity": "medium",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "version": "3.1"
+       }
+      ],
+      "GHSA-g9jj-cgmh-9f38": [
+       {
+        "score": 5.9,
+        "severity": "medium",
+        "version": "3.1"
+       }
+      ]
+     },
+     "selected": {
+      "advisory": "CVE-2026-55856",
+      "version": "3.1"
+     }
+    },
+    "severity": "medium"
+   }
+  }
+ },
+ "full": {
+  "purls": {
+   "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001": {
+    "advisories": [
+     {
+      "document_id": "GHSA-qxvw-fvwx-5cp7",
+      "identifier": "GHSA-qxvw-fvwx-5cp7",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:45:01Z",
+      "published": "2026-08-28T22:45:01Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-qxvw-fvwx-5cp7",
+         "identifier": "GHSA-qxvw-fvwx-5cp7",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-08-28T22:45:01Z",
+         "published": "2026-08-28T22:45:01Z",
+         "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+         "uuid": "urn:uuid:20123c5b-21b3-4700-9338-5f24d84c0bed",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "3.5.9",
+         "low_inclusive": true,
+         "low_version": "3.5.0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-319",
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, PAM dialog authentication can be coerced into transmitting the account password over an insecure connection. The mysql_clear_password plugin is gated behind a secure transport, but the sibling PAM handler SendPamAuthPacketFactory, named dialog by the server, does not declare that requirement and inherits the default secure-required value false; older branches implement the same affected behavior in SendPamAuthPacket. A hostile or man-in-the-middle server can send an Authentication Switch Request for dialog over plain TCP, causing the driver to return the user's password in cleartext when sslMode=DISABLE and restrictedAuth=null, which is the default configuration. Properly verified TLS and local Unix sockets are not exposed to this transport vector. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55857",
+         "modified": "2026-08-31T18:22:34.595Z",
+         "normative": true,
+         "published": "2026-08-28T22:44:24.351Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+      "uuid": "urn:uuid:20123c5b-21b3-4700-9338-5f24d84c0bed",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-g9jj-cgmh-9f38",
+      "identifier": "GHSA-g9jj-cgmh-9f38",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:41:56Z",
+      "published": "2026-08-28T22:41:56Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-g9jj-cgmh-9f38",
+         "identifier": "GHSA-g9jj-cgmh-9f38",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-08-28T22:41:56Z",
+         "published": "2026-08-28T22:41:56Z",
+         "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+         "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "3.5.9",
+         "low_inclusive": true,
+         "low_version": "3.5.0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55856",
+         "modified": "2026-08-31T18:37:36.732Z",
+         "normative": true,
+         "published": "2026-08-28T22:41:14.376Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+      "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-xvr9-35cr-46v9",
+      "identifier": "GHSA-xvr9-35cr-46v9",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:47:19Z",
+      "published": "2026-08-28T22:47:19Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-xvr9-35cr-46v9",
+         "identifier": "GHSA-xvr9-35cr-46v9",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-08-28T22:47:19Z",
+         "published": "2026-08-28T22:47:19Z",
+         "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+         "uuid": "urn:uuid:32f42bc6-1b14-4918-9ace-3fe9707a6d3f",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "3.5.9",
+         "low_inclusive": true,
+         "low_version": "3.5.0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-838"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, the connector encodes and decodes protocol text and performs client-side escaping under the assumption that the connection character set is UTF-8. The server can report a mid-session change to character_set_client through OK-packet session-state tracking, including a change caused by SET NAMES, a stored routine or trigger, server configuration, or a hostile server. If character_set_client changes to a non-UTF-8 value, the driver continues to read and write UTF-8 while the server interprets the same bytes under another encoding, causing silent data corruption and a client/server charset-confusion mismatch that can defeat byte-wise quoting or escaping. The fix accepts only utf8, utf8mb3, or utf8mb4 after initialization; any other value causes SQLException with SQLState 08000 and closes the connection. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55858",
+         "modified": "2026-09-01T02:06:07.389Z",
+         "normative": true,
+         "published": "2026-08-28T22:46:40.114Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Inappropriate Encoding for Output Context in org.mariadb.jdbc:mariadb-java-client",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+      "uuid": "urn:uuid:32f42bc6-1b14-4918-9ace-3fe9707a6d3f",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55858",
+      "identifier": "https://www.redhat.com/#CVE-2026-55858",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-27T08:18:59Z",
+      "published": "2026-08-28T22:46:40.114Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "CVE-2026-55858",
+         "identifier": "https://www.redhat.com/#CVE-2026-55858",
+         "issuer": {
+          "cpe_key": null,
+          "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+          "name": "Red Hat Product Security",
+          "website": null
+         },
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "csaf"
+         },
+         "modified": "2026-11-27T08:18:59Z",
+         "published": "2026-08-28T22:46:40.114Z",
+         "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+         "uuid": "urn:uuid:4bae9b54-0a17-4eea-a43c-2d3d77151c8d",
+         "withdrawn": null
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "fixed_versions": [],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": true,
+         "high_version": "3.5.3.redhat-00001",
+         "low_inclusive": true,
+         "low_version": "3.5.3.redhat-00001",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-838"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, the connector encodes and decodes protocol text and performs client-side escaping under the assumption that the connection character set is UTF-8. The server can report a mid-session change to character_set_client through OK-packet session-state tracking, including a change caused by SET NAMES, a stored routine or trigger, server configuration, or a hostile server. If character_set_client changes to a non-UTF-8 value, the driver continues to read and write UTF-8 while the server interprets the same bytes under another encoding, causing silent data corruption and a client/server charset-confusion mismatch that can defeat byte-wise quoting or escaping. The fix accepts only utf8, utf8mb3, or utf8mb4 after initialization; any other value causes SQLException with SQLState 08000 and closes the connection. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55858",
+         "modified": "2026-09-01T02:06:07.389Z",
+         "normative": true,
+         "published": "2026-08-28T22:46:40.114Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Inappropriate Encoding for Output Context in org.mariadb.jdbc:mariadb-java-client",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+      "uuid": "urn:uuid:4bae9b54-0a17-4eea-a43c-2d3d77151c8d",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55856",
+      "identifier": "https://www.redhat.com/#CVE-2026-55856",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T23:03:29Z",
+      "published": "2026-08-28T22:41:14.376Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "CVE-2026-55856",
+         "identifier": "https://www.redhat.com/#CVE-2026-55856",
+         "issuer": {
+          "cpe_key": null,
+          "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+          "name": "Red Hat Product Security",
+          "website": null
+         },
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "csaf"
+         },
+         "modified": "2026-11-26T23:03:29Z",
+         "published": "2026-08-28T22:41:14.376Z",
+         "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+         "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+         "withdrawn": null
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "fixed_versions": [],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": true,
+         "high_version": "3.5.3.redhat-00001",
+         "low_inclusive": true,
+         "low_version": "3.5.3.redhat-00001",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55856",
+         "modified": "2026-08-31T18:37:36.732Z",
+         "normative": true,
+         "published": "2026-08-28T22:41:14.376Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+      "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55857",
+      "identifier": "https://www.redhat.com/#CVE-2026-55857",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T22:58:49Z",
+      "published": "2026-08-28T22:44:24.351Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "CVE-2026-55857",
+         "identifier": "https://www.redhat.com/#CVE-2026-55857",
+         "issuer": {
+          "cpe_key": null,
+          "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+          "name": "Red Hat Product Security",
+          "website": null
+         },
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "csaf"
+         },
+         "modified": "2026-11-26T22:58:49Z",
+         "published": "2026-08-28T22:44:24.351Z",
+         "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+         "uuid": "urn:uuid:8ae71ec5-0199-4f77-8473-13708306c0e9",
+         "withdrawn": null
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "fixed_versions": [],
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         },
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": true,
+         "high_version": "3.5.3.redhat-00001",
+         "low_inclusive": true,
+         "low_version": "3.5.3.redhat-00001",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 5.9,
+          "severity": "medium",
+          "type": "3.1"
+         },
+         "cwes": [
+          "CWE-319",
+          "CWE-522"
+         ],
+         "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, PAM dialog authentication can be coerced into transmitting the account password over an insecure connection. The mysql_clear_password plugin is gated behind a secure transport, but the sibling PAM handler SendPamAuthPacketFactory, named dialog by the server, does not declare that requirement and inherits the default secure-required value false; older branches implement the same affected behavior in SendPamAuthPacket. A hostile or man-in-the-middle server can send an Authentication Switch Request for dialog over plain TCP, causing the driver to return the user's password in cleartext when sslMode=DISABLE and restrictedAuth=null, which is the default configuration. Properly verified TLS and local Unix sockets are not exposed to this transport vector. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+         "discovered": null,
+         "identifier": "CVE-2026-55857",
+         "modified": "2026-08-31T18:22:34.595Z",
+         "normative": true,
+         "published": "2026-08-28T22:44:24.351Z",
+         "released": null,
+         "reserved": "2026-06-17T16:44:40.995Z",
+         "title": "MariaDB Connector/J: Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+      "uuid": "urn:uuid:8ae71ec5-0199-4f77-8473-13708306c0e9",
+      "withdrawn": null
+     }
+    ],
+    "base": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+     "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+    "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+    "version": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+     "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+     "version": "3.5.3.redhat-00001"
+    }
+   },
+   "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001": {
+    "advisories": [],
+    "base": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+     "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+    "uuid": "43cb9e41-b8e3-5f45-845c-b15e7b5080ec",
+    "version": {
+     "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001",
+     "uuid": "d529dd20-8abd-5f4e-81bf-cfb794503cfc",
+     "version": "3.5.9.redhat-00001"
+    }
+   }
+  },
+  "sbom_ids": {
+   "rhint-debezium-3.6.spdx.json": "01a2835d-935d-7471-b78c-37bda0aa425d"
+  },
+  "sboms": {
+   "rhint-debezium-3.6.spdx.json": {
+    "advisory": [
+     {
+      "document_id": "GHSA-qxvw-fvwx-5cp7",
+      "identifier": "GHSA-qxvw-fvwx-5cp7",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:45:01Z",
+      "published": "2026-08-28T22:45:01Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "###\u00a0Summary\n\nWhen PAM (dialog) authentication is used, the connector can be coerced into sending the account password in cleartext over an insecure connection. A hostile or man-in-the-middle server can trigger this with the default configuration, disclosing the user's password.\n\n### Details\n\nThe mysql_clear_password plugin is gated behind a secure connection: the driver refuses to transmit the password in cleartext over plain TCP. The sibling PAM plugin handler (SendPamAuthPacketFactory, server-side plugin name dialog) did not override that gate and inherited the default value false, so it was not subject to the same secure-transport requirement.\n\nAs a result, a hostile or man-in-the-middle server can issue an Authentication Switch Request for the dialog plugin over plain TCP, and the driver responds with the user's password in cleartext. With the default configuration (sslMode=DISABLE, restrictedAuth=null) this is reachable with no non-default options.\n\n### Am I affected?\n\nYou are affected if all of the following hold:\n\n\n* You use mariadb Connector/J at a version below the patched release(s).\n* Connections can occur over an insecure transport \u2014 i.e. plain TCP (sslMode=DISABLE), or a TLS mode that establishes server identity only via self-signed-certificate fingerprint validation.\n* An attacker can occupy an on-path (MITM) position, or otherwise cause the client to connect to a server they control, and present an Authentication Switch Request for the dialog plugin.\n\nConnections over properly verified TLS or a local Unix socket are not exposed to this vector.\n\n### Impact\n\nDisclosure of the authenticating account's password in cleartext to an on-path or hostile server. The captured credentials can then be reused to authenticate to the database.\n\n### Patches\n\nFixed in 2.7.14, 3.3.5, 3.4.3, and 3.5.9. Upgrade to the patched release on your branch (3.5.x \u2192 3.5.9, 3.4.x \u2192 3.4.3, 3.0/3.1/3.2/3.3.x \u2192 3.3.5, 2.x \u2192 2.7.14). PAM (dialog) is now treated exactly like mysql_clear_password: it may only run over a secure transport. SendPamAuthPacketFactory overrides the secure-required flag to true, and the authentication dispatcher permits a secure-required plugin only when the connection is TLS or a local Unix socket. The pre-existing check that blocks non-MITM-proof plugins when server identity relies solely on self-signed-certificate fingerprint validation continues to apply. Net effect: PAM is allowed over TLS or a Unix socket, and rejected over plain TCP or fingerprint-only connections.\n\n### Workarounds\n\nIf you cannot upgrade immediately:\n\n* Connect over verified TLS (set sslMode=verify-full) so a man-in-the-middle cannot impersonate the server, or use a local Unix socket.\n* Restrict the permitted authentication plugins via restrictedAuth so dialog cannot be negotiated over an insecure transport.\n\n\n### Credit\n\nReported by Yalguun Tumenkhuu ([@fg0x0](https://github.com/fg0x0/)).",
+        "discovered": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "identifier": "CVE-2026-55857",
+        "modified": "2026-08-31T18:22:34.595Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:44:24.351Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials",
+      "uuid": "urn:uuid:20123c5b-21b3-4700-9338-5f24d84c0bed",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-xvr9-35cr-46v9",
+      "identifier": "GHSA-xvr9-35cr-46v9",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:47:19Z",
+      "published": "2026-08-28T22:47:19Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "### Summary\n\nThe connector encodes and decodes all character data assuming the connection character set is UTF-8. A server can change character_set_client mid-session to a non-UTF-8 charset, after which the driver and server interpret the same bytes under different encodings, causing silent data corruption and a client/server charset-confusion mismatch.\n\n### Details\n\nThe driver encodes and decodes all character data on the assumption that the connection character set is UTF-8. \nCharset can be changed by commands like SET NAMES... commands.\n\nIf the new charset is not UTF-8, the driver continues to read and write UTF-8 while the server interprets the same bytes under a different encoding. The result is silent data corruption and a client/server charset-confusion mismatch. Charset confusion of this kind is also the primitive that can defeat byte-wise quoting/escaping when client and server disagree on a multi-byte encoding.\n\n### Impact\n\nSilent data corruption and a client/server encoding mismatch once the connection's charset diverges from UTF-8. Because the mismatch undermines the assumption that quoting/escaping operates on UTF-8 bytes, it belongs to the charset-confusion class that can lead to SQL injection.\n\n### Patches\n\nFixed in 2.7.14, 3.3.5, 3.4.3, and 3.5.9. Upgrade to the patched release on your branch (3.5.x \u2192 3.5.9, 3.4.x \u2192 3.4.3, 3.0/3.1/3.2/3.3.x \u2192 3.3.5, 2.x \u2192 2.7.14). Once the connection is fully initialized, any subsequent charset change to a value that is not utf8 / utf8mb3 / utf8mb4 is rejected: the driver raises a SQLException with SQLState 08000 (connection exception) and closes the connection rather than continuing to exchange data under a mismatched encoding.\n\n### Workarounds\n\nThere is no reliable application-level workaround.\n\n### Credit\n\nReported by Yalguun Tumenkhuu ([@fg0x0](https://github.com/fg0x0/)).",
+        "discovered": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "identifier": "CVE-2026-55858",
+        "modified": "2026-09-01T02:06:07.389Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:46:40.114Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc:mariadb-java-client has Inappropriate Encoding for Output Context",
+      "uuid": "urn:uuid:32f42bc6-1b14-4918-9ace-3fe9707a6d3f",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55858",
+      "identifier": "https://www.redhat.com/#CVE-2026-55858",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-27T08:18:59Z",
+      "published": "2026-08-28T22:46:40.114Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "cwes": [
+         "CWE-838"
+        ],
+        "description": null,
+        "discovered": "2026-08-28T22:51:01.608394Z",
+        "fixed_versions": [],
+        "identifier": "CVE-2026-55858",
+        "modified": "2026-09-01T02:06:07.389Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:46:40.114Z",
+        "released": "2026-08-28T22:46:40.114Z",
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Silent data corruption due to character set mismatch",
+      "uuid": "urn:uuid:4bae9b54-0a17-4eea-a43c-2d3d77151c8d",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-g9jj-cgmh-9f38",
+      "identifier": "GHSA-g9jj-cgmh-9f38",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-08-28T22:41:56Z",
+      "published": "2026-08-28T22:41:56Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "### Summary\n\nWhen a Java application connects with sslMode=verify-full (or verify-ca) and a password but does not pin a server certificate, Connector/J deliberately accepts an untrusted/self-signed certificate at the TLS layer (the \"MITM-proof without a CA\" feature) and proves the server's identity afterwards by binding the certificate fingerprint into the authentication exchange. That fingerprint enforcement is applied to the OK-packet and auth-switch paths but not to the initial-handshake path. An active man-in-the-middle that presents a self-signed certificate, claims to be MariaDB, and names the initial authentication plugin mysql_clear_password receives the victim's database password in cleartext, before any fingerprint/identity check runs. The connection is torn down a moment later, but the credential is already gone.\n\n### Details\n\nFor sslMode=verify-full/verify-ca with a password and no serverSslCert/trustStore, the connector falls back to an ephemeral trust manager (default fallbackToSystemTrustStore=true) that accepts any non-expired certificate at the TLS layer and records its fingerprint. Identity is then meant to be enforced via that fingerprint.\n\nThe enforcement guard is present on two of the three paths, the OK-packet fingerprint check and the auth-switch handler (where the clear-password plugin is only allowed when the fingerprint is already verified). It is absent on the initial-handshake send: HandshakeResponse.encode() builds the mysql_clear_password response after checking only that SSL is enabled, never consulting the recorded fingerprint, sslMode, or whether the plugin is MITM-proof. By that point the connector already knows the certificate was self-signed. The clear-password plugin does not declare itself MITM-proof (it inherits the safe default), which confirms it is meant to be refused on an unverified certificate; the initial-handshake path simply never consults that flag. The initial path also bypasses restrictedAuth.\n\n### Impact\n\nAn active man-in-the-middle steals the full cleartext database password of any Java application using Connector/J with sslMode=verify-full/verify-ca plus a password and no pinned certificate, the configuration documented as the easy, secure default. With the captured credentials the attacker can take over the database account and read or modify all data that account is authorized for. The victim takes no unusual action; the developer explicitly enabled TLS verification expecting exactly this protection.\n\n### Patches\n\nFixed in 2.7.14, 3.3.5, 3.4.3, and 3.5.9. Upgrade to the patched release on your branch (3.5.x \u2192 3.5.9, 3.4.x \u2192 3.4.3, 3.0/3.1/3.2/3.3.x \u2192 3.3.5, 2.x \u2192 2.7.14). The fix applies the same certFingerprint != null && !isMitMProof() guard to the initial-handshake path before writing the auth response, refusing to send a mysql_clear_password (or any non-MITM-proof) response on an as-yet-unverified certificate, matching the auth-switch path.\n\n### Workarounds\n\nIf you cannot upgrade immediately, pin the server certificate (serverSslCert= the real CA / server cert). With a pinned certificate the self-signed certificate of a man-in-the-middle is rejected at the TLS layer before any password is transmitted.\n\nCredit\n\nReported by haaahaaahiihiiii",
+        "discovered": null,
+        "fixed_versions": [
+         "2.7.14",
+         "3.3.5",
+         "3.4.3",
+         "3.5.9"
+        ],
+        "identifier": "CVE-2026-55856",
+        "modified": "2026-08-31T18:37:36.732Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:41:14.376Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+        "withdrawn": null
+       }
+      ],
+      "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+      "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55857",
+      "identifier": "https://www.redhat.com/#CVE-2026-55857",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T22:58:49Z",
+      "published": "2026-08-28T22:44:24.351Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "cwes": [
+         "CWE-319"
+        ],
+        "description": null,
+        "discovered": "2026-08-28T22:50:58.307856Z",
+        "fixed_versions": [],
+        "identifier": "CVE-2026-55857",
+        "modified": "2026-08-31T18:22:34.595Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:44:24.351Z",
+        "released": "2026-08-28T22:44:24.351Z",
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Information Disclosure via Insecure PAM Dialog Authentication",
+      "uuid": "urn:uuid:8ae71ec5-0199-4f77-8473-13708306c0e9",
+      "withdrawn": null
+     },
+     {
+      "document_id": "CVE-2026-55856",
+      "identifier": "https://www.redhat.com/#CVE-2026-55856",
+      "issuer": {
+       "cpe_key": null,
+       "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+       "name": "Red Hat Product Security",
+       "website": null
+      },
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "csaf"
+      },
+      "modified": "2026-11-26T23:03:29Z",
+      "published": "2026-08-28T22:41:14.376Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 5.9,
+         "severity": "medium",
+         "type": "3.1"
+        },
+        "context": {
+         "cpe": "cpe:/a:redhat:debezium:3:*:*:*"
+        },
+        "cwes": [
+         "CWE-295"
+        ],
+        "description": null,
+        "discovered": "2026-08-28T22:50:54.831013Z",
+        "fixed_versions": [],
+        "identifier": "CVE-2026-55856",
+        "modified": "2026-08-31T18:37:36.732Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-8ac66ccc12d222150deca5063026af67749188866acdcc43969ba4e3c354cc70-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-jar",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         },
+         {
+          "cpe": [],
+          "group": null,
+          "id": "SPDXRef-b4c890a47f2496db273d98af94efb23d8c1484aef42eceb0733d75eb8c320a5c-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.3.redhat-00001-type-pom",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "mariadb-java-client",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ],
+          "version": "3.5.3.redhat-00001"
+         }
+        ],
+        "published": "2026-08-28T22:41:14.376Z",
+        "released": "2026-08-28T22:41:14.376Z",
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "medium",
+          "type": "3.1",
+          "value": 5.9,
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+         }
+        ],
+        "status": "affected",
+        "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+        "withdrawn": null
+       }
+      ],
+      "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+      "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+      "withdrawn": null
+     }
+    ],
+    "id": "01a2835d-935d-7471-b78c-37bda0aa425d",
+    "list_item": {
+     "advisories": {
+      "medium": 3
+     },
+     "authors": [
+      "Organization: Red Hat Product Security (secalert@redhat.com)"
+     ],
+     "data_licenses": [
+      "CC0-1.0"
+     ],
+     "described_by": [
+      {
+       "group": null,
+       "id": "SPDXRef-a28a8a95a6a03450c8d0989940c656548fa259908cc381cda1070015a58f69b4-rhint-debezium-3.6",
+       "name": "rhint-debezium-3.6",
+       "version": ""
+      }
+     ],
+     "document_id": "https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6/2026-10-21/7453e5bb9d113e36e3c8a057232a0dab11ba66c41a19145b47f323561844b9de",
+     "id": "urn:uuid:01a2835d-935d-7471-b78c-37bda0aa425d",
+     "ingested": "2026-12-17T09:37:57.596197Z",
+     "labels": {
+      "source": "TrustifyContext",
+      "type": "spdx"
+     },
+     "name": "rhint-debezium-3.6",
+     "number_of_packages": 594,
+     "published": "2026-10-21T05:46:26Z",
+     "sha256": "sha256:e9a0bab2269b909439d7b027dbdbb74864b47cfb03d3f4ac8a52764b1435cfed",
+     "sha384": "sha384:af7f289635c45de7dffe88bd7b3090555e0acbb86ae7bbecfbc4279ae9cd47b3a95d4faf441a8406ec8c246c3e0e4739",
+     "sha512": "sha512:ce2b3f154ce8a0fb5d0064e0ca32cdbeadbb456bbcfa2366e55612ae2fe96bf0871a4e895c66bde9e47b99eb786f6652769390f21439b7e8c7583ffce60dd00b",
+     "size": 883472,
+     "suppliers": [
+      "Organization: Red Hat"
+     ]
+    }
+   }
+  },
+  "vulnerabilities": {
+   "CVE-2026-55856": {
+    "body": {
+     "advisories": [
+      {
+       "document_id": "CVE-2026-55856",
+       "identifier": "https://www.redhat.com/#CVE-2026-55856",
+       "issuer": {
+        "cpe_key": null,
+        "id": "dc30a455-d08a-450f-910e-7cefe4e0285b",
+        "name": "Red Hat Product Security",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "csaf"
+       },
+       "modified": "2026-11-26T23:03:29Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-08-28T22:41:14.376Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [
+          "Organization: Red Hat Product Security (secalert@redhat.com)"
+         ],
+         "data_licenses": [
+          "CC0-1.0"
+         ],
+         "document_id": "https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6/2026-10-21/7453e5bb9d113e36e3c8a057232a0dab11ba66c41a19145b47f323561844b9de",
+         "id": "urn:uuid:01a2835d-935d-7471-b78c-37bda0aa425d",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "spdx"
+         },
+         "name": "rhint-debezium-3.6",
+         "number_of_packages": 594,
+         "published": "2026-10-21T05:46:26Z",
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           },
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ]
+         },
+         "suppliers": [
+          "Organization: Red Hat"
+         ],
+         "version": ""
+        }
+       ],
+       "scores": [
+        {
+         "severity": "medium",
+         "type": "3.1",
+         "value": 5.9,
+         "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        }
+       ],
+       "title": "org.mariadb.jdbc/mariadb-java-client: MariaDB Connector/J: Cleartext password disclosure via man-in-the-middle during initial handshake",
+       "uuid": "urn:uuid:ada97039-e46e-4241-83ab-6a9342edfa6f",
+       "withdrawn": null
+      },
+      {
+       "document_id": "CVE-2026-55856",
+       "identifier": "CVE-2026-55856",
+       "issuer": {
+        "cpe_key": null,
+        "id": "f45020b3-81a8-4e32-be1a-c986d46a31d9",
+        "name": "GitHub_M",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "cve"
+       },
+       "modified": "2026-08-31T18:37:36.732Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-08-28T22:41:14.376Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [
+        {
+         "severity": "medium",
+         "type": "3.1",
+         "value": 5.9,
+         "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        }
+       ],
+       "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+       "uuid": "urn:uuid:cdc01c8e-2b52-4bb3-9edc-cce0b71e7713",
+       "withdrawn": null
+      },
+      {
+       "document_id": "GHSA-g9jj-cgmh-9f38",
+       "identifier": "GHSA-g9jj-cgmh-9f38",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-08-28T22:41:56Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-08-28T22:41:56Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [
+          "Organization: Red Hat Product Security (secalert@redhat.com)"
+         ],
+         "data_licenses": [
+          "CC0-1.0"
+         ],
+         "document_id": "https://security.access.redhat.com/data/sbom/v1/spdx/rhint-debezium-3.6/2026-10-21/7453e5bb9d113e36e3c8a057232a0dab11ba66c41a19145b47f323561844b9de",
+         "id": "urn:uuid:01a2835d-935d-7471-b78c-37bda0aa425d",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "spdx"
+         },
+         "name": "rhint-debezium-3.6",
+         "number_of_packages": 594,
+         "published": "2026-10-21T05:46:26Z",
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=pom",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "pom"
+            },
+            "uuid": "6aaa0591-8b08-5500-bd91-af002d394475",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           },
+           {
+            "base": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client",
+             "uuid": "d34b3560-9cb8-5022-a94b-40df435b68fc"
+            },
+            "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001?repository_url=https:%2F%2Fmaven.repository.redhat.com%2Fga%2F&type=jar",
+            "qualifiers": {
+             "repository_url": "https://maven.repository.redhat.com/ga/",
+             "type": "jar"
+            },
+            "uuid": "51d4203b-4e39-501b-bd8f-62c8961cdaa0",
+            "version": {
+             "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.3.redhat-00001",
+             "uuid": "d57c7dfa-b408-5430-a134-827ecc025cd0",
+             "version": "3.5.3.redhat-00001"
+            }
+           }
+          ]
+         },
+         "suppliers": [
+          "Organization: Red Hat"
+         ],
+         "version": ""
+        }
+       ],
+       "scores": [
+        {
+         "severity": "medium",
+         "type": "3.1",
+         "value": 5.9,
+         "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        }
+       ],
+       "title": "MariaDB has cleartext password disclosure to a MITM on the initial-handshake",
+       "uuid": "urn:uuid:84a7ed8a-349b-4b89-9049-59ff5ad2d318",
+       "withdrawn": null
+      },
+      {
+       "document_id": "RHLW-2026-7e41b237dd570c9f",
+       "identifier": "RHLW-2026-7e41b237dd570c9f",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-10-08T00:00:00Z",
+       "number_of_vulnerabilities": 3,
+       "published": "2026-10-08T00:00:00Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [],
+       "title": "Lightwell Security Advisory: mariadb-java-client 3.5.8.rhlw-00003",
+       "uuid": "urn:uuid:7af8e60d-5a1b-4ff7-9528-cc2a26300c4b",
+       "withdrawn": null
+      },
+      {
+       "document_id": "RHLW-2026-960f6729dc0b7204",
+       "identifier": "RHLW-2026-960f6729dc0b7204",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-11-13T18:23:53Z",
+       "number_of_vulnerabilities": 3,
+       "published": "2026-11-13T18:23:53Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [],
+       "title": "Lightwell Security Advisory: mariadb-java-client 3.5.8.rhlw-00005",
+       "uuid": "urn:uuid:3574fd3e-0d23-439b-b69e-c08b2b6dad61",
+       "withdrawn": null
+      }
+     ],
+     "base_score": {
+      "score": 5.9,
+      "severity": "medium",
+      "type": "3.1"
+     },
+     "cwes": [
+      "CWE-522"
+     ],
+     "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+     "discovered": null,
+     "exploits": [],
+     "identifier": "CVE-2026-55856",
+     "modified": "2026-08-31T18:37:36.732Z",
+     "normative": true,
+     "published": "2026-08-28T22:41:14.376Z",
+     "released": null,
+     "reserved": "2026-06-17T16:44:40.995Z",
+     "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+     "withdrawn": null
+    },
+    "status": 200
+   }
+  },
+  "vulnerability_list": {
+   "items": [
+    {
+     "base_score": {
+      "score": 5.9,
+      "severity": "medium",
+      "type": "3.1"
+     },
+     "cwes": [
+      "CWE-522"
+     ],
+     "description": "MariaDB Connector/J is used to connect applications developed in Java to MariaDB and MySQL databases. Prior to 2.7.14, 3.3.5, 3.4.3, and 3.5.9, when a Java application connects with sslMode=verify-full or sslMode=verify-ca, supplies a password, and does not configure serverSslCert or trustStore, Connector/J can accept an untrusted self-signed certificate through the fallbackToSystemTrustStore=true ephemeral trust manager and record its certFingerprint for later identity binding. The OK-packet and authentication-switch paths enforce the certificate fingerprint, but the initial-handshake path does not. HandshakeResponse.encode() can therefore build and send a mysql_clear_password response before checking certFingerprint != null && !isMitMProof(), sslMode, or whether the authentication plugin is resistant to a man-in-the-middle, and the initial path also bypasses restrictedAuth. An active man-in-the-middle or hostile server can present a self-signed certificate, claim to be MariaDB, select mysql_clear_password as the initial authentication plugin, and receive the full database password before the connection is rejected. This issue is fixed in versions 2.7.14, 3.3.5, 3.4.3, and 3.5.9.",
+     "discovered": null,
+     "identifier": "CVE-2026-55856",
+     "modified": "2026-08-31T18:37:36.732Z",
+     "normative": true,
+     "published": "2026-08-28T22:41:14.376Z",
+     "released": null,
+     "reserved": "2026-06-17T16:44:40.995Z",
+     "title": "MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake",
+     "withdrawn": null
+    }
+   ]
+  }
+ },
+ "records": [
+  {
+   "affected": [
+    {
+     "database_specific": {
+      "lightwell": {
+       "backport_base_version": "3.5.8",
+       "remediated_version": "3.5.8.rhlw-00003",
+       "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+      }
+     },
+     "package": {
+      "ecosystem": "Red Hat Lightwell:Maven",
+      "name": "org.mariadb.jdbc:mariadb-java-client",
+      "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "0"
+        },
+        {
+         "fixed": "3.5.8.rhlw-00003"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ],
+     "versions": [
+      "3.5.8"
+     ]
+    }
+   ],
+   "credits": [
+    {
+     "name": "Red Hat Lightwell",
+     "type": "REMEDIATION_DEVELOPER"
+    }
+   ],
+   "details": "Red Hat Lightwell has released org.mariadb.jdbc:mariadb-java-client 3.5.8.rhlw-00003 with backported fixes for CVE-2026-55856, CVE-2026-55857, and CVE-2026-55858.\n\nCVE-2026-55856: MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake\n\nCVE-2026-55857: MariaDB Connector/J: Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials\n\nCVE-2026-55858: MariaDB Connector/J: Inappropriate Encoding for Output Context in org.mariadb.jdbc:mariadb-java-client\n\nThis patched artifact is a drop-in replacement for org.mariadb.jdbc:mariadb-java-client 3.5.8 from Maven Central.",
+   "id": "RHLW-2026-7e41b237dd570c9f",
+   "modified": "2026-10-08T00:00:00Z",
+   "published": "2026-10-08T00:00:00Z",
+   "references": [
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/3.4.3"
+    },
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/3.5.9"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/55xxx/CVE-2026-55856.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/security/advisories/GHSA-g9jj-cgmh-9f38"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-55856"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/149ec6a626376214966c01f42d48be1b80d06056"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/d90b9872322c76b05a48219be66bff1d33102f8a"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-g9jj-cgmh-9f38"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/55xxx/CVE-2026-55857.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/security/advisories/GHSA-qxvw-fvwx-5cp7"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-55857"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/a8599ab1cbe4b8818ea945bf56a4e012c302b388"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/f4a727c764d1cf48fd0c3d5e301dfa92503e0a58"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-qxvw-fvwx-5cp7"
+    },
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/2.7.14"
+    },
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/3.3.5"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/55xxx/CVE-2026-55858.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/security/advisories/GHSA-xvr9-35cr-46v9"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-55858"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/300716bef1e1d0370a41be7863b88aa2d55fbb69"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/7b3c69221b5463ee03472654040b3f6b9e5329c7"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/8cfd9df697372ad4ed09fe87a34b34babb6d43d6"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/c555c9b477521be0c35c3a5461f9f46681553607"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-xvr9-35cr-46v9"
+    }
+   ],
+   "schema_version": "1.9.0",
+   "severity": [
+    {
+     "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+     "type": "CVSS_V3"
+    }
+   ],
+   "summary": "Lightwell Security Advisory: mariadb-java-client 3.5.8.rhlw-00003",
+   "upstream": [
+    "CVE-2026-55856",
+    "CVE-2026-55857",
+    "CVE-2026-55858",
+    "GHSA-g9jj-cgmh-9f38",
+    "GHSA-qxvw-fvwx-5cp7",
+    "GHSA-xvr9-35cr-46v9"
+   ]
+  },
+  {
+   "affected": [
+    {
+     "database_specific": {
+      "lightwell": {
+       "backport_base_version": "3.5.8",
+       "remediated_version": "3.5.8.rhlw-00005",
+       "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+      }
+     },
+     "package": {
+      "ecosystem": "Red Hat Lightwell:Maven",
+      "name": "org.mariadb.jdbc:mariadb-java-client",
+      "purl": "pkg:maven/org.mariadb.jdbc/mariadb-java-client"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "0"
+        },
+        {
+         "fixed": "3.5.8.rhlw-00005"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ],
+     "versions": [
+      "3.5.8"
+     ]
+    }
+   ],
+   "credits": [
+    {
+     "name": "Red Hat Lightwell",
+     "type": "REMEDIATION_DEVELOPER"
+    }
+   ],
+   "details": "Red Hat Lightwell has released org.mariadb.jdbc:mariadb-java-client 3.5.8.rhlw-00005 with backported fixes for CVE-2026-55856, CVE-2026-55857, and CVE-2026-55858.\n\nCVE-2026-55856: MariaDB Connector/J: Cleartext password disclosure to a MITM on the initial-handshake\n\nCVE-2026-55857: MariaDB Connector/J: Cleartext Transmission of Sensitive Information and Insufficiently Protected Credentials\n\nCVE-2026-55858: MariaDB Connector/J: Inappropriate Encoding for Output Context in org.mariadb.jdbc:mariadb-java-client\n\nThis patched artifact is a drop-in replacement for org.mariadb.jdbc:mariadb-java-client 3.5.8 from Maven Central.",
+   "id": "RHLW-2026-960f6729dc0b7204",
+   "modified": "2026-11-13T18:23:53Z",
+   "published": "2026-11-13T18:23:53Z",
+   "references": [
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/3.4.3"
+    },
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/3.5.9"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/55xxx/CVE-2026-55856.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/security/advisories/GHSA-g9jj-cgmh-9f38"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-55856"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/149ec6a626376214966c01f42d48be1b80d06056"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/d90b9872322c76b05a48219be66bff1d33102f8a"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-g9jj-cgmh-9f38"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/55xxx/CVE-2026-55857.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/security/advisories/GHSA-qxvw-fvwx-5cp7"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-55857"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/a8599ab1cbe4b8818ea945bf56a4e012c302b388"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/f4a727c764d1cf48fd0c3d5e301dfa92503e0a58"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-qxvw-fvwx-5cp7"
+    },
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/2.7.14"
+    },
+    {
+     "type": "WEB",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/releases/tag/3.3.5"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/55xxx/CVE-2026-55858.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/security/advisories/GHSA-xvr9-35cr-46v9"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-55858"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/300716bef1e1d0370a41be7863b88aa2d55fbb69"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/7b3c69221b5463ee03472654040b3f6b9e5329c7"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/8cfd9df697372ad4ed09fe87a34b34babb6d43d6"
+    },
+    {
+     "type": "FIX",
+     "url": "https://github.com/mariadb-corporation/mariadb-connector-j/commit/c555c9b477521be0c35c3a5461f9f46681553607"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-xvr9-35cr-46v9"
+    }
+   ],
+   "schema_version": "1.9.2",
+   "severity": [
+    {
+     "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+     "type": "CVSS_V3"
+    }
+   ],
+   "summary": "Lightwell Security Advisory: mariadb-java-client 3.5.8.rhlw-00005",
+   "upstream": [
+    "CVE-2026-55856",
+    "CVE-2026-55857",
+    "CVE-2026-55858",
+    "GHSA-g9jj-cgmh-9f38",
+    "GHSA-qxvw-fvwx-5cp7",
+    "GHSA-xvr9-35cr-46v9"
+   ]
+  }
+ ],
+ "scenario": "lightwell_rh_csaf_agree_debezium_3_6",
+ "source_revision": "309147da49f1a0be83dc39bd57170d0945d92ed5"
+}

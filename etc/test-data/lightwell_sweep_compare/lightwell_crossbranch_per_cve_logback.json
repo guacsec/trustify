@@ -1,0 +1,2619 @@
+{
+ "baseline": {
+  "purls": {
+   "pkg:maven/ch.qos.logback/logback-core@1.5.16": {
+    "advisories": [
+     {
+      "document_id": "GHSA-jhq6-gfmj-v8fx",
+      "identifier": "GHSA-jhq6-gfmj-v8fx",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-07-15T21:52:54Z",
+      "published": "2026-06-01T15:30:40Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-jhq6-gfmj-v8fx",
+         "identifier": "GHSA-jhq6-gfmj-v8fx",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-07-15T21:52:54Z",
+         "published": "2026-06-01T15:30:40Z",
+         "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+         "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "1.5.34"
+        ],
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         },
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "1.5.34",
+         "low_inclusive": true,
+         "low_version": "0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 2.9,
+          "severity": "low",
+          "type": "4.0"
+         },
+         "cwes": [
+          "CWE-502"
+         ],
+         "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to \nSimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no \npractical way to achieve remote code execution or significant privilege \nescalation has been identified, this issue constitutes a bypass of the \nintended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+         "discovered": null,
+         "identifier": "CVE-2026-10532",
+         "modified": "2026-06-01T13:56:21.654Z",
+         "normative": true,
+         "published": "2026-06-01T11:30:47.894Z",
+         "released": null,
+         "reserved": "2026-06-01T11:26:04.379Z",
+         "title": "Logback deserialization whitelist bypass for Proxy objects",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+      "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-qqpg-mvqg-649v",
+         "identifier": "GHSA-qqpg-mvqg-649v",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-01-22T18:06:44Z",
+         "published": "2026-01-22T12:31:22Z",
+         "title": "Logback allows an attacker to instantiate classes already present on the class path",
+         "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L/S:N/AU:N/RE:M/U:Green"
+         },
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "1.5.25",
+         "low_inclusive": true,
+         "low_version": "0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 1.8,
+          "severity": "low",
+          "type": "4.0"
+         },
+         "cwes": [
+          "CWE-20"
+         ],
+         "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+         "discovered": null,
+         "identifier": "CVE-2026-1225",
+         "modified": "2026-01-22T14:14:17.842Z",
+         "normative": true,
+         "published": "2026-01-22T09:24:14.634Z",
+         "released": null,
+         "reserved": "2026-01-20T12:29:25.357Z",
+         "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "base": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core",
+     "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+    "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+    "version": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+     "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+     "version": "1.5.16"
+    }
+   },
+   "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022": {
+    "advisories": [
+     {
+      "document_id": "GHSA-jhq6-gfmj-v8fx",
+      "identifier": "GHSA-jhq6-gfmj-v8fx",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-07-15T21:52:54Z",
+      "published": "2026-06-01T15:30:40Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-jhq6-gfmj-v8fx",
+         "identifier": "GHSA-jhq6-gfmj-v8fx",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-07-15T21:52:54Z",
+         "published": "2026-06-01T15:30:40Z",
+         "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+         "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "1.5.34"
+        ],
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         },
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "1.5.34",
+         "low_inclusive": true,
+         "low_version": "0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 2.9,
+          "severity": "low",
+          "type": "4.0"
+         },
+         "cwes": [
+          "CWE-502"
+         ],
+         "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to \nSimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no \npractical way to achieve remote code execution or significant privilege \nescalation has been identified, this issue constitutes a bypass of the \nintended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+         "discovered": null,
+         "identifier": "CVE-2026-10532",
+         "modified": "2026-06-01T13:56:21.654Z",
+         "normative": true,
+         "published": "2026-06-01T11:30:47.894Z",
+         "released": null,
+         "reserved": "2026-06-01T11:26:04.379Z",
+         "title": "Logback deserialization whitelist bypass for Proxy objects",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+      "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-qqpg-mvqg-649v",
+         "identifier": "GHSA-qqpg-mvqg-649v",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-01-22T18:06:44Z",
+         "published": "2026-01-22T12:31:22Z",
+         "title": "Logback allows an attacker to instantiate classes already present on the class path",
+         "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L/S:N/AU:N/RE:M/U:Green"
+         },
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "1.5.25",
+         "low_inclusive": true,
+         "low_version": "0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 1.8,
+          "severity": "low",
+          "type": "4.0"
+         },
+         "cwes": [
+          "CWE-20"
+         ],
+         "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+         "discovered": null,
+         "identifier": "CVE-2026-1225",
+         "modified": "2026-01-22T14:14:17.842Z",
+         "normative": true,
+         "published": "2026-01-22T09:24:14.634Z",
+         "released": null,
+         "reserved": "2026-01-20T12:29:25.357Z",
+         "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "base": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core",
+     "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+    "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+    "version": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+     "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+     "version": "1.5.16.rhlw-00022"
+    }
+   }
+  },
+  "sbom_ids": {
+   "sbom_1_5_16.cdx.json": "01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+   "sbom_1_5_16_rhlw_00022.cdx.json": "01a2835d-7903-7597-9825-60b8f1751863"
+  },
+  "sboms": {
+   "sbom_1_5_16.cdx.json": {
+    "advisory": [
+     {
+      "document_id": "GHSA-jhq6-gfmj-v8fx",
+      "identifier": "GHSA-jhq6-gfmj-v8fx",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-07-15T21:52:54Z",
+      "published": "2026-06-01T15:30:40Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 2.9,
+         "severity": "low",
+         "type": "4.0"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to SimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no practical way to achieve remote code execution or significant privilege  escalation has been identified, this issue constitutes a bypass of the  intended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+        "discovered": null,
+        "fixed_versions": [
+         "1.5.34"
+        ],
+        "identifier": "CVE-2026-10532",
+        "modified": "2026-06-01T13:56:21.654Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "logback-core-1_5_16",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "logback-core",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ],
+          "version": "1.5.16"
+         }
+        ],
+        "published": "2026-06-01T11:30:47.894Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         }
+        ],
+        "status": "affected",
+        "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+        "withdrawn": null
+       }
+      ],
+      "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+      "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 1.8,
+         "severity": "low",
+         "type": "4.0"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a configuration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+        "discovered": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "identifier": "CVE-2026-1225",
+        "modified": "2026-01-22T14:14:17.842Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "logback-core-1_5_16",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "logback-core",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ],
+          "version": "1.5.16"
+         }
+        ],
+        "published": "2026-01-22T09:24:14.634Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "title": "Logback allows an attacker to instantiate classes already present on the class path",
+        "withdrawn": null
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "id": "01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+    "list_item": {
+     "advisories": {
+      "low": 2
+     },
+     "authors": [],
+     "data_licenses": [],
+     "described_by": [
+      {
+       "group": null,
+       "id": "root-logback-core-1_5_16",
+       "name": "logback-core-1_5_16",
+       "version": "1"
+      }
+     ],
+     "document_id": "urn:uuid:1_5_16-cdx/1",
+     "id": "urn:uuid:01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+     "ingested": "2026-12-17T09:37:50.821015Z",
+     "labels": {
+      "source": "TrustifyContext",
+      "type": "cyclonedx"
+     },
+     "name": "logback-core-1_5_16",
+     "number_of_packages": 2,
+     "published": null,
+     "sha256": "sha256:3be3369fce894ebde3b852acd921990fc53a218e49cbeb671dfc3caa0eefcabd",
+     "sha384": "sha384:ec4461a1d7d5c8209b9afe9da42b55c965a5b8e500b594a5fb7a4d706be583960411c63f3567e917f9a2c3f0bec44ee6",
+     "sha512": "sha512:0dd62ebe0fb0f53cd2f7946777f4aa27500f4628e528467dc558da812578c607539b59ce340e7d2f8faa96261a409b5d43190ee95080d423fd2ba669569621de",
+     "size": 709,
+     "suppliers": []
+    }
+   },
+   "sbom_1_5_16_rhlw_00022.cdx.json": {
+    "advisory": [
+     {
+      "document_id": "GHSA-jhq6-gfmj-v8fx",
+      "identifier": "GHSA-jhq6-gfmj-v8fx",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-07-15T21:52:54Z",
+      "published": "2026-06-01T15:30:40Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 2.9,
+         "severity": "low",
+         "type": "4.0"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to SimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no practical way to achieve remote code execution or significant privilege  escalation has been identified, this issue constitutes a bypass of the  intended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+        "discovered": null,
+        "fixed_versions": [
+         "1.5.34"
+        ],
+        "identifier": "CVE-2026-10532",
+        "modified": "2026-06-01T13:56:21.654Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "logback-core-1_5_16_rhlw_00022",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "logback-core",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+            "qualifiers": {},
+            "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+             "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+             "version": "1.5.16.rhlw-00022"
+            }
+           }
+          ],
+          "version": "1.5.16.rhlw-00022"
+         }
+        ],
+        "published": "2026-06-01T11:30:47.894Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         }
+        ],
+        "status": "affected",
+        "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+        "withdrawn": null
+       }
+      ],
+      "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+      "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 1.8,
+         "severity": "low",
+         "type": "4.0"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a configuration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+        "discovered": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "identifier": "CVE-2026-1225",
+        "modified": "2026-01-22T14:14:17.842Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "logback-core-1_5_16_rhlw_00022",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "logback-core",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+            "qualifiers": {},
+            "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+             "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+             "version": "1.5.16.rhlw-00022"
+            }
+           }
+          ],
+          "version": "1.5.16.rhlw-00022"
+         }
+        ],
+        "published": "2026-01-22T09:24:14.634Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "title": "Logback allows an attacker to instantiate classes already present on the class path",
+        "withdrawn": null
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "id": "01a2835d-7903-7597-9825-60b8f1751863",
+    "list_item": {
+     "advisories": {
+      "low": 2
+     },
+     "authors": [],
+     "data_licenses": [],
+     "described_by": [
+      {
+       "group": null,
+       "id": "root-logback-core-1_5_16_rhlw_00022",
+       "name": "logback-core-1_5_16_rhlw_00022",
+       "version": "1"
+      }
+     ],
+     "document_id": "urn:uuid:1_5_16_rhlw_00022-cdx/1",
+     "id": "urn:uuid:01a2835d-7903-7597-9825-60b8f1751863",
+     "ingested": "2026-12-17T09:37:50.850964Z",
+     "labels": {
+      "source": "TrustifyContext",
+      "type": "cyclonedx"
+     },
+     "name": "logback-core-1_5_16_rhlw_00022",
+     "number_of_packages": 2,
+     "published": null,
+     "sha256": "sha256:8adbc3737e915406a1a02d256565eac995d5a93682967c8e3c9c2b46ebee89a6",
+     "sha384": "sha384:a1d4aa312f18978559064226586a0b7efc673126c125ce647371a913aa097ff8e2534ab95c1dca94b3c52fbf169265bb",
+     "sha512": "sha512:cfeb1cc729dca145da9feba2b26a3b7b2180c606cd3d7bbbf132171f784ff786bba2411900349c77778b84b6f2a090c71dd32bae6022977f86cb33e47720f024",
+     "size": 797,
+     "suppliers": []
+    }
+   }
+  },
+  "vulnerabilities": {
+   "CVE-2026-10532": {
+    "body": {
+     "advisories": [
+      {
+       "document_id": "CVE-2026-10532",
+       "identifier": "CVE-2026-10532",
+       "issuer": {
+        "cpe_key": null,
+        "id": "57f4a11d-6ad1-4761-951e-312faa541964",
+        "name": "NCSC.ch",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "cve"
+       },
+       "modified": "2026-06-01T13:56:21.654Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-06-01T11:30:47.894Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 2.9,
+         "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+        }
+       ],
+       "title": "Logback deserialization whitelist bypass for Proxy objects",
+       "uuid": "urn:uuid:cb46a15e-adf5-456b-978d-1c2e8787db75",
+       "withdrawn": null
+      },
+      {
+       "document_id": "GHSA-jhq6-gfmj-v8fx",
+       "identifier": "GHSA-jhq6-gfmj-v8fx",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-07-15T21:52:54Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-06-01T15:30:40Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16-cdx/1",
+         "id": "urn:uuid:01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        },
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16_rhlw_00022-cdx/1",
+         "id": "urn:uuid:01a2835d-7903-7597-9825-60b8f1751863",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16_rhlw_00022",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+            "qualifiers": {},
+            "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+             "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+             "version": "1.5.16.rhlw-00022"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        }
+       ],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 2.9,
+         "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+        }
+       ],
+       "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+       "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+       "withdrawn": null
+      }
+     ],
+     "base_score": {
+      "score": 2.9,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-502"
+     ],
+     "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to \nSimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no \npractical way to achieve remote code execution or significant privilege \nescalation has been identified, this issue constitutes a bypass of the \nintended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+     "discovered": null,
+     "exploits": [],
+     "identifier": "CVE-2026-10532",
+     "modified": "2026-06-01T13:56:21.654Z",
+     "normative": true,
+     "published": "2026-06-01T11:30:47.894Z",
+     "released": null,
+     "reserved": "2026-06-01T11:26:04.379Z",
+     "title": "Logback deserialization whitelist bypass for Proxy objects",
+     "withdrawn": null
+    },
+    "status": 200
+   },
+   "CVE-2026-1225": {
+    "body": {
+     "advisories": [
+      {
+       "document_id": "CVE-2026-1225",
+       "identifier": "CVE-2026-1225",
+       "issuer": {
+        "cpe_key": null,
+        "id": "57f4a11d-6ad1-4761-951e-312faa541964",
+        "name": "NCSC.ch",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "cve"
+       },
+       "modified": "2026-01-22T14:14:17.842Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-01-22T09:24:14.634Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 1.8,
+         "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L/S:N/AU:N/RE:M/U:Green"
+        }
+       ],
+       "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+       "uuid": "urn:uuid:accee1cb-2fd1-46e7-8ae5-6f708f62a556",
+       "withdrawn": null
+      },
+      {
+       "document_id": "GHSA-qqpg-mvqg-649v",
+       "identifier": "GHSA-qqpg-mvqg-649v",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-01-22T18:06:44Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-01-22T12:31:22Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16_rhlw_00022-cdx/1",
+         "id": "urn:uuid:01a2835d-7903-7597-9825-60b8f1751863",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16_rhlw_00022",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+            "qualifiers": {},
+            "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+             "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+             "version": "1.5.16.rhlw-00022"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        },
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16-cdx/1",
+         "id": "urn:uuid:01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        }
+       ],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 1.8,
+         "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+        }
+       ],
+       "title": "Logback allows an attacker to instantiate classes already present on the class path",
+       "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+       "withdrawn": null
+      }
+     ],
+     "base_score": {
+      "score": 1.8,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-20"
+     ],
+     "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+     "discovered": null,
+     "exploits": [],
+     "identifier": "CVE-2026-1225",
+     "modified": "2026-01-22T14:14:17.842Z",
+     "normative": true,
+     "published": "2026-01-22T09:24:14.634Z",
+     "released": null,
+     "reserved": "2026-01-20T12:29:25.357Z",
+     "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+     "withdrawn": null
+    },
+    "status": 200
+   }
+  },
+  "vulnerability_list": {
+   "items": [
+    {
+     "base_score": {
+      "score": 2.9,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-502"
+     ],
+     "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to \nSimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no \npractical way to achieve remote code execution or significant privilege \nescalation has been identified, this issue constitutes a bypass of the \nintended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+     "discovered": null,
+     "identifier": "CVE-2026-10532",
+     "modified": "2026-06-01T13:56:21.654Z",
+     "normative": true,
+     "published": "2026-06-01T11:30:47.894Z",
+     "released": null,
+     "reserved": "2026-06-01T11:26:04.379Z",
+     "title": "Logback deserialization whitelist bypass for Proxy objects",
+     "withdrawn": null
+    },
+    {
+     "base_score": {
+      "score": 1.8,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-20"
+     ],
+     "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+     "discovered": null,
+     "identifier": "CVE-2026-1225",
+     "modified": "2026-01-22T14:14:17.842Z",
+     "normative": true,
+     "published": "2026-01-22T09:24:14.634Z",
+     "released": null,
+     "reserved": "2026-01-20T12:29:25.357Z",
+     "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+     "withdrawn": null
+    }
+   ]
+  }
+ },
+ "expected": {
+  "cases": [],
+  "packages": {
+   "pkg:maven/ch.qos.logback/logback-core": {
+    "1.5.16": {
+     "package_details": [
+      {
+       "id": "CVE-2026-10532",
+       "score": 6.3,
+       "severity": "medium",
+       "upstream": [
+        "1.5.34"
+       ],
+       "vendor": [
+        "1.5.16.rhlw-00002"
+       ]
+      },
+      {
+       "id": "CVE-2026-1225",
+       "score": 1.8,
+       "severity": "low",
+       "upstream": [
+        "1.5.25"
+       ]
+      }
+     ],
+     "package_list": {
+      "remediations": 2,
+      "vulnerabilities": {
+       "low": 1,
+       "medium": 1
+      }
+     },
+     "purpose": "Base: `1.5.16.rhlw-00002` fixes CVE-2026-10532 only",
+     "vulnerabilities": {
+      "CVE-2024-12798": {
+       "display": "Fixed (upstream)",
+       "status": "fixed"
+      },
+      "CVE-2024-12801": {
+       "display": "Fixed (upstream)",
+       "status": "fixed"
+      },
+      "CVE-2026-10532": {
+       "lw_fixed": [
+        "1.5.16.rhlw-00002"
+       ],
+       "status": "affected",
+       "upstream_fixed": [
+        "1.5.34"
+       ]
+      },
+      "CVE-2026-1225": {
+       "status": "affected",
+       "upstream_fixed": [
+        "1.5.25"
+       ]
+      }
+     }
+    },
+    "1.5.16.rhlw-00022": {
+     "package_details": [
+      {
+       "id": "CVE-2026-10532",
+       "score": 6.3,
+       "severity": "medium",
+       "upstream": [
+        "1.5.34"
+       ]
+      },
+      {
+       "id": "CVE-2026-1225",
+       "score": 1.8,
+       "severity": "low",
+       "upstream": [
+        "1.5.25"
+       ]
+      }
+     ],
+     "package_list": {
+      "remediations": 2,
+      "vulnerabilities": {
+       "low": 1,
+       "medium": 1
+      }
+     },
+     "purpose": "Negative: rhlw-looking version that no advisory names. Nothing from Lightwell; status from upstream only",
+     "vulnerabilities": {
+      "CVE-2024-12798": {
+       "display": "Fixed (upstream)",
+       "status": "fixed"
+      },
+      "CVE-2024-12801": {
+       "display": "Fixed (upstream)",
+       "status": "fixed"
+      },
+      "CVE-2026-10532": {
+       "status": "affected",
+       "upstream_fixed": [
+        "1.5.34"
+       ]
+      },
+      "CVE-2026-1225": {
+       "status": "affected",
+       "upstream_fixed": [
+        "1.5.25"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "sboms": {
+   "sbom_1_5_16.cdx.json": {
+    "components": {
+     "logback-core-1_5_16": {
+      "package": "pkg:maven/ch.qos.logback/logback-core",
+      "version": "1.5.16"
+     }
+    },
+    "sbom_list": {
+     "low": 1,
+     "medium": 1
+    },
+    "vulnerabilities_tab": {
+     "donut": {
+      "low": 1,
+      "medium": 1
+     },
+     "rows": [
+      {
+       "affected_dependencies": 1,
+       "fixes": {
+        "logback-core-1_5_16": {
+         "upstream": [
+          "1.5.34"
+         ],
+         "vendor": [
+          "1.5.16.rhlw-00002"
+         ]
+        }
+       },
+       "from": "CVE-2026-10532",
+       "id": "CVE-2026-10532",
+       "lightwell_remediation": [
+        "RHLW-2026-666a4e7d1066f856"
+       ],
+       "remediations": 1,
+       "score": 6.3,
+       "severity": "medium",
+       "sources": [
+        "GHSA-jhq6-gfmj-v8fx"
+       ],
+       "version": "4.0"
+      },
+      {
+       "affected_dependencies": 1,
+       "fixes": {
+        "logback-core-1_5_16": {
+         "upstream": [
+          "1.5.25"
+         ]
+        }
+       },
+       "from": "CVE-2026-1225",
+       "id": "CVE-2026-1225",
+       "remediations": 1,
+       "score": 1.8,
+       "severity": "low",
+       "sources": [
+        "GHSA-qqpg-mvqg-649v"
+       ],
+       "version": "4.0"
+      }
+     ]
+    }
+   },
+   "sbom_1_5_16_rhlw_00022.cdx.json": {
+    "components": {
+     "logback-core-1_5_16_rhlw_00022": {
+      "package": "pkg:maven/ch.qos.logback/logback-core",
+      "version": "1.5.16.rhlw-00022"
+     }
+    },
+    "sbom_list": {
+     "low": 1,
+     "medium": 1
+    },
+    "vulnerabilities_tab": {
+     "donut": {
+      "low": 1,
+      "medium": 1
+     },
+     "rows": [
+      {
+       "affected_dependencies": 1,
+       "fixes": {
+        "logback-core-1_5_16_rhlw_00022": {
+         "upstream": [
+          "1.5.34"
+         ]
+        }
+       },
+       "from": "CVE-2026-10532",
+       "id": "CVE-2026-10532",
+       "remediations": 1,
+       "score": 6.3,
+       "severity": "medium",
+       "sources": [
+        "GHSA-jhq6-gfmj-v8fx"
+       ],
+       "version": "4.0"
+      },
+      {
+       "affected_dependencies": 1,
+       "fixes": {
+        "logback-core-1_5_16_rhlw_00022": {
+         "upstream": [
+          "1.5.25"
+         ]
+        }
+       },
+       "from": "CVE-2026-1225",
+       "id": "CVE-2026-1225",
+       "remediations": 1,
+       "score": 1.8,
+       "severity": "low",
+       "sources": [
+        "GHSA-qqpg-mvqg-649v"
+       ],
+       "version": "4.0"
+      }
+     ]
+    }
+   }
+  },
+  "vulnerabilities": {
+   "CVE-2026-10532": {
+    "related_advisories": {
+     "remediation": [
+      "RHLW-2026-07e5370d09e5a6f8",
+      "RHLW-2026-666a4e7d1066f856"
+     ],
+     "upstream": [
+      {
+       "id": "CVE-2026-10532",
+       "type": "cve"
+      },
+      {
+       "id": "GHSA-jhq6-gfmj-v8fx",
+       "type": "osv"
+      }
+     ]
+    },
+    "related_sboms": [
+     {
+      "components": [
+       "logback-core-1_5_16"
+      ],
+      "sbom": "sbom_1_5_16.cdx.json",
+      "status": "affected"
+     },
+     {
+      "components": [
+       "logback-core-1_5_16_rhlw_00022"
+      ],
+      "sbom": "sbom_1_5_16_rhlw_00022.cdx.json",
+      "status": "affected"
+     }
+    ],
+    "scores": {
+     "by_advisory": {
+      "CVE-2026-10532": [
+       {
+        "score": 6.3,
+        "severity": "medium",
+        "version": "4.0"
+       }
+      ],
+      "GHSA-jhq6-gfmj-v8fx": [
+       {
+        "score": 6.3,
+        "severity": "medium",
+        "version": "4.0"
+       }
+      ]
+     },
+     "selected": {
+      "advisory": "CVE-2026-10532",
+      "version": "4.0"
+     }
+    },
+    "severity": "medium"
+   },
+   "CVE-2026-1225": {
+    "related_advisories": {
+     "remediation": [
+      "RHLW-2026-730f8211b080b586"
+     ],
+     "upstream": [
+      {
+       "id": "CVE-2026-1225",
+       "type": "cve"
+      },
+      {
+       "id": "GHSA-qqpg-mvqg-649v",
+       "type": "osv"
+      }
+     ]
+    },
+    "related_sboms": [
+     {
+      "components": [
+       "logback-core-1_5_16"
+      ],
+      "sbom": "sbom_1_5_16.cdx.json",
+      "status": "affected"
+     },
+     {
+      "components": [
+       "logback-core-1_5_16_rhlw_00022"
+      ],
+      "sbom": "sbom_1_5_16_rhlw_00022.cdx.json",
+      "status": "affected"
+     }
+    ],
+    "scores": {
+     "by_advisory": {
+      "CVE-2026-1225": [
+       {
+        "score": 1.8,
+        "severity": "low",
+        "version": "4.0"
+       }
+      ],
+      "GHSA-qqpg-mvqg-649v": [
+       {
+        "score": 1.8,
+        "severity": "low",
+        "version": "4.0"
+       }
+      ]
+     },
+     "selected": {
+      "advisory": "CVE-2026-1225",
+      "version": "4.0"
+     }
+    },
+    "severity": "low"
+   }
+  }
+ },
+ "full": {
+  "purls": {
+   "pkg:maven/ch.qos.logback/logback-core@1.5.16": {
+    "advisories": [
+     {
+      "document_id": "GHSA-jhq6-gfmj-v8fx",
+      "identifier": "GHSA-jhq6-gfmj-v8fx",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-07-15T21:52:54Z",
+      "published": "2026-06-01T15:30:40Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-jhq6-gfmj-v8fx",
+         "identifier": "GHSA-jhq6-gfmj-v8fx",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-07-15T21:52:54Z",
+         "published": "2026-06-01T15:30:40Z",
+         "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+         "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "1.5.16.rhlw-00002",
+         "1.5.34"
+        ],
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         },
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "1.5.34",
+         "low_inclusive": true,
+         "low_version": "0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 2.9,
+          "severity": "low",
+          "type": "4.0"
+         },
+         "cwes": [
+          "CWE-502"
+         ],
+         "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to \nSimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no \npractical way to achieve remote code execution or significant privilege \nescalation has been identified, this issue constitutes a bypass of the \nintended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+         "discovered": null,
+         "identifier": "CVE-2026-10532",
+         "modified": "2026-06-01T13:56:21.654Z",
+         "normative": true,
+         "published": "2026-06-01T11:30:47.894Z",
+         "released": null,
+         "reserved": "2026-06-01T11:26:04.379Z",
+         "title": "Logback deserialization whitelist bypass for Proxy objects",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+      "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-qqpg-mvqg-649v",
+         "identifier": "GHSA-qqpg-mvqg-649v",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-01-22T18:06:44Z",
+         "published": "2026-01-22T12:31:22Z",
+         "title": "Logback allows an attacker to instantiate classes already present on the class path",
+         "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L/S:N/AU:N/RE:M/U:Green"
+         },
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "1.5.25",
+         "low_inclusive": true,
+         "low_version": "0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 1.8,
+          "severity": "low",
+          "type": "4.0"
+         },
+         "cwes": [
+          "CWE-20"
+         ],
+         "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+         "discovered": null,
+         "identifier": "CVE-2026-1225",
+         "modified": "2026-01-22T14:14:17.842Z",
+         "normative": true,
+         "published": "2026-01-22T09:24:14.634Z",
+         "released": null,
+         "reserved": "2026-01-20T12:29:25.357Z",
+         "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "base": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core",
+     "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+    "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+    "version": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+     "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+     "version": "1.5.16"
+    }
+   },
+   "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022": {
+    "advisories": [
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "advisory": {
+         "document_id": "GHSA-qqpg-mvqg-649v",
+         "identifier": "GHSA-qqpg-mvqg-649v",
+         "issuer": null,
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "osv"
+         },
+         "modified": "2026-01-22T18:06:44Z",
+         "published": "2026-01-22T12:31:22Z",
+         "title": "Logback allows an attacker to instantiate classes already present on the class path",
+         "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+         "withdrawn": null
+        },
+        "context": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L/S:N/AU:N/RE:M/U:Green"
+         },
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "version_range": {
+         "high_inclusive": false,
+         "high_version": "1.5.25",
+         "low_inclusive": true,
+         "low_version": "0",
+         "version_scheme_id": "maven"
+        },
+        "vulnerability": {
+         "base_score": {
+          "score": 1.8,
+          "severity": "low",
+          "type": "4.0"
+         },
+         "cwes": [
+          "CWE-20"
+         ],
+         "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+         "discovered": null,
+         "identifier": "CVE-2026-1225",
+         "modified": "2026-01-22T14:14:17.842Z",
+         "normative": true,
+         "published": "2026-01-22T09:24:14.634Z",
+         "released": null,
+         "reserved": "2026-01-20T12:29:25.357Z",
+         "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+         "withdrawn": null
+        }
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "base": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core",
+     "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+    },
+    "licenses": [],
+    "licenses_ref_mapping": [],
+    "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+    "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+    "version": {
+     "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+     "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+     "version": "1.5.16.rhlw-00022"
+    }
+   }
+  },
+  "sbom_ids": {
+   "sbom_1_5_16.cdx.json": "01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+   "sbom_1_5_16_rhlw_00022.cdx.json": "01a2835d-7903-7597-9825-60b8f1751863"
+  },
+  "sboms": {
+   "sbom_1_5_16.cdx.json": {
+    "advisory": [
+     {
+      "document_id": "GHSA-jhq6-gfmj-v8fx",
+      "identifier": "GHSA-jhq6-gfmj-v8fx",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-07-15T21:52:54Z",
+      "published": "2026-06-01T15:30:40Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 2.9,
+         "severity": "low",
+         "type": "4.0"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to SimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no practical way to achieve remote code execution or significant privilege  escalation has been identified, this issue constitutes a bypass of the  intended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+        "discovered": null,
+        "fixed_versions": [
+         "1.5.16.rhlw-00002",
+         "1.5.34"
+        ],
+        "identifier": "CVE-2026-10532",
+        "modified": "2026-06-01T13:56:21.654Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "logback-core-1_5_16",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "logback-core",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ],
+          "version": "1.5.16"
+         }
+        ],
+        "published": "2026-06-01T11:30:47.894Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 2.9,
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+         }
+        ],
+        "status": "affected",
+        "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+        "withdrawn": null
+       }
+      ],
+      "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+      "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+      "withdrawn": null
+     },
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 1.8,
+         "severity": "low",
+         "type": "4.0"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a configuration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+        "discovered": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "identifier": "CVE-2026-1225",
+        "modified": "2026-01-22T14:14:17.842Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "logback-core-1_5_16",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "logback-core",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ],
+          "version": "1.5.16"
+         }
+        ],
+        "published": "2026-01-22T09:24:14.634Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "title": "Logback allows an attacker to instantiate classes already present on the class path",
+        "withdrawn": null
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "id": "01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+    "list_item": {
+     "advisories": {
+      "low": 2
+     },
+     "authors": [],
+     "data_licenses": [],
+     "described_by": [
+      {
+       "group": null,
+       "id": "root-logback-core-1_5_16",
+       "name": "logback-core-1_5_16",
+       "version": "1"
+      }
+     ],
+     "document_id": "urn:uuid:1_5_16-cdx/1",
+     "id": "urn:uuid:01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+     "ingested": "2026-12-17T09:37:50.821015Z",
+     "labels": {
+      "source": "TrustifyContext",
+      "type": "cyclonedx"
+     },
+     "name": "logback-core-1_5_16",
+     "number_of_packages": 2,
+     "published": null,
+     "sha256": "sha256:3be3369fce894ebde3b852acd921990fc53a218e49cbeb671dfc3caa0eefcabd",
+     "sha384": "sha384:ec4461a1d7d5c8209b9afe9da42b55c965a5b8e500b594a5fb7a4d706be583960411c63f3567e917f9a2c3f0bec44ee6",
+     "sha512": "sha512:0dd62ebe0fb0f53cd2f7946777f4aa27500f4628e528467dc558da812578c607539b59ce340e7d2f8faa96261a409b5d43190ee95080d423fd2ba669569621de",
+     "size": 709,
+     "suppliers": []
+    }
+   },
+   "sbom_1_5_16_rhlw_00022.cdx.json": {
+    "advisory": [
+     {
+      "document_id": "GHSA-qqpg-mvqg-649v",
+      "identifier": "GHSA-qqpg-mvqg-649v",
+      "issuer": null,
+      "labels": {
+       "source": "TrustifyContext",
+       "type": "osv"
+      },
+      "modified": "2026-01-22T18:06:44Z",
+      "published": "2026-01-22T12:31:22Z",
+      "status": [
+       {
+        "base_score": {
+         "score": 1.8,
+         "severity": "low",
+         "type": "4.0"
+        },
+        "context": null,
+        "cwes": [],
+        "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a configuration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+        "discovered": null,
+        "fixed_versions": [
+         "1.5.25"
+        ],
+        "identifier": "CVE-2026-1225",
+        "modified": "2026-01-22T14:14:17.842Z",
+        "normative": false,
+        "packages": [
+         {
+          "cpe": [],
+          "group": null,
+          "id": "logback-core-1_5_16_rhlw_00022",
+          "licenses": [],
+          "licenses_ref_mapping": [],
+          "name": "logback-core",
+          "purl": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+            "qualifiers": {},
+            "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+             "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+             "version": "1.5.16.rhlw-00022"
+            }
+           }
+          ],
+          "version": "1.5.16.rhlw-00022"
+         }
+        ],
+        "published": "2026-01-22T09:24:14.634Z",
+        "released": null,
+        "reserved": null,
+        "scores": [
+         {
+          "severity": "low",
+          "type": "4.0",
+          "value": 1.8,
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+         }
+        ],
+        "status": "affected",
+        "title": "Logback allows an attacker to instantiate classes already present on the class path",
+        "withdrawn": null
+       }
+      ],
+      "title": "Logback allows an attacker to instantiate classes already present on the class path",
+      "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+      "withdrawn": null
+     }
+    ],
+    "id": "01a2835d-7903-7597-9825-60b8f1751863",
+    "list_item": {
+     "advisories": {
+      "low": 1
+     },
+     "authors": [],
+     "data_licenses": [],
+     "described_by": [
+      {
+       "group": null,
+       "id": "root-logback-core-1_5_16_rhlw_00022",
+       "name": "logback-core-1_5_16_rhlw_00022",
+       "version": "1"
+      }
+     ],
+     "document_id": "urn:uuid:1_5_16_rhlw_00022-cdx/1",
+     "id": "urn:uuid:01a2835d-7903-7597-9825-60b8f1751863",
+     "ingested": "2026-12-17T09:37:50.850964Z",
+     "labels": {
+      "source": "TrustifyContext",
+      "type": "cyclonedx"
+     },
+     "name": "logback-core-1_5_16_rhlw_00022",
+     "number_of_packages": 2,
+     "published": null,
+     "sha256": "sha256:8adbc3737e915406a1a02d256565eac995d5a93682967c8e3c9c2b46ebee89a6",
+     "sha384": "sha384:a1d4aa312f18978559064226586a0b7efc673126c125ce647371a913aa097ff8e2534ab95c1dca94b3c52fbf169265bb",
+     "sha512": "sha512:cfeb1cc729dca145da9feba2b26a3b7b2180c606cd3d7bbbf132171f784ff786bba2411900349c77778b84b6f2a090c71dd32bae6022977f86cb33e47720f024",
+     "size": 797,
+     "suppliers": []
+    }
+   }
+  },
+  "vulnerabilities": {
+   "CVE-2026-10532": {
+    "body": {
+     "advisories": [
+      {
+       "document_id": "CVE-2026-10532",
+       "identifier": "CVE-2026-10532",
+       "issuer": {
+        "cpe_key": null,
+        "id": "57f4a11d-6ad1-4761-951e-312faa541964",
+        "name": "NCSC.ch",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "cve"
+       },
+       "modified": "2026-06-01T13:56:21.654Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-06-01T11:30:47.894Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 2.9,
+         "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+        }
+       ],
+       "title": "Logback deserialization whitelist bypass for Proxy objects",
+       "uuid": "urn:uuid:cb46a15e-adf5-456b-978d-1c2e8787db75",
+       "withdrawn": null
+      },
+      {
+       "document_id": "GHSA-jhq6-gfmj-v8fx",
+       "identifier": "GHSA-jhq6-gfmj-v8fx",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-07-15T21:52:54Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-06-01T15:30:40Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16-cdx/1",
+         "id": "urn:uuid:01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        },
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16_rhlw_00022-cdx/1",
+         "id": "urn:uuid:01a2835d-7903-7597-9825-60b8f1751863",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16_rhlw_00022",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "fixed": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+            "qualifiers": {},
+            "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+             "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+             "version": "1.5.16.rhlw-00022"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        }
+       ],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 2.9,
+         "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
+        }
+       ],
+       "title": "Logback vulnerable to Object Injection through HardenedObjectInputStream modules",
+       "uuid": "urn:uuid:7e0e4a3e-4889-4d71-8996-891e503f4656",
+       "withdrawn": null
+      },
+      {
+       "document_id": "RHLW-2026-07e5370d09e5a6f8",
+       "identifier": "RHLW-2026-07e5370d09e5a6f8",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-11-25T16:26:16Z",
+       "number_of_vulnerabilities": 3,
+       "published": "2026-09-29T14:37:40Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [],
+       "title": "Lightwell Security Advisory: logback-core 1.5.9.rhlw-00031",
+       "uuid": "urn:uuid:1e93077e-3e9c-40f0-8513-576eadfde9e7",
+       "withdrawn": null
+      },
+      {
+       "document_id": "RHLW-2026-666a4e7d1066f856",
+       "identifier": "RHLW-2026-666a4e7d1066f856",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-09-17T11:29:15Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-09-17T11:29:15Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [],
+       "title": "Lightwell Security Advisory: logback-core 1.5.16.rhlw-00002",
+       "uuid": "urn:uuid:58a15481-38bb-42ea-9059-023b715f3d3f",
+       "withdrawn": null
+      }
+     ],
+     "base_score": {
+      "score": 2.9,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-502"
+     ],
+     "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to \nSimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no \npractical way to achieve remote code execution or significant privilege \nescalation has been identified, this issue constitutes a bypass of the \nintended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+     "discovered": null,
+     "exploits": [],
+     "identifier": "CVE-2026-10532",
+     "modified": "2026-06-01T13:56:21.654Z",
+     "normative": true,
+     "published": "2026-06-01T11:30:47.894Z",
+     "released": null,
+     "reserved": "2026-06-01T11:26:04.379Z",
+     "title": "Logback deserialization whitelist bypass for Proxy objects",
+     "withdrawn": null
+    },
+    "status": 200
+   },
+   "CVE-2026-1225": {
+    "body": {
+     "advisories": [
+      {
+       "document_id": "CVE-2026-1225",
+       "identifier": "CVE-2026-1225",
+       "issuer": {
+        "cpe_key": null,
+        "id": "57f4a11d-6ad1-4761-951e-312faa541964",
+        "name": "NCSC.ch",
+        "website": null
+       },
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "cve"
+       },
+       "modified": "2026-01-22T14:14:17.842Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-01-22T09:24:14.634Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 1.8,
+         "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L/S:N/AU:N/RE:M/U:Green"
+        }
+       ],
+       "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+       "uuid": "urn:uuid:accee1cb-2fd1-46e7-8ae5-6f708f62a556",
+       "withdrawn": null
+      },
+      {
+       "document_id": "GHSA-qqpg-mvqg-649v",
+       "identifier": "GHSA-qqpg-mvqg-649v",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-01-22T18:06:44Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-01-22T12:31:22Z",
+       "purls": {},
+       "sboms": [
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16_rhlw_00022-cdx/1",
+         "id": "urn:uuid:01a2835d-7903-7597-9825-60b8f1751863",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16_rhlw_00022",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+            "qualifiers": {},
+            "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
+             "uuid": "a865ff62-5544-51fd-824b-91a5d6bd5dd1",
+             "version": "1.5.16.rhlw-00022"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        },
+        {
+         "authors": [],
+         "data_licenses": [],
+         "document_id": "urn:uuid:1_5_16-cdx/1",
+         "id": "urn:uuid:01a2835d-78e5-7617-9b6e-cdd5809ecedc",
+         "labels": {
+          "source": "TrustifyContext",
+          "type": "cyclonedx"
+         },
+         "name": "logback-core-1_5_16",
+         "number_of_packages": 2,
+         "published": null,
+         "purl_statuses": {
+          "affected": [
+           {
+            "base": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core",
+             "uuid": "0bf904de-68cb-5c1b-910d-2fdc905dca4c"
+            },
+            "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+            "qualifiers": {},
+            "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+            "version": {
+             "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16",
+             "uuid": "4100c59e-22b6-5602-9216-1f878de4d941",
+             "version": "1.5.16"
+            }
+           }
+          ]
+         },
+         "suppliers": [],
+         "version": "1"
+        }
+       ],
+       "scores": [
+        {
+         "severity": "low",
+         "type": "4.0",
+         "value": 1.8,
+         "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L"
+        }
+       ],
+       "title": "Logback allows an attacker to instantiate classes already present on the class path",
+       "uuid": "urn:uuid:f0a896af-80a2-44f2-9423-a1ecab22a64b",
+       "withdrawn": null
+      },
+      {
+       "document_id": "RHLW-2026-730f8211b080b586",
+       "identifier": "RHLW-2026-730f8211b080b586",
+       "issuer": null,
+       "labels": {
+        "source": "TrustifyContext",
+        "type": "osv"
+       },
+       "modified": "2026-10-16T12:36:14Z",
+       "number_of_vulnerabilities": 1,
+       "published": "2026-10-16T12:36:14Z",
+       "purls": {},
+       "sboms": [],
+       "scores": [],
+       "title": "Lightwell Security Advisory: logback-core 1.5.18.rhlw-00003",
+       "uuid": "urn:uuid:f40cd843-f9b7-4faf-b456-fbd7fbffb4e4",
+       "withdrawn": null
+      }
+     ],
+     "base_score": {
+      "score": 1.8,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-20"
+     ],
+     "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+     "discovered": null,
+     "exploits": [],
+     "identifier": "CVE-2026-1225",
+     "modified": "2026-01-22T14:14:17.842Z",
+     "normative": true,
+     "published": "2026-01-22T09:24:14.634Z",
+     "released": null,
+     "reserved": "2026-01-20T12:29:25.357Z",
+     "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+     "withdrawn": null
+    },
+    "status": 200
+   }
+  },
+  "vulnerability_list": {
+   "items": [
+    {
+     "base_score": {
+      "score": 2.9,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-502"
+     ],
+     "description": "Deserialization of untrusted data vulnerability in QOS.CH Sarl logback logback-core (HardenedObjectInputStream (logback-core) modules) allows Object Injection, albeit heavily restricted.\n\nMore precisely, an attacker able to influence serialized data sent to \nSimpleSocketServer or SimpleSSLSocketServer can instantiate Proxy objects.\n\n\nAlthough deserialization is heavily restricted by HardenedObjectInputStream and no \npractical way to achieve remote code execution or significant privilege \nescalation has been identified, this issue constitutes a bypass of the \nintended security restrictions.\n\n\n\nThis issue affects logback: through 1.5.33 inclusive.",
+     "discovered": null,
+     "identifier": "CVE-2026-10532",
+     "modified": "2026-06-01T13:56:21.654Z",
+     "normative": true,
+     "published": "2026-06-01T11:30:47.894Z",
+     "released": null,
+     "reserved": "2026-06-01T11:26:04.379Z",
+     "title": "Logback deserialization whitelist bypass for Proxy objects",
+     "withdrawn": null
+    },
+    {
+     "base_score": {
+      "score": 1.8,
+      "severity": "low",
+      "type": "4.0"
+     },
+     "cwes": [
+      "CWE-20"
+     ],
+     "description": "ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.",
+     "discovered": null,
+     "identifier": "CVE-2026-1225",
+     "modified": "2026-01-22T14:14:17.842Z",
+     "normative": true,
+     "published": "2026-01-22T09:24:14.634Z",
+     "released": null,
+     "reserved": "2026-01-20T12:29:25.357Z",
+     "title": "Malicious logback.xml configuration file allows instantiation of arbitrary classes",
+     "withdrawn": null
+    }
+   ]
+  }
+ },
+ "records": [
+  {
+   "affected": [
+    {
+     "database_specific": {
+      "lightwell": {
+       "backport_base_version": "1.5.9",
+       "remediated_version": "1.5.9.rhlw-00031",
+       "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+      }
+     },
+     "package": {
+      "ecosystem": "Red Hat Lightwell:Maven",
+      "name": "ch.qos.logback:logback-core",
+      "purl": "pkg:maven/ch.qos.logback/logback-core"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "0"
+        },
+        {
+         "fixed": "1.5.9.rhlw-00031"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ],
+     "versions": [
+      "1.5.9"
+     ]
+    }
+   ],
+   "credits": [
+    {
+     "name": "Red Hat Lightwell",
+     "type": "REMEDIATION_DEVELOPER"
+    }
+   ],
+   "details": "Red Hat Lightwell has released ch.qos.logback:logback-core 1.5.9.rhlw-00031 with backported fixes for CVE-2024-12798, CVE-2024-12801, and CVE-2026-10532.\n\nCVE-2024-12798: ACE vulnerability in JaninoEventEvaluator  by QOS.CH logback-core\n      upto including version 0.1 to 1.3.14 and\u00a01.4.0 to 1.5.12 in Java applications allows\n      attacker to execute arbitrary code by compromising an existing\n      logback configuration file or by injecting an environment variable\n      before program execution.\n\n\n\n\n\nMalicious logback configuration files can allow the attacker to execute \narbitrary code using the JaninoEventEvaluator extension.\n\n\n\nA successful attack requires the user to have write access to a \nconfiguration file. Alternatively, the attacker could inject a malicious \nenvironment variable pointing to a malicious configuration file. In both \ncases, the attack requires existing privilege.\n\nCVE-2024-12801: Server-Side Request Forgery (SSRF) in SaxEventRecorder by QOS.CH logback version 0.1 to 1.3.14 and 1.4.0 to 1.5.12\u00a0 on the Java platform, allows an attacker to \nforge requests by compromising logback configuration files in XML.\n\n\n\nThe attacks involves the modification of DOCTYPE declaration in\u00a0 XML configuration files.\n\nCVE-2026-10532: Logback deserialization whitelist bypass for Proxy objects\n\nThis patched artifact is a drop-in replacement for ch.qos.logback:logback-core 1.5.9 from Maven Central.",
+   "id": "RHLW-2026-07e5370d09e5a6f8",
+   "modified": "2026-11-25T16:26:16Z",
+   "published": "2026-09-29T14:37:40Z",
+   "references": [
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-12798"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-pr98-23f8-jwxv"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-12801"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-6v67-2wr5-gvf4"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/10xxx/CVE-2026-10532.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-10532"
+    },
+    {
+     "type": "PACKAGE",
+     "url": "https://github.com/qos-ch/logback"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-jhq6-gfmj-v8fx"
+    }
+   ],
+   "schema_version": "1.9.0",
+   "severity": [
+    {
+     "score": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:P/VC:L/VI:H/VA:L/SC:L/SI:H/SA:L/E:X/CR:X/IR:X/AR:X/MAV:X/MAC:X/MAT:X/MPR:X/MUI:X/MVC:X/MVI:X/MVA:X/MSC:X/MSI:X/MSA:X/S:X/AU:X/R:X/V:X/RE:L/U:Clear",
+     "type": "CVSS_V4"
+    }
+   ],
+   "summary": "Lightwell Security Advisory: logback-core 1.5.9.rhlw-00031",
+   "upstream": [
+    "CVE-2024-12798",
+    "CVE-2024-12801",
+    "CVE-2026-10532",
+    "GHSA-pr98-23f8-jwxv",
+    "GHSA-6v67-2wr5-gvf4",
+    "GHSA-jhq6-gfmj-v8fx"
+   ]
+  },
+  {
+   "affected": [
+    {
+     "database_specific": {
+      "lightwell": {
+       "backport_base_version": "1.5.16",
+       "remediated_version": "1.5.16.rhlw-00002",
+       "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+      }
+     },
+     "package": {
+      "ecosystem": "Red Hat Lightwell:Maven",
+      "name": "ch.qos.logback:logback-core",
+      "purl": "pkg:maven/ch.qos.logback/logback-core"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "0"
+        },
+        {
+         "fixed": "1.5.16.rhlw-00002"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ],
+     "versions": [
+      "1.5.16"
+     ]
+    }
+   ],
+   "credits": [
+    {
+     "name": "Red Hat Lightwell",
+     "type": "REMEDIATION_DEVELOPER"
+    }
+   ],
+   "details": "Red Hat Lightwell has released ch.qos.logback:logback-core 1.5.16.rhlw-00002 with a backported security fix.\n\nCVE-2026-10532: Logback deserialization whitelist bypass for Proxy objects\n\nThis patched artifact is a drop-in replacement for ch.qos.logback:logback-core 1.5.16 from Maven Central.",
+   "id": "RHLW-2026-666a4e7d1066f856",
+   "modified": "2026-09-17T11:29:15Z",
+   "published": "2026-09-17T11:29:15Z",
+   "references": [
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/10xxx/CVE-2026-10532.json"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-10532"
+    },
+    {
+     "type": "PACKAGE",
+     "url": "https://github.com/qos-ch/logback"
+    },
+    {
+     "type": "ADVISORY",
+     "url": "https://github.com/advisories/GHSA-jhq6-gfmj-v8fx"
+    }
+   ],
+   "schema_version": "1.9.0",
+   "severity": [
+    {
+     "score": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green",
+     "type": "CVSS_V4"
+    }
+   ],
+   "summary": "Lightwell Security Advisory: logback-core 1.5.16.rhlw-00002",
+   "upstream": [
+    "CVE-2026-10532",
+    "GHSA-jhq6-gfmj-v8fx"
+   ]
+  },
+  {
+   "affected": [
+    {
+     "database_specific": {
+      "lightwell": {
+       "backport_base_version": "1.5.18",
+       "remediated_version": "1.5.18.rhlw-00003",
+       "repository_url": "https://packages.redhat.com/lightwell/java/remediated/"
+      }
+     },
+     "package": {
+      "ecosystem": "Red Hat Lightwell:Maven",
+      "name": "ch.qos.logback:logback-core",
+      "purl": "pkg:maven/ch.qos.logback/logback-core"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "0"
+        },
+        {
+         "fixed": "1.5.18.rhlw-00003"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ],
+     "versions": [
+      "1.5.18"
+     ]
+    }
+   ],
+   "credits": [
+    {
+     "name": "Red Hat Lightwell",
+     "type": "REMEDIATION_DEVELOPER"
+    }
+   ],
+   "details": "Red Hat Lightwell has released ch.qos.logback:logback-core 1.5.18.rhlw-00003 with a backported security fix.\n\nCVE-2026-1225: ACE vulnerability in configuration file processing  by QOS.CH logback-core up to and including version 1.5.24 in Java applications, allows an attacker to instantiate classes already present on the class path by compromising an existing logback configuration file.\n\n\n\n\nThe instantiation of a potentially malicious Java class requires that said class is present on the user's class-path. In addition, the attacker must  have write access to a \nconfiguration file. However, after successful instantiation, the instance is very likely to be discarded with no further ado.\n\nThis patched artifact is a drop-in replacement for ch.qos.logback:logback-core 1.5.18 from Maven Central.",
+   "id": "RHLW-2026-730f8211b080b586",
+   "modified": "2026-10-16T12:36:14Z",
+   "published": "2026-10-16T12:36:14Z",
+   "references": [
+    {
+     "type": "ADVISORY",
+     "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-1225"
+    }
+   ],
+   "schema_version": "1.9.0",
+   "severity": [
+    {
+     "score": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:N/VC:L/VI:L/VA:L/SC:L/SI:L/SA:L/E:X/CR:X/IR:X/AR:X/MAV:X/MAC:X/MAT:X/MPR:X/MUI:X/MVC:X/MVI:X/MVA:X/MSC:X/MSI:X/MSA:X/S:N/AU:N/R:X/V:X/RE:M/U:Green",
+     "type": "CVSS_V4"
+    }
+   ],
+   "summary": "Lightwell Security Advisory: logback-core 1.5.18.rhlw-00003",
+   "upstream": [
+    "CVE-2026-1225"
+   ]
+  }
+ ],
+ "scenario": "lightwell_crossbranch_per_cve_logback",
+ "source_revision": "309147da49f1a0be83dc39bd57170d0945d92ed5"
+}
