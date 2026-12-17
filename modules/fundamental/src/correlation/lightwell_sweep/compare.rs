@@ -12,16 +12,30 @@
 //!   upstream advisory references), so the difference exists without Lightwell.
 //! * [`Class::OutOfScope`]: the Recommendation endpoint and the remediation report, which
 //!   TC-7959 leaves unchanged.
-//! * [`Class::Decision`]: an agreed rule that differs from the expected file, recognized from the
-//!   scenario's own records rather than listed by hand:
-//!   - a withdrawn record stays listed among the CVE's related advisories (withdrawal removes it
-//!     as fix evidence, not as a reference; decided 2026-12-15), from the record's `withdrawn`;
+//! * [`Class::Decision`]: an agreed rule that differs from the expected file. Each one replaces
+//!   the expected value at its exact location by the agreed alternative before comparing, so the
+//!   alternative is asserted (a snapshot still showing the expected file's value fails) and
+//!   nothing else at that location is waived. It is recognized from the scenario's own records
+//!   rather than listed by hand, and reported as a decision once the alternative holds:
+//!   - a withdrawn record stays listed among the related advisories of every CVE it names
+//!     (withdrawal removes it as fix evidence, not as a reference; decided 2026-12-15);
 //!   - an unlisted build carries its line's fix (decided 2026-12-17): the installed version is no
 //!     recorded fix but an active record's literal fix prefix followed by a terminal number at or
-//!     above that record's, on the same package, and the record names the CVE.
+//!     above that record's, on the same package, and the record names the CVE. The build is then
+//!     not affected by the CVE in its package details, absent from that CVE's SBOM row (the row
+//!     is dropped once no other component remains), and its SBOMs are listed `fixed` under the
+//!     CVE's related SBOMs; the counts derived from those rows drop the CVE.
+//!
+//! Every installed Lightwell build, listed or not, is offered only later builds of its own line.
 //!
 //! Fixed versions are split: the baseline's fixed versions are the upstream ones, the remainder
 //! of the full snapshot's are Lightwell's, so each part is classified on its own.
+//!
+//! Counts derived from per-CVE values (the Package and SBOM list rows, the asserted totals) are
+//! classified from exactly the CVEs whose contribution differs, each by its own difference: one
+//! CVE's baseline difference never explains another CVE's change. The SBOM list must also agree
+//! with the SBOM's own affected rows (one count per CVE at its highest severity across the
+//! advisories), independently of the expected file.
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -57,8 +71,8 @@ pub(super) struct Inputs<'a> {
     pub(super) expected: &'a Value,
     pub(super) full: &'a Value,
     pub(super) baseline: &'a Value,
-    /// The Lightwell records whose document sets `withdrawn`.
-    pub(super) withdrawn: &'a BTreeSet<String>,
+    /// The Lightwell records whose document sets `withdrawn`, with the CVEs each names.
+    pub(super) withdrawn: &'a BTreeMap<String, BTreeSet<String>>,
     /// The fixes of the active (not withdrawn) Lightwell records.
     pub(super) line_fixes: &'a [LineFix],
 }
@@ -70,6 +84,54 @@ pub(super) struct LineFix {
     pub(super) package: String,
     pub(super) fixed: String,
     pub(super) cves: BTreeSet<String>,
+}
+
+/// The CVEs a Lightwell record document names in its `upstream` array.
+fn record_cves(record: &Value) -> BTreeSet<String> {
+    strings(&record["upstream"])
+        .into_iter()
+        .filter(|id| id.starts_with("CVE-"))
+        .collect()
+}
+
+/// The fixed versions of the active (not withdrawn) Lightwell record documents, per package.
+pub(super) fn line_fixes(records: &[Value]) -> Vec<LineFix> {
+    let mut result = Vec::new();
+    for record in records
+        .iter()
+        .filter(|record| record["withdrawn"].is_null())
+    {
+        let cves = record_cves(record);
+        for affected in record["affected"].as_array().into_iter().flatten() {
+            let Some(package) = affected["package"]["purl"].as_str() else {
+                continue;
+            };
+            for event in affected["ranges"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|range| range["events"].as_array().into_iter().flatten())
+            {
+                if let Some(fixed) = event["fixed"].as_str() {
+                    result.push(LineFix {
+                        package: package.to_string(),
+                        fixed: fixed.to_string(),
+                        cves: cves.clone(),
+                    });
+                }
+            }
+        }
+    }
+    result
+}
+
+/// The withdrawn Lightwell record documents, with the CVEs each names.
+pub(super) fn withdrawn(records: &[Value]) -> BTreeMap<String, BTreeSet<String>> {
+    records
+        .iter()
+        .filter(|record| !record["withdrawn"].is_null())
+        .filter_map(|record| Some((record["id"].as_str()?.to_string(), record_cves(record))))
+        .collect()
 }
 
 /// The literal prefix and terminal revision of a version ending in ASCII digits.
@@ -240,6 +302,56 @@ fn list_buckets(sbom: &Value) -> BTreeMap<String, u64> {
         .collect()
 }
 
+/// Severities in increasing order.
+const RANKS: [&str; 5] = ["none", "low", "medium", "high", "critical"];
+
+/// The severity an SBOM list counts a row under: the highest severity of any score of any
+/// advisory, `unknown` without one.
+fn list_severity(row: &SbomRow) -> String {
+    row.per_advisory
+        .values()
+        .flatten()
+        .filter_map(|(_, _, severity)| RANKS.iter().position(|rank| rank == severity))
+        .max()
+        .map_or_else(|| "unknown".to_string(), |rank| RANKS[rank].to_string())
+}
+
+/// The SBOM list buckets its affected rows produce.
+fn row_buckets(rows: &BTreeMap<String, SbomRow>) -> BTreeMap<String, u64> {
+    let mut buckets = BTreeMap::new();
+    for row in rows.values() {
+        *buckets.entry(list_severity(row)).or_default() += 1;
+    }
+    buckets
+}
+
+/// Remove one count from a bucket map, dropping the bucket at zero. False when there is none.
+fn take_one(buckets: &mut BTreeMap<String, u64>, severity: &str) -> bool {
+    match buckets.get_mut(severity) {
+        Some(count) if *count > 1 => {
+            *count -= 1;
+            true
+        }
+        Some(_) => {
+            buckets.remove(severity);
+            true
+        }
+        None => false,
+    }
+}
+
+/// A JSON bucket object as non-zero counts, without `total`.
+fn bucket_map(value: &Value) -> BTreeMap<String, u64> {
+    value
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(severity, _)| *severity != "total")
+        .filter_map(|(severity, count)| Some((severity.clone(), count.as_u64()?)))
+        .filter(|(_, count)| *count > 0)
+        .collect()
+}
+
 /// Severity and score as the expected file states them.
 fn expected_severity(value: &Value) -> (String, Option<f64>) {
     (
@@ -267,7 +379,12 @@ fn severity_json(value: &Option<(String, Option<f64>)>) -> Value {
 /// The comparison state of one scenario.
 struct Comparison<'a> {
     inputs: &'a Inputs<'a>,
+    agreed: &'a Agreed,
     differences: Vec<Difference>,
+    /// The class of each SBOM's list difference, for the totals asserted from it.
+    sbom_list_class: BTreeMap<String, Class>,
+    /// The class of each package's list difference, for the counts asserted from it.
+    package_list_class: BTreeMap<String, Class>,
 }
 
 /// Where a difference is.
@@ -301,11 +418,48 @@ impl Comparison<'_> {
         });
     }
 
-    /// The class of a derived field (a count or list derived from per-CVE values) of a PURL or
-    /// SBOM: in scope when any per-CVE difference there is, or when there is none to explain it;
-    /// otherwise a decision when any is, otherwise baseline.
-    fn derived_class(&self, purl: Option<&str>, sbom: Option<&str>) -> Class {
-        derived_class(&self.differences, purl, sbom)
+    /// The class of a count derived from per-CVE values, from exactly the CVEs whose
+    /// contribution differs: in scope when one of them has no difference of its own (in a field
+    /// starting with `prefix`, at the PURL or SBOM) or an in-scope one, otherwise a decision
+    /// when one has, otherwise baseline.
+    fn explained(
+        &self,
+        prefix: &str,
+        purl: Option<&str>,
+        sbom: Option<&str>,
+        cves: &BTreeSet<String>,
+    ) -> (Class, &'static str) {
+        let mut classes = BTreeSet::new();
+        for cve in cves {
+            let own = self
+                .differences
+                .iter()
+                .filter(|d| {
+                    d.cve.as_deref() == Some(cve.as_str())
+                        && d.field.starts_with(prefix)
+                        && (purl.is_some() && d.purl.as_deref() == purl
+                            || sbom.is_some() && d.sbom.as_deref() == sbom)
+                })
+                .map(|d| d.class)
+                .collect::<BTreeSet<_>>();
+            if own.is_empty() {
+                return (
+                    Class::InScope,
+                    "a CVE's contribution differs without a difference of its own",
+                );
+            }
+            classes.extend(own);
+        }
+        if classes.is_empty() || classes.contains(&Class::InScope) {
+            (Class::InScope, "derived from in-scope CVE differences")
+        } else if classes.contains(&Class::Decision) {
+            (Class::Decision, "derived from agreed CVE differences")
+        } else {
+            (
+                Class::Baseline,
+                "derived from the CVEs' baseline differences",
+            )
+        }
     }
 
     /// Compare affected-ness. `cleared_by_lightwell` says the expected file has the CVE resolved
@@ -429,83 +583,413 @@ impl Comparison<'_> {
     }
 }
 
-/// See [`Comparison::derived_class`].
-fn derived_class(differences: &[Difference], purl: Option<&str>, sbom: Option<&str>) -> Class {
-    let related = differences
-        .iter()
-        .filter(|d| {
-            d.cve.is_some()
-                && (purl.is_some() && d.purl.as_deref() == purl
-                    || sbom.is_some() && d.sbom.as_deref() == sbom)
-        })
-        .map(|d| d.class)
-        .collect::<BTreeSet<_>>();
-    if related.is_empty() || related.contains(&Class::InScope) {
-        Class::InScope
-    } else if related.contains(&Class::Decision) {
-        Class::Decision
-    } else {
-        Class::Baseline
-    }
+/// Why an unlisted build's expectation is replaced.
+const UNLISTED: &str = "an unlisted build carries its line's fix (decided 2026-12-17)";
+/// Why a withdrawn record is expected among the related advisories.
+const WITHDRAWN: &str = "a withdrawn record stays a reference (decided 2026-12-15)";
+
+/// One expected value an agreed decision replaces.
+struct Agreement {
+    field: &'static str,
+    purl: Option<String>,
+    sbom: Option<String>,
+    cve: String,
+    original: Value,
+    agreed: Value,
+    reason: &'static str,
 }
 
-/// Whether a field is derived from per-CVE values.
-fn is_derived(field: &str) -> bool {
-    field.ends_with("package_list")
-        || field.ends_with("sbom_list")
-        || field.ends_with(".remediations")
-        || field.ends_with(".sbom_total")
+/// The expected file with the agreed decisions applied, and what they replaced.
+#[derive(Default)]
+struct Agreed {
+    expected: Value,
+    agreements: Vec<Agreement>,
+    /// `(package@version, CVE)` that an unlisted build carries the fix of.
+    carried: BTreeSet<(String, String)>,
+    /// Per SBOM file, the CVE rows the decisions drop.
+    removed_rows: BTreeMap<String, u64>,
+    /// Per `package@version`, the remediated CVEs the decisions resolve.
+    removed_remediations: BTreeMap<String, u64>,
 }
 
-/// Reclassify as decisions the in-scope differences the unlisted-build rule explains, then the
-/// derived fields from their per-CVE differences.
-fn apply_decisions(inputs: &Inputs<'_>, differences: &mut [Difference]) {
-    for difference in differences.iter_mut() {
-        if difference.class != Class::InScope {
-            continue;
-        }
-        let Some(cve) = difference.cve.as_deref() else {
-            continue;
-        };
-        let purls = match (&difference.purl, &difference.sbom) {
-            (Some(purl), _) => vec![purl.clone()],
-            (None, Some(sbom)) => inputs.expected["sboms"][sbom]["components"]
+/// Remove one count from a JSON bucket object, dropping the bucket at zero.
+fn take_one_json(buckets: &mut Value, severity: &str) {
+    let mut map = bucket_map(buckets);
+    take_one(&mut map, severity);
+    *buckets = json!(map);
+}
+
+/// Apply the agreed decisions to the expected file at their exact locations.
+fn agree(inputs: &Inputs<'_>) -> Agreed {
+    let mut agreed = Agreed {
+        expected: inputs.expected.clone(),
+        ..Default::default()
+    };
+    let carries = |purl: &str, cve: &str| carries_line_fix(inputs.line_fixes, purl, cve);
+
+    // Package details: the build is not affected by a CVE whose fix its line carries.
+    for (package, versions) in agreed.expected["packages"]
+        .as_object_mut()
+        .into_iter()
+        .flatten()
+    {
+        for (version, entry) in versions.as_object_mut().into_iter().flatten() {
+            let purl = format!("{package}@{version}");
+            let resolved = entry["vulnerabilities"]
                 .as_object()
                 .into_iter()
                 .flatten()
-                .map(|(_, c)| {
-                    format!(
-                        "{}@{}",
-                        c["package"].as_str().unwrap_or_default(),
-                        c["version"].as_str().unwrap_or_default()
-                    )
+                .filter(|(cve, v)| v["status"] == "affected" && carries(&purl, cve))
+                .map(|(cve, v)| {
+                    let remediated = !strings(&v["lw_fixed"]).is_empty()
+                        || !strings(&v["upstream_fixed"]).is_empty();
+                    (cve.clone(), remediated)
                 })
-                .collect(),
-            (None, None) => vec![],
-        };
-        if purls
-            .iter()
-            .any(|purl| carries_line_fix(inputs.line_fixes, purl, cve))
-        {
-            difference.class = Class::Decision;
-            difference.reason =
-                "an unlisted build carries its line's fix (decided 2026-12-17)".to_string();
+                .collect::<Vec<_>>();
+            for (cve, remediated) in resolved {
+                entry["vulnerabilities"][cve.as_str()] = json!({"status": "fixed"});
+                let severity = entry["package_details"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|row| row["id"] == cve.as_str())
+                    .map_or_else(|| "unknown".to_string(), |row| expected_severity(row).0);
+                if let Some(rows) = entry["package_details"].as_array_mut() {
+                    rows.retain(|row| row["id"] != cve.as_str());
+                }
+                if entry["package_list"].is_object() {
+                    take_one_json(&mut entry["package_list"]["vulnerabilities"], &severity);
+                    if remediated {
+                        let count = entry["package_list"]["remediations"]
+                            .as_u64()
+                            .unwrap_or_default();
+                        entry["package_list"]["remediations"] = json!(count.saturating_sub(1));
+                    }
+                }
+                if remediated {
+                    *agreed.removed_remediations.entry(purl.clone()).or_default() += 1;
+                }
+                agreed.carried.insert((purl.clone(), cve.clone()));
+                agreed.agreements.push(Agreement {
+                    field: "packages.vulnerabilities.status",
+                    purl: Some(purl.clone()),
+                    sbom: None,
+                    cve,
+                    original: json!("affected"),
+                    agreed: json!("fixed"),
+                    reason: UNLISTED,
+                });
+            }
         }
     }
-    let derived = differences
-        .iter()
-        .enumerate()
-        .filter(|(_, d)| d.cve.is_none() && is_derived(&d.field) && d.class != Class::OutOfScope)
-        .map(|(index, d)| {
-            (
-                index,
-                derived_class(differences, d.purl.as_deref(), d.sbom.as_deref()),
+
+    // SBOM rows: the build leaves the CVE's row, which is dropped once no component remains.
+    let mut dropped = BTreeSet::<(String, String)>::new();
+    for (file, entry) in agreed.expected["sboms"]
+        .as_object_mut()
+        .into_iter()
+        .flatten()
+    {
+        let components = entry["components"].clone();
+        let purl_of = |component: &str| {
+            let c = &components[component];
+            format!(
+                "{}@{}",
+                c["package"].as_str().unwrap_or_default(),
+                c["version"].as_str().unwrap_or_default()
             )
-        })
-        .collect::<Vec<_>>();
-    for (index, class) in derived {
-        differences[index].class = class;
+        };
+        let mut emptied = Vec::new();
+        for row in entry["vulnerabilities_tab"]["rows"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            let Some(cve) = row["id"].as_str().map(ToString::to_string) else {
+                continue;
+            };
+            let severity = expected_severity(row).0;
+            let Some(fixes) = row["fixes"].as_object_mut() else {
+                continue;
+            };
+            let carried = fixes
+                .keys()
+                .filter(|component| carries(&purl_of(component), &cve))
+                .cloned()
+                .collect::<Vec<_>>();
+            if carried.is_empty() {
+                continue;
+            }
+            let original = json!(fixes.keys().collect::<Vec<_>>());
+            for component in &carried {
+                fixes.remove(component);
+            }
+            let remaining = fixes.keys().cloned().collect::<Vec<_>>();
+            if remaining.is_empty() {
+                emptied.push((cve.clone(), severity));
+            }
+            agreed.agreements.push(Agreement {
+                field: "sboms.vulnerabilities_tab.rows",
+                purl: None,
+                sbom: Some(file.clone()),
+                cve,
+                original,
+                agreed: json!(remaining),
+                reason: UNLISTED,
+            });
+        }
+        if let Some(rows) = entry["vulnerabilities_tab"]["rows"].as_array_mut() {
+            rows.retain(|row| !emptied.iter().any(|(cve, _)| row["id"] == cve.as_str()));
+        }
+        for (cve, severity) in emptied {
+            if entry["sbom_list"].is_object() {
+                take_one_json(&mut entry["sbom_list"], &severity);
+            }
+            *agreed.removed_rows.entry(file.clone()).or_default() += 1;
+            dropped.insert((file.clone(), cve));
+        }
     }
+
+    // CVE details: those SBOMs are listed `fixed`; withdrawn records stay related advisories.
+    for (cve, entry) in agreed.expected["vulnerabilities"]
+        .as_object_mut()
+        .into_iter()
+        .flatten()
+    {
+        for related in entry["related_sboms"].as_array_mut().into_iter().flatten() {
+            let Some(file) = related["sbom"].as_str().map(ToString::to_string) else {
+                continue;
+            };
+            if related["status"] == "affected" && dropped.contains(&(file.clone(), cve.clone())) {
+                related["status"] = json!("fixed");
+                agreed.agreements.push(Agreement {
+                    field: "vulnerabilities.related_sboms.affected",
+                    purl: None,
+                    sbom: Some(file),
+                    cve: cve.clone(),
+                    original: json!("affected"),
+                    agreed: json!("fixed"),
+                    reason: UNLISTED,
+                });
+            }
+        }
+        let listed = strings(&entry["related_advisories"]["remediation"]);
+        for (record, names) in inputs.withdrawn {
+            if !names.contains(cve) || listed.contains(record) {
+                continue;
+            }
+            let remediation = &mut entry["related_advisories"]["remediation"];
+            match remediation.as_array_mut() {
+                Some(records) => records.push(json!(record)),
+                None => *remediation = json!([record]),
+            }
+            agreed.agreements.push(Agreement {
+                field: "vulnerabilities.related_advisories.remediation",
+                purl: None,
+                sbom: None,
+                cve: cve.clone(),
+                original: Value::Null,
+                agreed: json!(record),
+                reason: WITHDRAWN,
+            });
+        }
+    }
+    agreed
+}
+
+/// Report each agreed alternative that holds as a decision. One that does not hold has already
+/// failed at its location.
+fn report_agreements(c: &mut Comparison<'_>) {
+    let agreed = c.agreed;
+    for agreement in &agreed.agreements {
+        let failed = c.differences.iter().any(|d| {
+            d.class == Class::InScope
+                && d.cve.as_deref() == Some(agreement.cve.as_str())
+                && match (&agreement.purl, &agreement.sbom) {
+                    (Some(_), _) => d.purl == agreement.purl,
+                    (None, Some(_)) => d.sbom == agreement.sbom,
+                    (None, None) => d.purl.is_none() && d.sbom.is_none(),
+                }
+        });
+        if failed {
+            continue;
+        }
+        c.push(
+            Class::Decision,
+            agreement.field,
+            At {
+                purl: agreement.purl.as_deref(),
+                sbom: agreement.sbom.as_deref(),
+                cve: Some(&agreement.cve),
+            },
+            agreement.original.clone(),
+            agreement.agreed.clone(),
+            agreement.reason,
+        );
+    }
+}
+
+/// The line `(prefix, revision)` of an installed Lightwell build: its literal fix prefix is one
+/// an active record of the package demonstrates.
+fn installed_line<'v>(
+    fixes: &[LineFix],
+    package: &str,
+    version: &'v str,
+) -> Option<(&'v str, u64)> {
+    let (prefix, installed) = naming(version)?;
+    fixes
+        .iter()
+        .any(|fix| {
+            fix.package == package && naming(&fix.fixed).is_some_and(|(own, _)| own == prefix)
+        })
+        .then_some((prefix, installed))
+}
+
+/// The Lightwell builds offered beyond `upstream` that are not later builds of the line.
+fn off_line(
+    offered: &BTreeSet<String>,
+    upstream: &BTreeSet<String>,
+    (prefix, installed): (&str, u64),
+) -> BTreeSet<String> {
+    offered
+        .difference(upstream)
+        .filter(|offer| {
+            !naming(offer).is_some_and(|(own, revision)| own == prefix && revision > installed)
+        })
+        .cloned()
+        .collect()
+}
+
+/// Every installed Lightwell build, listed or not, is offered only later builds of its own line,
+/// in its package details and in its SBOMs' rows.
+fn installed_build_offers(c: &mut Comparison<'_>) {
+    let inputs = c.inputs;
+    let mut found = Vec::new();
+    for (purl, details) in inputs.full["purls"].as_object().into_iter().flatten() {
+        let Some((package, version)) = purl.rsplit_once('@') else {
+            continue;
+        };
+        let Some(line) = installed_line(inputs.line_fixes, package, version) else {
+            continue;
+        };
+        let base = inputs.baseline["purls"]
+            .get(purl)
+            .map(purl_cves)
+            .unwrap_or_default();
+        for (cve, value) in purl_cves(details).into_iter().filter(|(_, v)| v.affected) {
+            let upstream = base.get(&cve).map(|b| b.fixes.clone()).unwrap_or_default();
+            let bad = off_line(&value.fixes, &upstream, line);
+            if !bad.is_empty() {
+                found.push((
+                    "packages",
+                    purl.clone(),
+                    None,
+                    cve,
+                    bad,
+                    line.0.to_string(),
+                    line.1,
+                ));
+            }
+        }
+    }
+    for (file, entry) in inputs.expected["sboms"].as_object().into_iter().flatten() {
+        let full_rows = sbom_rows(&inputs.full["sboms"][file]);
+        let base_rows = sbom_rows(&inputs.baseline["sboms"][file]);
+        for (cve, row) in &full_rows {
+            for (component, offered) in &row.components {
+                let c = &entry["components"][component];
+                let (Some(package), Some(version)) = (c["package"].as_str(), c["version"].as_str())
+                else {
+                    continue;
+                };
+                let Some(line) = installed_line(inputs.line_fixes, package, version) else {
+                    continue;
+                };
+                let upstream = base_rows
+                    .get(cve)
+                    .and_then(|b| b.components.get(component))
+                    .cloned()
+                    .unwrap_or_default();
+                let bad = off_line(offered, &upstream, line);
+                if !bad.is_empty() {
+                    found.push((
+                        "sboms",
+                        format!("{package}@{version}"),
+                        Some(file.clone()),
+                        cve.clone(),
+                        bad,
+                        line.0.to_string(),
+                        line.1,
+                    ));
+                }
+            }
+        }
+    }
+    for (view, purl, sbom, cve, bad, prefix, installed) in found {
+        c.push(
+            Class::InScope,
+            &format!("{view}.installed_build.offers"),
+            At {
+                purl: Some(&purl),
+                sbom: sbom.as_deref(),
+                cve: Some(&cve),
+            },
+            json!(format!(
+                "only {prefix}<revision> builds after revision {installed}"
+            )),
+            json!(bad),
+            "a Lightwell build off the installed build's line, or not after it, is offered",
+        );
+    }
+}
+
+/// A CVE's contribution to a Package list row: its severity and whether it has a fix.
+type Contribution = (String, bool);
+
+/// The affected CVEs' contributions as the expected file states them.
+fn expected_contributions(entry: &Value) -> BTreeMap<String, Contribution> {
+    entry["vulnerabilities"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, v)| v["status"] == "affected")
+        .map(|(cve, v)| {
+            let severity = entry["package_details"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|row| row["id"] == cve.as_str())
+                .map_or_else(|| "unknown".to_string(), |row| expected_severity(row).0);
+            let remediated =
+                !strings(&v["lw_fixed"]).is_empty() || !strings(&v["upstream_fixed"]).is_empty();
+            (cve.clone(), (severity, remediated))
+        })
+        .collect()
+}
+
+/// The affected CVEs' contributions in a package's details.
+fn actual_contributions(cves: &BTreeMap<String, PurlCve>) -> BTreeMap<String, Contribution> {
+    cves.iter()
+        .filter(|(_, v)| v.affected)
+        .map(|(cve, v)| {
+            let severity = v
+                .severity
+                .as_ref()
+                .map_or_else(|| "unknown".to_string(), |s| s.0.clone());
+            (cve.clone(), (severity, !v.fixes.is_empty()))
+        })
+        .collect()
+}
+
+/// The Package list row the contributions produce.
+fn aggregate(contributions: &BTreeMap<String, Contribution>) -> Value {
+    let mut buckets = BTreeMap::<String, u64>::new();
+    let mut remediations = 0u64;
+    for (severity, remediated) in contributions.values() {
+        *buckets.entry(severity.clone()).or_default() += 1;
+        remediations += u64::from(*remediated);
+    }
+    json!({"vulnerabilities": buckets, "remediations": remediations})
 }
 
 /// `(package, version)` → its details in a snapshot.
@@ -517,18 +1001,22 @@ fn details<'a>(snapshot: &'a Value, package: &str, version: &str) -> Option<&'a 
 
 /// Compare one scenario.
 pub(super) fn compare(inputs: &Inputs<'_>) -> Vec<Difference> {
+    let agreed = agree(inputs);
     let mut c = Comparison {
         inputs,
+        agreed: &agreed,
         differences: Vec::new(),
+        sbom_list_class: BTreeMap::new(),
+        package_list_class: BTreeMap::new(),
     };
-    let expected = inputs.expected;
+    let expected = &agreed.expected;
     packages(&mut c, expected);
     sboms(&mut c, expected);
     vulnerabilities(&mut c, expected);
     assertions(&mut c, expected);
-    let mut differences = c.differences;
-    apply_decisions(inputs, &mut differences);
-    differences
+    installed_build_offers(&mut c);
+    report_agreements(&mut c);
+    c.differences
 }
 
 fn packages(c: &mut Comparison<'_>, expected: &Value) {
@@ -622,24 +1110,32 @@ fn packages(c: &mut Comparison<'_>, expected: &Value) {
                 );
             }
             // The Package list row, as the release UI derives it from the details
-            let mut buckets = BTreeMap::<String, u64>::new();
-            let mut remediations = 0;
-            for cve in full.values().filter(|v| v.affected) {
-                let severity = cve
-                    .severity
-                    .as_ref()
-                    .map_or("unknown".to_string(), |s| s.0.clone());
-                *buckets.entry(severity).or_default() += 1;
-                remediations += usize::from(!cve.fixes.is_empty());
-            }
             let list = &entry["package_list"];
-            let actual = json!({"vulnerabilities": buckets, "remediations": remediations});
+            let actual_contributions = actual_contributions(&full);
+            let actual = aggregate(&actual_contributions);
             let wanted = json!({
-                "vulnerabilities": list["vulnerabilities"].as_object().cloned().unwrap_or_default(),
+                "vulnerabilities": bucket_map(&list["vulnerabilities"]),
                 "remediations": list["remediations"].as_u64().unwrap_or_default(),
             });
             if !list.is_null() && actual != wanted {
-                let class = c.derived_class(Some(&purl), None);
+                let expected_contributions = expected_contributions(entry);
+                let (class, reason) = if aggregate(&expected_contributions) != wanted {
+                    (
+                        Class::InScope,
+                        "the expected list disagrees with the expected file's own CVE rows",
+                    )
+                } else {
+                    let differing = expected_contributions
+                        .keys()
+                        .chain(actual_contributions.keys())
+                        .filter(|cve| {
+                            expected_contributions.get(*cve) != actual_contributions.get(*cve)
+                        })
+                        .cloned()
+                        .collect::<BTreeSet<_>>();
+                    c.explained("packages.", Some(&purl), None, &differing)
+                };
+                c.package_list_class.insert(purl.clone(), class);
                 c.push(
                     class,
                     "packages.package_list",
@@ -649,7 +1145,7 @@ fn packages(c: &mut Comparison<'_>, expected: &Value) {
                     },
                     wanted,
                     actual,
-                    "derived from the package's CVE differences",
+                    reason,
                 );
             }
             for (label, key) in [
@@ -854,11 +1350,77 @@ fn sboms(c: &mut Comparison<'_>, expected: &Value) {
                     &baseline_fixes,
                 );
             }
+            // No component is affected beyond the expected ones
+            let wanted_components = row["fixes"]
+                .as_object()
+                .map(|fixes| fixes.keys().cloned().collect::<BTreeSet<_>>())
+                .unwrap_or_default();
+            for component in act
+                .components
+                .keys()
+                .filter(|component| !wanted_components.contains(*component))
+            {
+                let (package, version) = components.get(component).map_or(("", ""), |c| {
+                    (
+                        c["package"].as_str().unwrap_or_default(),
+                        c["version"].as_str().unwrap_or_default(),
+                    )
+                });
+                let purl = format!("{package}@{version}");
+                let in_baseline = base.is_some_and(|b| b.components.contains_key(component));
+                let cleared = expected["packages"][package][version]["vulnerabilities"]
+                    [cve.as_str()]["status"]
+                    == "fixed";
+                let (class, reason) = if in_baseline && !cleared {
+                    (
+                        Class::Baseline,
+                        "affected even without Lightwell records (upstream correlation)",
+                    )
+                } else {
+                    (Class::InScope, "an unexpected component is affected")
+                };
+                c.push(
+                    class,
+                    "sboms.vulnerabilities_tab.rows.components",
+                    At {
+                        purl: Some(&purl),
+                        sbom: Some(file),
+                        cve: Some(cve),
+                    },
+                    json!(wanted_components),
+                    json!(component),
+                    reason,
+                );
+            }
         }
-        let wanted = entry["sbom_list"].as_object().cloned().unwrap_or_default();
+        // The SBOM list agrees with the SBOM's own rows, whatever the expected file says
         let actual = list_buckets(full);
-        if json!(actual) != Value::Object(wanted.clone()) {
-            let class = c.derived_class(None, Some(file));
+        let from_rows = row_buckets(&full_rows);
+        let parity = from_rows == actual;
+        if !parity {
+            c.push(
+                Class::InScope,
+                "sboms.sbom_list.parity",
+                At {
+                    sbom: Some(file),
+                    ..Default::default()
+                },
+                json!(from_rows),
+                json!(actual),
+                "the SBOM list disagrees with the SBOM's own affected rows",
+            );
+        }
+        let wanted = bucket_map(&entry["sbom_list"]);
+        if actual != wanted {
+            let (class, reason) = if parity {
+                sbom_list_class(c, file, &wanted, &actual, &rows, &full_rows, &base_rows)
+            } else {
+                (
+                    Class::InScope,
+                    "the SBOM list disagrees with the SBOM's own affected rows",
+                )
+            };
+            c.sbom_list_class.insert(file.clone(), class);
             c.push(
                 class,
                 "sboms.sbom_list",
@@ -866,12 +1428,93 @@ fn sboms(c: &mut Comparison<'_>, expected: &Value) {
                     sbom: Some(file),
                     ..Default::default()
                 },
-                Value::Object(wanted),
+                json!(wanted),
                 json!(actual),
-                "derived from the SBOM's CVE differences",
+                reason,
             );
         }
     }
+}
+
+/// The class of an SBOM list difference, given that the list agrees with the SBOM's rows: each
+/// CVE whose row is expected but missing, or present but not expected, must account for its own
+/// count by its own difference; what remains may only be severities that are the same without
+/// Lightwell records (scoring).
+fn sbom_list_class(
+    c: &Comparison<'_>,
+    file: &str,
+    wanted: &BTreeMap<String, u64>,
+    actual: &BTreeMap<String, u64>,
+    expected_rows: &BTreeMap<String, Value>,
+    full_rows: &BTreeMap<String, SbomRow>,
+    base_rows: &BTreeMap<String, SbomRow>,
+) -> (Class, &'static str) {
+    let expected_only = expected_rows
+        .keys()
+        .filter(|cve| !full_rows.contains_key(*cve))
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let actual_only = full_rows
+        .keys()
+        .filter(|cve| !expected_rows.contains_key(*cve))
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let mut adjusted = wanted.clone();
+    let mut reconciled = true;
+    for cve in &expected_only {
+        let severity = base_rows
+            .get(cve)
+            .map(list_severity)
+            .unwrap_or_else(|| expected_severity(&expected_rows[cve]).0);
+        reconciled &= take_one(&mut adjusted, &severity);
+    }
+    for cve in &actual_only {
+        *adjusted.entry(list_severity(&full_rows[cve])).or_default() += 1;
+    }
+    let presence = expected_only
+        .union(&actual_only)
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let (class, reason) = if presence.is_empty() {
+        (Class::Baseline, "")
+    } else {
+        c.explained(
+            "sboms.vulnerabilities_tab.rows",
+            None,
+            Some(file),
+            &presence,
+        )
+    };
+    if class == Class::InScope {
+        return (class, reason);
+    }
+    let total = |buckets: &BTreeMap<String, u64>| buckets.values().sum::<u64>();
+    if !reconciled || total(&adjusted) != total(actual) {
+        return (
+            Class::InScope,
+            "the SBOM's CVE differences do not account for the counts",
+        );
+    }
+    if adjusted != *actual {
+        let changed = full_rows
+            .iter()
+            .filter(|(cve, _)| expected_rows.contains_key(*cve))
+            .any(|(cve, row)| {
+                base_rows
+                    .get(cve)
+                    .is_none_or(|base| list_severity(base) != list_severity(row))
+            });
+        if changed {
+            return (Class::InScope, "Lightwell records changed a CVE's severity");
+        }
+        if class != Class::Decision {
+            return (
+                Class::Baseline,
+                "the same severities without Lightwell records (scoring)",
+            );
+        }
+    }
+    (class, reason)
 }
 
 /// `(advisory identifiers, SBOM file → statuses, base score)` of a CVE in a snapshot.
@@ -1003,21 +1646,13 @@ fn vulnerabilities(c: &mut Comparison<'_>, expected: &Value) {
             .collect::<BTreeSet<_>>();
         for record in records.symmetric_difference(&wanted_records) {
             let listed = records.contains(record);
-            let (class, reason) = if listed && c.inputs.withdrawn.contains(record) {
-                (
-                    Class::Decision,
-                    "a withdrawn record stays a reference (decided 2026-12-15)",
-                )
-            } else {
-                (Class::InScope, "Lightwell records naming the CVE")
-            };
             c.push(
-                class,
+                Class::InScope,
                 "vulnerabilities.related_advisories.remediation",
                 at(),
                 json!(wanted_records.contains(record).then_some(record)),
                 json!(listed.then_some(record)),
-                reason,
+                "Lightwell records naming the CVE",
             );
         }
         // Related SBOMs: the affected ones (the CVE list's count), then the others listed
@@ -1059,8 +1694,11 @@ fn vulnerabilities(c: &mut Comparison<'_>, expected: &Value) {
             if !affected_ok {
                 continue;
             }
-            let listed = !act.is_empty();
-            if exp.is_some() != listed {
+            let status_ok = match exp {
+                Some(status) => act.contains(status),
+                None => act.is_empty(),
+            };
+            if !status_ok {
                 let class = if act == base {
                     Class::Baseline
                 } else {
@@ -1068,11 +1706,11 @@ fn vulnerabilities(c: &mut Comparison<'_>, expected: &Value) {
                 };
                 c.push(
                     class,
-                    "vulnerabilities.related_sboms.listed",
+                    "vulnerabilities.related_sboms.status",
                     at(),
                     json!(exp),
                     json!(act),
-                    "SBOMs listed with a non-affected status",
+                    "the SBOM is listed with another status, or listed unexpectedly",
                 );
             }
         }
@@ -1281,7 +1919,15 @@ fn assertions(c: &mut Comparison<'_>, expected: &Value) {
                                 for cve in strings(&assertion["cves"]) {
                                     let act = full_cves.get(&cve).cloned().unwrap_or_default();
                                     let base = base_cves.get(&cve).cloned().unwrap_or_default();
-                                    let exp_affected = expect["status"] == "affected";
+                                    // An unlisted build carrying the fix: the agreed status
+                                    let carried =
+                                        c.agreed.carried.contains(&(purl.to_string(), cve.clone()));
+                                    let status = if carried && expect["status"] == "affected" {
+                                        json!("fixed")
+                                    } else {
+                                        expect["status"].clone()
+                                    };
+                                    let exp_affected = status == "affected";
                                     if expect.get("status").is_some()
                                         && !c.affected(
                                             &field,
@@ -1289,8 +1935,8 @@ fn assertions(c: &mut Comparison<'_>, expected: &Value) {
                                             exp_affected,
                                             act.affected,
                                             base.affected,
-                                            expect["status"] == "fixed",
-                                            expect["status"].clone(),
+                                            status == "fixed",
+                                            status.clone(),
                                             json!(act.statuses),
                                         )
                                     {
@@ -1326,15 +1972,28 @@ fn assertions(c: &mut Comparison<'_>, expected: &Value) {
                                     .values()
                                     .filter(|v| v.affected && !v.fixes.is_empty())
                                     .count() as u64;
-                                if Some(count) != assertion["count"].as_u64() {
-                                    let class = c.derived_class(Some(purl), None);
+                                let wanted = assertion["count"].as_u64().map(|count| {
+                                    count.saturating_sub(
+                                        c.agreed
+                                            .removed_remediations
+                                            .get(purl)
+                                            .copied()
+                                            .unwrap_or_default(),
+                                    )
+                                });
+                                if Some(count) != wanted {
+                                    let class = c
+                                        .package_list_class
+                                        .get(purl)
+                                        .copied()
+                                        .unwrap_or(Class::InScope);
                                     c.push(
                                         class,
                                         &field,
                                         at_purl(purl, None),
-                                        assertion["count"].clone(),
+                                        json!(wanted),
                                         json!(count),
-                                        "derived from the package's CVE differences",
+                                        "classified as the package's list difference",
                                     );
                                 }
                             }
@@ -1352,15 +2011,24 @@ fn assertions(c: &mut Comparison<'_>, expected: &Value) {
                     match kind {
                         "sbom_total" => {
                             let total = list_buckets(sbom).values().sum::<u64>();
-                            if Some(total) != assertion["total"].as_u64() {
-                                let class = c.derived_class(None, Some(file));
+                            let wanted = assertion["total"].as_u64().map(|total| {
+                                total.saturating_sub(
+                                    c.agreed.removed_rows.get(file).copied().unwrap_or_default(),
+                                )
+                            });
+                            if Some(total) != wanted {
+                                let class = c
+                                    .sbom_list_class
+                                    .get(file)
+                                    .copied()
+                                    .unwrap_or(Class::InScope);
                                 c.push(
                                     class,
                                     &field,
                                     at(),
-                                    assertion["total"].clone(),
+                                    json!(wanted),
                                     json!(total),
-                                    "derived from the SBOM's CVE differences",
+                                    "classified as the SBOM's list difference",
                                 );
                             }
                         }
@@ -1416,17 +2084,21 @@ fn assertions(c: &mut Comparison<'_>, expected: &Value) {
                 "not_related" => {
                     let cve = assertion["cve"].as_str().unwrap_or_default();
                     let record = assertion["advisory"].as_str().unwrap_or_default();
-                    if cve_view(c.inputs.full, cve)
-                        .is_some_and(|(advisories, ..)| advisories.contains(record))
-                    {
-                        let (class, reason) = if c.inputs.withdrawn.contains(record) {
-                            (
-                                Class::Decision,
-                                "a withdrawn record stays a reference (decided 2026-12-15)",
-                            )
-                        } else {
-                            (Class::InScope, "the record must not be related")
-                        };
+                    let listed = cve_view(c.inputs.full, cve)
+                        .is_some_and(|(advisories, ..)| advisories.contains(record));
+                    // A withdrawn record naming the CVE stays a reference: the agreed alternative
+                    let withdrawn = c
+                        .inputs
+                        .withdrawn
+                        .get(record)
+                        .is_some_and(|names| names.contains(cve));
+                    let outcome = match (withdrawn, listed) {
+                        (true, true) => Some((Class::Decision, WITHDRAWN)),
+                        (true, false) => Some((Class::InScope, WITHDRAWN)),
+                        (false, true) => Some((Class::InScope, "the record must not be related")),
+                        (false, false) => None,
+                    };
+                    if let Some((class, reason)) = outcome {
                         c.push(
                             class,
                             &field,
@@ -1434,8 +2106,8 @@ fn assertions(c: &mut Comparison<'_>, expected: &Value) {
                                 cve: Some(cve),
                                 ..Default::default()
                             },
-                            json!(null),
-                            json!(record),
+                            json!(if withdrawn { Some(record) } else { None }),
+                            json!(listed.then_some(record)),
                             reason,
                         );
                     }
@@ -1479,7 +2151,7 @@ mod test {
     }
 
     fn run(expected: &Value, full: &Value, baseline: &Value) -> Vec<(Class, String)> {
-        let withdrawn = BTreeSet::new();
+        let withdrawn = BTreeMap::new();
         compare(&Inputs {
             scenario: "s",
             expected,
@@ -1616,5 +2288,483 @@ mod test {
             "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00022",
             "CVE-2026-10532"
         ));
+    }
+
+    // Trimmed real scenarios of PR #3030 @ 309147da: the expected file and Lightwell records of
+    // the scenario, and the baseline and full snapshots a sweep recorded, for a few SBOMs and
+    // CVEs (see `etc/test-data/lightwell_sweep_compare/README.md`).
+    const LOGBACK: &str = include_str!(
+        "../../../../../etc/test-data/lightwell_sweep_compare/lightwell_crossbranch_per_cve_logback.json"
+    );
+    const JACKSON: &str = include_str!(
+        "../../../../../etc/test-data/lightwell_sweep_compare/lightwell_build_collision_jackson_core.json"
+    );
+    const DEBEZIUM: &str = include_str!(
+        "../../../../../etc/test-data/lightwell_sweep_compare/lightwell_rh_csaf_agree_debezium_3_6.json"
+    );
+
+    const LOGBACK_BUILD: &str = "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022";
+    const LOGBACK_SBOM: &str = "sbom_1_5_16_rhlw_00022.cdx.json";
+    const JACKSON_00005: &str = "sbom_2_17_3_rhlw_00005.cdx.json";
+    const JACKSON_00006: &str = "sbom_2_17_3_rhlw_00006.cdx.json";
+    const DEBEZIUM_SBOM: &str = "rhint-debezium-3.6.spdx.json";
+    const MARIADB_3_5_9_JAR: &str = "SPDXRef-b810703c059e3930fe72fc32674f35c28ceeb7b9467778031e5b7ad3e9044f41-pkg-maven-org.mariadb.jdbc-mariadb-java-client-3.5.9.redhat-00001-type-jar";
+
+    /// A difference's location: field, PURL, SBOM, CVE.
+    type Location = (String, Option<String>, Option<String>, Option<String>);
+
+    fn location(field: &str, purl: Option<&str>, sbom: Option<&str>, cve: &str) -> Location {
+        (
+            field.to_string(),
+            purl.map(ToString::to_string),
+            sbom.map(ToString::to_string),
+            Some(cve.to_string()),
+        )
+    }
+
+    /// Compare a trimmed scenario after `regress` changed its full snapshot (given the baseline).
+    fn compare_fixture(
+        text: &str,
+        regress: impl FnOnce(&mut Value, &Value),
+    ) -> anyhow::Result<Vec<Difference>> {
+        let doc: Value = serde_json::from_str(text)?;
+        let records = doc["records"].as_array().cloned().unwrap_or_default();
+        let withdrawn = withdrawn(&records);
+        let fixes = line_fixes(&records);
+        let mut full = doc["full"].clone();
+        regress(&mut full, &doc["baseline"]);
+        Ok(compare(&Inputs {
+            scenario: doc["scenario"].as_str().unwrap_or_default(),
+            expected: &doc["expected"],
+            full: &full,
+            baseline: &doc["baseline"],
+            withdrawn: &withdrawn,
+            line_fixes: &fixes,
+        }))
+    }
+
+    /// The locations of the differences of a class.
+    fn of_class(differences: &[Difference], class: Class) -> BTreeSet<Location> {
+        differences
+            .iter()
+            .filter(|d| d.class == class)
+            .map(|d| {
+                (
+                    d.field.clone(),
+                    d.purl.clone(),
+                    d.sbom.clone(),
+                    d.cve.clone(),
+                )
+            })
+            .collect()
+    }
+
+    /// Fail unless every location has an in-scope difference.
+    fn assert_rejected(differences: &[Difference], wanted: &[Location]) {
+        let in_scope = of_class(differences, Class::InScope);
+        let missing = wanted
+            .iter()
+            .filter(|l| !in_scope.contains(*l))
+            .collect::<Vec<_>>();
+        assert!(
+            missing.is_empty(),
+            "not rejected: {missing:?}; in scope: {in_scope:?}"
+        );
+    }
+
+    /// The affected statuses of `cve` in a package's details or an SBOM's advisories.
+    fn affected_statuses<'a>(
+        advisories: &'a mut Value,
+        key: &'a str,
+        cve: &'a str,
+    ) -> impl Iterator<Item = &'a mut Value> {
+        advisories
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .flat_map(|advisory| advisory["status"].as_array_mut().into_iter().flatten())
+            .filter(move |status| {
+                status["status"] == "affected"
+                    && (status[key] == cve || status[key]["identifier"] == cve)
+            })
+    }
+
+    /// The `urn:uuid:` id of an SBOM in a snapshot.
+    fn urn(snapshot: &Value, file: &str) -> String {
+        format!(
+            "urn:uuid:{}",
+            snapshot["sbom_ids"][file].as_str().unwrap_or_default()
+        )
+    }
+
+    /// Verifies that the recorded snapshots pass, and that Logback 00022 is reported as carrying
+    /// its line's fix of CVE-2026-10532 at exactly the agreed locations.
+    #[test]
+    fn recorded_snapshots_pass_with_their_decisions() -> anyhow::Result<()> {
+        for text in [LOGBACK, JACKSON, DEBEZIUM] {
+            let differences = compare_fixture(text, |_, _| {})?;
+            assert_eq!(of_class(&differences, Class::InScope), BTreeSet::new());
+        }
+        let differences = compare_fixture(LOGBACK, |_, _| {})?;
+        assert_eq!(
+            of_class(&differences, Class::Decision),
+            BTreeSet::from([
+                location(
+                    "packages.vulnerabilities.status",
+                    Some(LOGBACK_BUILD),
+                    None,
+                    "CVE-2026-10532"
+                ),
+                location(
+                    "sboms.vulnerabilities_tab.rows",
+                    None,
+                    Some(LOGBACK_SBOM),
+                    "CVE-2026-10532"
+                ),
+                location(
+                    "vulnerabilities.related_sboms.affected",
+                    None,
+                    Some(LOGBACK_SBOM),
+                    "CVE-2026-10532"
+                ),
+            ])
+        );
+        Ok(())
+    }
+
+    /// Verifies that a resolver revert fails although it matches the uncorrected fixture: 00022
+    /// affected by CVE-2026-10532 again in its details, its SBOM row and the CVE's related SBOMs.
+    #[test]
+    fn logback_resolver_revert_is_rejected() -> anyhow::Result<()> {
+        // Given the full snapshot with 00022 back to its pre-Lightwell state
+        let differences = compare_fixture(LOGBACK, |full, baseline| {
+            full["purls"][LOGBACK_BUILD] = baseline["purls"][LOGBACK_BUILD].clone();
+            full["sboms"][LOGBACK_SBOM] = baseline["sboms"][LOGBACK_SBOM].clone();
+            let sbom = urn(full, LOGBACK_SBOM);
+            let before =
+                baseline["vulnerabilities"]["CVE-2026-10532"]["body"]["advisories"].clone();
+            for advisory in full["vulnerabilities"]["CVE-2026-10532"]["body"]["advisories"]
+                .as_array_mut()
+                .into_iter()
+                .flatten()
+            {
+                let entry = before
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|b| b["identifier"] == advisory["identifier"])
+                    .flat_map(|b| b["sboms"].as_array().into_iter().flatten())
+                    .find(|e| e["id"] == sbom.as_str())
+                    .cloned();
+                if let (Some(entry), Some(sboms)) = (entry, advisory["sboms"].as_array_mut()) {
+                    sboms.retain(|e| e["id"] != sbom.as_str());
+                    sboms.push(entry);
+                }
+            }
+        })?;
+
+        // Then each agreed location is rejected
+        assert_rejected(
+            &differences,
+            &[
+                location(
+                    "packages.vulnerabilities.status",
+                    Some(LOGBACK_BUILD),
+                    None,
+                    "CVE-2026-10532",
+                ),
+                location(
+                    "sboms.vulnerabilities_tab.rows",
+                    None,
+                    Some(LOGBACK_SBOM),
+                    "CVE-2026-10532",
+                ),
+                location(
+                    "vulnerabilities.related_sboms.affected",
+                    None,
+                    Some(LOGBACK_SBOM),
+                    "CVE-2026-10532",
+                ),
+            ],
+        );
+        Ok(())
+    }
+
+    /// Verifies that dropping 00022's SBOM from CVE-2026-10532's related SBOMs fails: the agreed
+    /// status is `fixed`, not absent.
+    #[test]
+    fn logback_dropped_related_sbom_is_rejected() -> anyhow::Result<()> {
+        let differences = compare_fixture(LOGBACK, |full, _| {
+            let sbom = urn(full, LOGBACK_SBOM);
+            for advisory in full["vulnerabilities"]["CVE-2026-10532"]["body"]["advisories"]
+                .as_array_mut()
+                .into_iter()
+                .flatten()
+            {
+                if let Some(sboms) = advisory["sboms"].as_array_mut() {
+                    sboms.retain(|e| e["id"] != sbom.as_str());
+                }
+            }
+        })?;
+        assert_rejected(
+            &differences,
+            &[location(
+                "vulnerabilities.related_sboms.status",
+                None,
+                Some(LOGBACK_SBOM),
+                "CVE-2026-10532",
+            )],
+        );
+        Ok(())
+    }
+
+    /// Verifies that 00022 left affected by CVE-2026-10532 with another line's build fails, both
+    /// as a finding the line's fix resolves and as an off-line offer.
+    #[test]
+    fn logback_wrong_fix_on_unlisted_build_is_rejected() -> anyhow::Result<()> {
+        let differences = compare_fixture(LOGBACK, |full, baseline| {
+            let mut details = baseline["purls"][LOGBACK_BUILD].clone();
+            for status in affected_statuses(
+                &mut details["advisories"],
+                "vulnerability",
+                "CVE-2026-10532",
+            ) {
+                if let Some(fixes) = status["fixed_versions"].as_array_mut() {
+                    fixes.push(json!("1.5.18.rhlw-00001"));
+                }
+            }
+            full["purls"][LOGBACK_BUILD] = details;
+        })?;
+        assert_rejected(
+            &differences,
+            &[
+                location(
+                    "packages.vulnerabilities.status",
+                    Some(LOGBACK_BUILD),
+                    None,
+                    "CVE-2026-10532",
+                ),
+                location(
+                    "packages.installed_build.offers",
+                    Some(LOGBACK_BUILD),
+                    None,
+                    "CVE-2026-10532",
+                ),
+            ],
+        );
+        Ok(())
+    }
+
+    /// Verifies that 00022 is never offered an off-line fix: the 1.5.18 line's real fix of
+    /// CVE-2026-1225 (which 00022 stays affected by) fails in its details and its SBOM row.
+    #[test]
+    fn logback_off_line_offer_is_rejected() -> anyhow::Result<()> {
+        let differences = compare_fixture(LOGBACK, |full, _| {
+            for status in affected_statuses(
+                &mut full["purls"][LOGBACK_BUILD]["advisories"],
+                "vulnerability",
+                "CVE-2026-1225",
+            ) {
+                if let Some(fixes) = status["fixed_versions"].as_array_mut() {
+                    fixes.push(json!("1.5.18.rhlw-00003"));
+                }
+            }
+            for status in affected_statuses(
+                &mut full["sboms"][LOGBACK_SBOM]["advisory"],
+                "identifier",
+                "CVE-2026-1225",
+            ) {
+                if let Some(fixes) = status["fixed_versions"].as_array_mut() {
+                    fixes.push(json!("1.5.18.rhlw-00003"));
+                }
+            }
+        })?;
+        assert_rejected(
+            &differences,
+            &[
+                location(
+                    "packages.installed_build.offers",
+                    Some(LOGBACK_BUILD),
+                    None,
+                    "CVE-2026-1225",
+                ),
+                location(
+                    "sboms.installed_build.offers",
+                    Some(LOGBACK_BUILD),
+                    Some(LOGBACK_SBOM),
+                    "CVE-2026-1225",
+                ),
+            ],
+        );
+        Ok(())
+    }
+
+    /// Verifies that SBOM list counts the SBOM's own rows do not have fail, although the SBOM has
+    /// a baseline difference (CVE-2026-68498, TC-7954).
+    #[test]
+    fn jackson_list_counts_without_rows_are_rejected() -> anyhow::Result<()> {
+        let differences = compare_fixture(JACKSON, |full, _| {
+            full["sboms"][JACKSON_00005]["list_item"]["advisories"] = json!({
+                "critical": 0, "high": 3, "medium": 1, "low": 0, "none": 0, "unknown": 0, "total": 4
+            });
+        })?;
+        let in_scope = of_class(&differences, Class::InScope);
+        for field in ["sboms.sbom_list.parity", "sboms.sbom_list"] {
+            let at = (
+                field.to_string(),
+                None,
+                Some(JACKSON_00005.to_string()),
+                None,
+            );
+            assert!(in_scope.contains(&at), "{field} not rejected: {in_scope:?}");
+        }
+        Ok(())
+    }
+
+    /// Verifies that the baseline difference of CVE-2026-68498 does not explain another CVE's
+    /// count: CVE-2026-18401 back in 00005's rows and list, consistently, fails.
+    #[test]
+    fn jackson_baseline_cve_does_not_excuse_another_cve() -> anyhow::Result<()> {
+        let differences = compare_fixture(JACKSON, |full, baseline| {
+            let mut advisory = baseline["sboms"][JACKSON_00005]["advisory"].clone();
+            for item in advisory.as_array_mut().into_iter().flatten() {
+                if let Some(statuses) = item["status"].as_array_mut() {
+                    statuses.retain(|s| s["identifier"] == "CVE-2026-18401");
+                }
+            }
+            full["sboms"][JACKSON_00005]["advisory"] = advisory;
+            let rows = sbom_rows(&full["sboms"][JACKSON_00005]);
+            full["sboms"][JACKSON_00005]["list_item"]["advisories"] = json!(row_buckets(&rows));
+        })?;
+        let in_scope = of_class(&differences, Class::InScope);
+        assert!(
+            !in_scope.contains(&(
+                "sboms.sbom_list.parity".to_string(),
+                None,
+                Some(JACKSON_00005.to_string()),
+                None
+            )),
+            "the injection keeps the list consistent with the rows"
+        );
+        assert!(
+            in_scope.contains(&(
+                "sboms.sbom_list".to_string(),
+                None,
+                Some(JACKSON_00005.to_string()),
+                None
+            )),
+            "the list change is excused: {in_scope:?}"
+        );
+        Ok(())
+    }
+
+    /// Verifies that `not_affected` does not pass for an expected `fixed` related SBOM.
+    #[test]
+    fn jackson_not_affected_is_not_fixed() -> anyhow::Result<()> {
+        let differences = compare_fixture(JACKSON, |full, _| {
+            let sbom = urn(full, JACKSON_00006);
+            for advisory in full["vulnerabilities"]["CVE-2026-18401"]["body"]["advisories"]
+                .as_array_mut()
+                .into_iter()
+                .flatten()
+            {
+                for entry in advisory["sboms"].as_array_mut().into_iter().flatten() {
+                    if entry["id"] == sbom.as_str()
+                        && let Some(statuses) = entry["purl_statuses"].as_object_mut()
+                        && let Some(value) = statuses.remove("fixed")
+                    {
+                        statuses.insert("not_affected".to_string(), value);
+                    }
+                }
+            }
+        })?;
+        assert_rejected(
+            &differences,
+            &[location(
+                "vulnerabilities.related_sboms.status",
+                None,
+                Some(JACKSON_00006),
+                "CVE-2026-18401",
+            )],
+        );
+        Ok(())
+    }
+
+    /// Verifies that an extra affected component fails: the Debezium SBOM's CVE-2026-55856 row
+    /// also listing the 3.5.9 JAR, which upstream fixes.
+    #[test]
+    fn debezium_extra_affected_component_is_rejected() -> anyhow::Result<()> {
+        let differences = compare_fixture(DEBEZIUM, |full, _| {
+            for status in affected_statuses(
+                &mut full["sboms"][DEBEZIUM_SBOM]["advisory"],
+                "identifier",
+                "CVE-2026-55856",
+            ) {
+                if let Some(packages) = status["packages"].as_array_mut() {
+                    packages.push(json!({"id": MARIADB_3_5_9_JAR}));
+                }
+            }
+        })?;
+        assert_rejected(
+            &differences,
+            &[location(
+                "sboms.vulnerabilities_tab.rows.components",
+                Some("pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001"),
+                Some(DEBEZIUM_SBOM),
+                "CVE-2026-55856",
+            )],
+        );
+        Ok(())
+    }
+
+    /// Verifies that in an SBOM installing both the Logback base and the unlisted build, the
+    /// agreed row drops only the build: the base stays affected, so the row and the SBOM's
+    /// related-SBOM status stay. The SBOM is composed from the two real SBOMs' components.
+    #[test]
+    fn unlisted_build_leaves_only_its_own_row_component() -> anyhow::Result<()> {
+        // Given the real Logback records and an SBOM with both components affected
+        let doc: Value = serde_json::from_str(LOGBACK)?;
+        let records = doc["records"].as_array().cloned().unwrap_or_default();
+        let fixes = line_fixes(&records);
+        let expected = json!({
+            "packages": {},
+            "sboms": {"mixed": {
+                "components": {
+                    "base": {"package": "pkg:maven/ch.qos.logback/logback-core", "version": "1.5.16"},
+                    "build": {"package": "pkg:maven/ch.qos.logback/logback-core", "version": "1.5.16.rhlw-00022"},
+                },
+                "sbom_list": {"medium": 1},
+                "vulnerabilities_tab": {"rows": [{
+                    "id": "CVE-2026-10532", "severity": "medium", "score": 6.3,
+                    "fixes": {"base": {"upstream": ["1.5.34"]}, "build": {"upstream": ["1.5.34"]}},
+                }]},
+            }},
+            "vulnerabilities": {"CVE-2026-10532": {"related_sboms": [{"sbom": "mixed", "status": "affected"}]}},
+        });
+
+        // When the decisions are applied
+        let withdrawn = BTreeMap::new();
+        let agreed = agree(&Inputs {
+            scenario: "mixed",
+            expected: &expected,
+            full: &Value::Null,
+            baseline: &Value::Null,
+            withdrawn: &withdrawn,
+            line_fixes: &fixes,
+        });
+
+        // Then only the build leaves the row; the row, its count and the status stay
+        let sbom = &agreed.expected["sboms"]["mixed"];
+        assert_eq!(
+            sbom["vulnerabilities_tab"]["rows"][0]["fixes"],
+            json!({"base": {"upstream": ["1.5.34"]}})
+        );
+        assert_eq!(sbom["sbom_list"], json!({"medium": 1}));
+        assert_eq!(
+            agreed.expected["vulnerabilities"]["CVE-2026-10532"]["related_sboms"][0]["status"],
+            "affected"
+        );
+        assert_eq!(agreed.removed_rows, BTreeMap::new());
+        Ok(())
     }
 }
