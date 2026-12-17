@@ -246,12 +246,9 @@ impl Extractors {
         if streams.iter().all(|(_, next)| next.is_none()) {
             return Ok(0);
         }
-        let target = Target {
-            contexts: ContextStorage::Advisory(advisory_id),
-            ..self.target(tx)
-        };
+        let target = self.target(tx);
         let invalidation = DeferredVerdictInvalidation::begin(tx).await?;
-        let lookup = AdvisoryLookup::begin(tx, advisory_id).await?;
+        let mut lookup = AdvisoryLookup::begin(tx, advisory_id).await?;
         let mut scoper = Scoper::default();
         let mut last_locked = None;
         let mut total = 0;
@@ -284,7 +281,7 @@ impl Extractors {
                     &mut last_locked,
                     &mut scoper,
                     target,
-                    &lookup,
+                    &mut lookup,
                 )
                 .await?;
                 batch_bytes = 0;
@@ -322,9 +319,14 @@ impl Extractors {
                         .push(matched);
                 }
                 for group in groups.into_values() {
-                    total +=
-                        write_advisory_batch(group, &mut last_locked, &mut scoper, target, &lookup)
-                            .await?;
+                    total += write_advisory_batch(
+                        group,
+                        &mut last_locked,
+                        &mut scoper,
+                        target,
+                        &mut lookup,
+                    )
+                    .await?;
                     writes += 1;
                 }
                 batch_bytes = 0;
@@ -334,7 +336,7 @@ impl Extractors {
                     &mut last_locked,
                     &mut scoper,
                     target,
-                    &lookup,
+                    &mut lookup,
                 )
                 .await?;
                 batch_bytes = 0;
@@ -343,7 +345,8 @@ impl Extractors {
         }
         if !batch.is_empty() {
             total +=
-                write_advisory_batch(batch, &mut last_locked, &mut scoper, target, &lookup).await?;
+                write_advisory_batch(batch, &mut last_locked, &mut scoper, target, &mut lookup)
+                    .await?;
             writes += 1;
         }
         lookup.finish().await?;
@@ -760,7 +763,7 @@ async fn write_advisory_batch(
     last_locked: &mut Option<Uuid>,
     scoper: &mut Scoper,
     target: Target<'_>,
-    lookup: &AdvisoryLookup<'_>,
+    lookup: &mut AdvisoryLookup<'_>,
 ) -> Result<usize, Error> {
     // All cursors are merged in SBOM UUID order. Preserve parent-before-metadata
     // locking for each batch, and hold the locks until extraction commits.
@@ -803,6 +806,10 @@ async fn write_advisory_batch(
         return Ok(0);
     }
     let matches = retain_in_range(matches, target.tx).await?;
+    let target = Target {
+        contexts: lookup.contexts(),
+        ..target
+    };
     let count = write_scoped(matches, scoper, target).await?;
     scoper.forget_nodes();
     Ok(count)

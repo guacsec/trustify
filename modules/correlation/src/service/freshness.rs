@@ -277,7 +277,7 @@ async fn replace_evidence(
     let previous = set_verdict_mode(tx, "on").await?;
     let deleted = tx
         .execute_raw(sql(
-            "DELETE FROM correlation_evidence WHERE sbom_id = $1",
+            "DELETE FROM correlation_evidence_row WHERE sbom_id = $1",
             vec![id.into()],
         ))
         .await?
@@ -895,7 +895,7 @@ impl<'a> DeferredVerdictInvalidation<'a> {
         tx.execute_unprepared(
             r#"CREATE TEMP TABLE correlation_pending_groups (
                 sbom_id uuid NOT NULL,
-                node_id text COLLATE "C" NOT NULL,
+                node_id uuid NOT NULL,
                 vulnerability_id text COLLATE "C" NOT NULL,
                 PRIMARY KEY (sbom_id, node_id, vulnerability_id)
             ) ON COMMIT DROP"#,

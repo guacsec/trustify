@@ -134,6 +134,7 @@ mod m0002860_advisory_deprecated_not_null;
 mod m0002870_adv_vuln_score_vulnerability_id_index;
 mod m0002960_defer_advisory_verdict_groups;
 mod m0002970_advisory_evidence_lookup;
+mod m0002980_correlation_node;
 
 pub trait MigratorExt: Send {
     fn build_migrations() -> Migrations;
@@ -283,6 +284,7 @@ impl MigratorExt for Migrator {
             .normal(m0002870_adv_vuln_score_vulnerability_id_index::Migration)
             .normal(m0002960_defer_advisory_verdict_groups::Migration)
             .normal(m0002970_advisory_evidence_lookup::Migration)
+            .normal(m0002980_correlation_node::Migration)
     }
 }
 

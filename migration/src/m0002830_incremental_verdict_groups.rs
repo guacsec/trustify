@@ -92,6 +92,25 @@ pub(super) async fn install_group_functions(
     deferred: bool,
     create_triggers: bool,
 ) -> Result<(), DbErr> {
+    install_groups(manager, deferred, create_triggers, false).await
+}
+
+pub(super) async fn install_groups(
+    manager: &SchemaManager<'_>,
+    deferred: bool,
+    create_triggers: bool,
+    compact: bool,
+) -> Result<(), DbErr> {
+    let evidence = if compact {
+        "correlation_evidence_row"
+    } else {
+        "correlation_evidence"
+    };
+    let node = if compact {
+        "node_id"
+    } else {
+        r#"node_id COLLATE "C""#
+    };
     let db = manager.get_connection();
     for (table, trigger) in [
         (
@@ -122,7 +141,7 @@ pub(super) async fn install_group_functions(
                     } else {
                         format!(
                             "SELECT e.sbom_id, e.node_id, e.vulnerability_id FROM {rows} r \
-                            JOIN correlation_evidence e ON e.id = r.evidence_id"
+                            JOIN {evidence} e ON e.id = r.evidence_id"
                         )
                     }
                 })
@@ -145,7 +164,7 @@ pub(super) async fn install_group_functions(
                     r#"CREATE OR REPLACE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN{collect}
     WITH groups AS MATERIALIZED (
-        SELECT DISTINCT sbom_id, node_id COLLATE "C" AS node_id,
+        SELECT DISTINCT sbom_id, {node} AS node_id,
                         vulnerability_id COLLATE "C" AS vulnerability_id FROM ({keys}) k
     ), changed AS (
         INSERT INTO correlation_verdict_state(sbom_id)

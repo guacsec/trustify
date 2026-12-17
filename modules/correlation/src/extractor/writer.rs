@@ -1,4 +1,4 @@
-use super::{Assertion, NodeRef, context::ContextLink};
+use super::{Assertion, NodeRef, SourceAssertionRef, context::ContextLink};
 use crate::{
     error::Error,
     model::{ConfidenceFactor, ConfidenceReason, ContextSource, StreamRelation},
@@ -26,32 +26,89 @@ const EVIDENCE_NAMESPACE: Uuid = Uuid::from_bytes([
 
 const EVIDENCE_BATCH_SIZE: usize = 5_000;
 
+/// The wire format uses one integer slot per row. Each distinct set is
+/// transferred once in BTreeSet order as parallel slot, kind and UUID arrays.
+#[derive(Default)]
+struct SourceBatch {
+    rows: Vec<i32>,
+    slots: Vec<i32>,
+    kinds: Vec<i16>,
+    ids: Vec<Uuid>,
+}
+
+impl SourceBatch {
+    fn encode<'a>(
+        sets: impl Iterator<Item = &'a BTreeSet<SourceAssertionRef>>,
+    ) -> Result<Self, Error> {
+        let mut batch = Self::default();
+        let mut known = HashMap::new();
+        for sources in sets {
+            let slot = i32::try_from(known.len())?;
+            match known.entry(sources) {
+                Entry::Occupied(entry) => batch.rows.push(*entry.get()),
+                Entry::Vacant(entry) => {
+                    entry.insert(slot);
+                    batch.rows.push(slot);
+                    for source in sources {
+                        let (kind, id) = match *source {
+                            SourceAssertionRef::Purl(id) => (1, id),
+                            SourceAssertionRef::Cpe(id) => (2, id),
+                            SourceAssertionRef::Digest(id) => (3, id),
+                            SourceAssertionRef::ProductIdentifier(id) => (4, id),
+                        };
+                        batch.slots.push(slot);
+                        batch.kinds.push(kind);
+                        batch.ids.push(id);
+                    }
+                }
+            }
+        }
+        Ok(batch)
+    }
+}
+
+fn source_sets(slots: usize) -> String {
+    let kinds = slots + 1;
+    let ids = slots + 2;
+    format!(
+        "WITH source_sets AS MATERIALIZED (
+        SELECT slot, jsonb_agg(jsonb_build_object(
+            'kind', (ARRAY['purl','cpe','digest','product_identifier'])[kind], 'id', id)
+            ORDER BY pos) AS sources
+        FROM unnest(${slots}::int[], ${kinds}::smallint[], ${ids}::uuid[])
+             WITH ORDINALITY AS s(slot, kind, id, pos)
+        GROUP BY slot
+    ) "
+    )
+}
+
 // Filter unchanged rows before INSERT: ON CONFLICT DO UPDATE would lock them even if its WHERE
 // clause rejected the update. Compare sources as sets, since a previous merge can reorder them.
 // Keep the conflict check for a row that changes between the initial lookup and the upsert.
 const INSERT_EVIDENCE: &str = r#"
-INSERT INTO correlation_evidence
+INSERT INTO correlation_evidence_row
     (id, sbom_id, node_id, advisory_id, vulnerability_id, status, confidence, extractor,
      matched_value_id, confidence_factors_id, context_set_id, source_assertions, created_at)
 SELECT incoming.id, incoming.sbom_id, incoming.node_id, incoming.advisory_id,
        incoming.vulnerability_id, incoming.status::assertion_status, incoming.confidence,
        incoming.extractor, nullif(incoming.matched_value_id, '')::uuid,
        incoming.confidence_factors_id, nullif(incoming.context_set_id, '')::uuid,
-       incoming.source_assertions, incoming.created_at
-FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::uuid[], $5::text[], $6::text[],
+       src.sources, incoming.created_at
+FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[], $5::text[], $6::text[],
             $7::double precision[], $8::text[], $9::text[], $10::uuid[], $11::text[],
-            $12::jsonb[], $13::timestamptz[])
+            $12::int[], $13::timestamptz[])
     AS incoming(id, sbom_id, node_id, advisory_id, vulnerability_id, status, confidence, extractor,
-                matched_value_id, confidence_factors_id, context_set_id, source_assertions, created_at)
+                matched_value_id, confidence_factors_id, context_set_id, source_slot, created_at)
+LEFT JOIN source_sets src ON src.slot = incoming.source_slot
 "#;
 
 const FILTER_UNCHANGED: &str = r#"
 LEFT JOIN LATERAL (
-    SELECT id, source_assertions FROM correlation_evidence WHERE id = incoming.id OFFSET 0
+    SELECT id, source_assertions FROM correlation_evidence_row WHERE id = incoming.id OFFSET 0
 ) existing ON TRUE
 WHERE existing.id IS NULL OR (
-    existing.source_assertions <> incoming.source_assertions AND EXISTS (
-        SELECT jsonb_array_elements(incoming.source_assertions)
+    existing.source_assertions <> src.sources AND EXISTS (
+        SELECT jsonb_array_elements(src.sources)
         EXCEPT
         SELECT jsonb_array_elements(existing.source_assertions)
     )
@@ -65,14 +122,14 @@ ON CONFLICT (id) DO UPDATE SET source_assertions = (
     FROM (
         SELECT DISTINCT source
         FROM jsonb_array_elements(
-            correlation_evidence.source_assertions || EXCLUDED.source_assertions
+            correlation_evidence_row.source_assertions || EXCLUDED.source_assertions
         ) AS sources(source)
     ) AS distinct_sources
 )
-WHERE correlation_evidence.source_assertions <> EXCLUDED.source_assertions AND EXISTS (
+WHERE correlation_evidence_row.source_assertions <> EXCLUDED.source_assertions AND EXISTS (
     SELECT jsonb_array_elements(EXCLUDED.source_assertions)
     EXCEPT
-    SELECT jsonb_array_elements(correlation_evidence.source_assertions)
+    SELECT jsonb_array_elements(correlation_evidence_row.source_assertions)
 )
 "#;
 
@@ -173,7 +230,10 @@ pub(super) enum ContextStorage {
     /// Share initial links within one advisory and SBOM. The extraction worker locks the
     /// advisory row against deletion, keeping that advisory's reusable sets alive.
     /// Subsequent writes may only add links to existing evidence.
-    Advisory(Uuid),
+    Advisory {
+        id: Uuid,
+        has_existing: bool,
+    },
 }
 
 /// Where evidence is written to.
@@ -236,7 +296,7 @@ fn context_identity(link: &ContextLink) -> (Uuid, &str, &str) {
 async fn store_context_sets(
     evidence: &BTreeMap<Uuid, Pending>,
     target: Target<'_>,
-    existing: &HashMap<Uuid, bool>,
+    existing: &HashMap<Uuid, ExistingEvidence>,
 ) -> Result<HashMap<Uuid, Uuid>, Error> {
     let namespace = Uuid::from_bytes([
         0xfd, 0x35, 0x7d, 0x1d, 0xb8, 0x45, 0x4a, 0xbc, 0x92, 0xa0, 0x2b, 0xb6, 0x02, 0xef, 0xe1,
@@ -245,7 +305,7 @@ async fn store_context_sets(
     let namespace = match target.contexts {
         ContextStorage::Individual => return Ok(HashMap::new()),
         ContextStorage::Refresh => namespace,
-        ContextStorage::Advisory(advisory) => Uuid::new_v5(&namespace, advisory.as_bytes()),
+        ContextStorage::Advisory { id, .. } => Uuid::new_v5(&namespace, id.as_bytes()),
     };
     let (by_evidence, payloads) = {
         let span = info_span!(
@@ -315,6 +375,7 @@ async fn store_context_sets(
 pub(super) struct AdvisoryLookup<'a> {
     tx: &'a DatabaseTransaction,
     pub(super) advisory: Uuid,
+    has_existing: bool,
 }
 
 impl<'a> AdvisoryLookup<'a> {
@@ -328,22 +389,37 @@ impl<'a> AdvisoryLookup<'a> {
             ) ON COMMIT DROP",
         )
         .await?;
-        Ok(Self { tx, advisory })
+        Ok(Self {
+            tx,
+            advisory,
+            has_existing: false,
+        })
     }
 
     /// Read only newly locked pairs. An earlier snapshot could miss an SBOM
     /// refresh that committed while the advisory cursors were being drained.
-    pub(super) async fn load(&self, sboms: &[Uuid]) -> Result<(), Error> {
-        self.tx
+    pub(super) async fn load(&mut self, sboms: &[Uuid]) -> Result<(), Error> {
+        let staged = self
+            .tx
             .execute_raw(sql(
                 "INSERT INTO pg_temp.advisory_existing_evidence
-                 SELECT id, sbom_id, context_set_id, source_assertions FROM correlation_evidence
+                 SELECT id, sbom_id, context_set_id, source_assertions FROM correlation_evidence_row
                  WHERE advisory_id = $1 AND sbom_id = ANY($2::uuid[])",
                 [self.advisory.into(), sboms.to_vec().into()],
             ))
             .instrument(info_span!("loading existing advisory evidence"))
             .await?;
+        // A node may span batches. Only skip the source comparison if the
+        // entire staging table is empty, including all earlier locked pairs.
+        self.has_existing |= staged.rows_affected() != 0;
         Ok(())
+    }
+
+    pub(super) fn contexts(&self) -> ContextStorage {
+        ContextStorage::Advisory {
+            id: self.advisory,
+            has_existing: self.has_existing,
+        }
     }
 
     pub(super) async fn finish(self) -> Result<(), Error> {
@@ -354,36 +430,108 @@ impl<'a> AdvisoryLookup<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct ExistingEvidence {
+    unchanged: bool,
+    set: Option<Uuid>,
+}
+
+/// A shared set may serve thousands of evidence rows. Read its link identities
+/// once per batch instead of sending every expanded link back to PostgreSQL.
+/// The normal insert still checks for duplicates, including any links beyond
+/// this bounded prefetch and individual links from older extractions.
+async fn remove_shared_links(
+    evidence: &mut BTreeMap<Uuid, Pending>,
+    existing: &HashMap<Uuid, ExistingEvidence>,
+    tx: &impl ConnectionTrait,
+) -> Result<(), Error> {
+    let sets = evidence
+        .iter()
+        .filter(|(_, pending)| !pending.links.is_empty())
+        .filter_map(|(id, pending)| Some((pending.node.sbom_id, existing.get(id)?.set?)))
+        .collect::<BTreeSet<_>>();
+    if sets.is_empty() {
+        return Ok(());
+    }
+    let (sboms, sets): (Vec<_>, Vec<_>) = sets.into_iter().unzip();
+    let rows = tx
+        .query_all_raw(sql(
+            "SELECT l.sbom_id, l.set_id, l.context_id, l.node_identifier, l.context_identifier
+         FROM unnest($1::uuid[], $2::uuid[]) AS s(sbom_id, set_id)
+         JOIN correlation_evidence_context_set_link l USING (sbom_id, set_id)
+         LIMIT $3",
+            [
+                sboms.into(),
+                sets.into(),
+                (CONTEXT_BATCH_SIZE as i64).into(),
+            ],
+        ))
+        .await?;
+    let mut shared = Vec::with_capacity(rows.len());
+    for row in rows {
+        shared.push((
+            row.try_get_by_index::<Uuid>(0)?,
+            row.try_get_by_index::<Uuid>(1)?,
+            row.try_get_by_index::<Uuid>(2)?,
+            row.try_get_by_index::<String>(3)?,
+            row.try_get_by_index::<String>(4)?,
+        ));
+    }
+    let keys = shared
+        .iter()
+        .map(|(sbom, set, context, node, product)| {
+            (*sbom, *set, (*context, node.as_str(), product.as_str()))
+        })
+        .collect::<BTreeSet<_>>();
+    for (id, pending) in evidence {
+        if let Some(set) = existing.get(id).and_then(|row| row.set) {
+            pending.links.retain(|link| {
+                !keys.contains(&(pending.node.sbom_id, set, context_identity(link)))
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Advisory writes hold the extraction-state locks for their SBOMs. Reuse this lookup both for
 /// deciding whether an evidence row can start a context set and for skipping unchanged upserts.
 async fn existing_advisory_evidence(
     ids: &[Uuid],
-    assertions: &[serde_json::Value],
+    assertions: &[&BTreeSet<SourceAssertionRef>],
     tx: &impl ConnectionTrait,
-) -> Result<HashMap<Uuid, bool>, Error> {
+) -> Result<HashMap<Uuid, ExistingEvidence>, Error> {
     let mut existing = HashMap::new();
     for (ids, assertions) in ids
         .chunks(EVIDENCE_BATCH_SIZE)
         .zip(assertions.chunks(EVIDENCE_BATCH_SIZE))
     {
+        let batch = SourceBatch::encode(assertions.iter().copied())?;
         let rows = tx
             .query_all_raw(sql(
-                "SELECT e.id, CASE WHEN e.source_assertions = i.sources THEN true
+                &(source_sets(3) + "SELECT array_agg(i.pos::int), CASE WHEN e.source_assertions = src.sources THEN true
                                   ELSE NOT EXISTS (
-                                      SELECT jsonb_array_elements(i.sources)
+                                      SELECT jsonb_array_elements(src.sources)
                                       EXCEPT
                                       SELECT jsonb_array_elements(e.source_assertions)
-                                  ) END AS unchanged
-                 FROM unnest($1::uuid[], $2::jsonb[]) AS i(id, sources)
+                                  ) END AS unchanged, e.context_set_id
+                 FROM unnest($1::uuid[], $2::int[]) WITH ORDINALITY AS i(id, slot, pos) JOIN source_sets src USING (slot)
                  CROSS JOIN LATERAL (
-                    SELECT id, source_assertions FROM pg_temp.advisory_existing_evidence
+                    SELECT id, source_assertions, context_set_id FROM pg_temp.advisory_existing_evidence
                     WHERE id = i.id OFFSET 0
-                 ) e",
-                [ids.to_vec().into(), assertions.to_vec().into()],
+                 ) e GROUP BY 2, 3"),
+                [ids.to_vec().into(), batch.rows.into(), batch.slots.into(), batch.kinds.into(), batch.ids.into()],
             ))
             .await?;
         for row in rows {
-            existing.insert(row.try_get_by_index(0)?, row.try_get_by_index(1)?);
+            // The input IDs are already in memory. Return their positions grouped
+            // by outcome and shared context set, avoiding a UUID pair per row.
+            let result = ExistingEvidence {
+                unchanged: row.try_get_by_index(1)?,
+                set: row.try_get_by_index(2)?,
+            };
+            for position in row.try_get_by_index::<Vec<i32>>(0)? {
+                existing.insert(ids[usize::try_from(position - 1)?], result);
+            }
         }
     }
     Ok(existing)
@@ -570,25 +718,29 @@ impl EvidenceWriter {
     /// evidence, and leaving it untouched otherwise.
     ///
     /// Returns the number of evidence entries produced.
-    pub async fn write(self, target: Target<'_>) -> Result<usize, Error> {
+    pub async fn write(mut self, target: Target<'_>) -> Result<usize, Error> {
         let count = self.evidence.len();
 
-        let ids = self.evidence.keys().copied().collect::<Vec<_>>();
-        let source_assertions = self
-            .evidence
-            .values()
-            .map(|p| serde_json::to_value(&p.assertion.source_assertions))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(Error::MatchedValue)?;
         let existing = match target.contexts {
-            ContextStorage::Advisory(_) => {
+            ContextStorage::Advisory {
+                has_existing: true, ..
+            } => {
+                let ids = self.evidence.keys().copied().collect::<Vec<_>>();
+                let source_assertions = self
+                    .evidence
+                    .values()
+                    .map(|p| &p.assertion.source_assertions)
+                    .collect::<Vec<_>>();
                 existing_advisory_evidence(&ids, &source_assertions, target.tx).await?
             }
             _ => HashMap::new(),
         };
+        if !existing.is_empty() {
+            remove_shared_links(&mut self.evidence, &existing, target.tx).await?;
+        }
         // A replay can match an entire batch of unchanged rows. Context links may
         // still be new, but the matched values and confidence factors are immutable.
-        if existing.len() == count && existing.values().all(|unchanged| *unchanged) {
+        if existing.len() == count && existing.values().all(|row| row.unchanged) {
             let links = self
                 .evidence
                 .into_iter()
@@ -638,11 +790,10 @@ impl EvidenceWriter {
             let mut models = Vec::with_capacity(count);
             let mut links = Vec::new();
             // ordered by ID: consistent lock ordering
-            for (((id, pending), (matched_slot, factor_slot)), source_assertions) in self
+            for ((id, pending), (matched_slot, factor_slot)) in self
                 .evidence
                 .into_iter()
                 .zip(matched_slots.into_iter().zip(factor_slots))
-                .zip(source_assertions)
             {
                 let Pending {
                     node,
@@ -655,10 +806,10 @@ impl EvidenceWriter {
                 for link in contexts.into_iter().filter(|_| context_set_id.is_none()) {
                     links.push(context_model(id, link)?);
                 }
-                if existing.get(&id) == Some(&true) {
+                if existing.get(&id).is_some_and(|row| row.unchanged) {
                     continue;
                 }
-                models.push(correlation_evidence::Model {
+                models.push(EvidenceRow {
                     id,
                     sbom_id: node.sbom_id,
                     node_id: node.node_id,
@@ -671,7 +822,7 @@ impl EvidenceWriter {
                     created_at: time::OffsetDateTime::now_utc(),
                     confidence_factors_id,
                     context_set_id,
-                    source_assertions,
+                    source_assertions: assertion.source_assertions,
                 });
             }
             (models, links)
@@ -699,19 +850,92 @@ fn context_model(
     })
 }
 
-async fn insert_evidence(
-    rows: Vec<correlation_evidence::Model>,
+struct EvidenceRow {
+    id: Uuid,
+    sbom_id: Uuid,
+    node_id: String,
+    advisory_id: Uuid,
+    vulnerability_id: String,
+    status: correlation_evidence::AssertionStatus,
+    confidence: f64,
+    extractor: String,
+    matched_value_id: Option<Uuid>,
+    created_at: time::OffsetDateTime,
+    confidence_factors_id: Uuid,
+    context_set_id: Option<Uuid>,
+    source_assertions: BTreeSet<SourceAssertionRef>,
+}
+
+/// Register each distinct key once, in a consistent order. Concurrent advisory
+/// workers may propose different UUIDs. A second statement sees the winner
+/// even if ON CONFLICT waited for a concurrent insert under READ COMMITTED.
+async fn node_keys(
+    sboms: &[Uuid],
+    names: &[String],
     target: Target<'_>,
-) -> Result<(), Error> {
+) -> Result<Vec<Uuid>, Error> {
+    let keys = sboms
+        .iter()
+        .copied()
+        .zip(names.iter())
+        .collect::<BTreeSet<_>>();
+    let (parents, labels): (Vec<_>, Vec<_>) =
+        keys.iter().map(|(id, name)| (*id, (*name).clone())).unzip();
+    let ids = keys.iter().map(|_| Uuid::now_v7()).collect::<Vec<_>>();
+    let register = sql(
+        r#"WITH incoming AS MATERIALIZED (
+            SELECT i.*, n.id AS stored
+            FROM unnest($1::uuid[], $2::uuid[], $3::text[]) WITH ORDINALITY AS i(id,sbom_id,node_id,pos)
+            LEFT JOIN correlation_node n ON n.sbom_id=i.sbom_id AND n.node_id=i.node_id
+        ), inserted AS (
+            INSERT INTO correlation_node (id,sbom_id,node_id)
+            SELECT id,sbom_id,node_id FROM incoming WHERE stored IS NULL
+            ORDER BY pos ON CONFLICT (sbom_id,node_id) DO NOTHING RETURNING id
+        )
+        SELECT coalesce(i.stored, n.id) FROM incoming i LEFT JOIN inserted n ON n.id=i.id
+        WHERE i.stored IS NOT NULL OR n.id IS NOT NULL ORDER BY i.pos"#,
+        [ids.into(), parents.clone().into(), labels.clone().into()],
+    );
+    // Avoid holding unique-index locks across independent advisory batches.
+    // Refreshes can refer to an uncommitted SBOM and own its exclusive guard.
+    let mut rows = match (target.contexts, target.details) {
+        (ContextStorage::Advisory { .. }, Some(db)) => db.query_all_raw(register).await?,
+        _ => target.tx.query_all_raw(register).await?,
+    };
+    if rows.len() != keys.len() {
+        // Only a concurrent insert can be invisible to the original snapshot.
+        rows = target.tx.query_all_raw(sql(
+            "SELECT n.id FROM unnest($1::uuid[], $2::text[]) WITH ORDINALITY i(sbom_id,node_id,pos)
+             JOIN correlation_node n ON n.sbom_id=i.sbom_id AND n.node_id=i.node_id ORDER BY i.pos",
+            [parents.into(), labels.into()],
+        )).await?;
+    }
+    if rows.len() != keys.len() {
+        return Err(Error::MissingDetail);
+    }
+    let ids = keys
+        .into_iter()
+        .zip(rows)
+        .map(|(key, row)| Ok((key, row.try_get_by_index::<Uuid>(0)?)))
+        .collect::<Result<HashMap<_, _>, Error>>()?;
+    sboms
+        .iter()
+        .copied()
+        .zip(names)
+        .map(|key| ids.get(&key).copied().ok_or(Error::MissingDetail))
+        .collect()
+}
+
+async fn insert_evidence(rows: Vec<EvidenceRow>, target: Target<'_>) -> Result<(), Error> {
     if rows.is_empty() {
         return Ok(());
     }
     // Advisory batches already filtered unchanged IDs under the pair guard.
     let filter = match target.contexts {
-        ContextStorage::Advisory(_) => "",
+        ContextStorage::Advisory { .. } => "",
         _ => FILTER_UNCHANGED,
     };
-    let statement = [INSERT_EVIDENCE, filter, MERGE_EVIDENCE].concat();
+    let statement = [&source_sets(14), INSERT_EVIDENCE, filter, MERGE_EVIDENCE].concat();
     let mut rows = rows.into_iter().peekable();
     while rows.peek().is_some() {
         let size = rows.len().min(EVIDENCE_BATCH_SIZE);
@@ -753,6 +977,8 @@ async fn insert_evidence(
             source_assertions.push(row.source_assertions);
             created_at.push(row.created_at);
         }
+        let node_ids = node_keys(&sbom_ids, &node_ids, target).await?;
+        let batch = SourceBatch::encode(source_assertions.iter())?;
         target
             .tx
             .execute_raw(sql(
@@ -769,8 +995,11 @@ async fn insert_evidence(
                     matched_value_ids.into(),
                     confidence_factors_ids.into(),
                     context_set_ids.into(),
-                    source_assertions.into(),
+                    batch.rows.into(),
                     created_at.into(),
+                    batch.slots.into(),
+                    batch.kinds.into(),
+                    batch.ids.into(),
                 ],
             ))
             .instrument(info_span!("inserting evidence"))
@@ -828,8 +1057,8 @@ async fn insert_contexts(
         return Ok(());
     }
     let from = match contexts {
-        ContextStorage::Advisory(_) => "pg_temp.advisory_existing_evidence",
-        _ => "correlation_evidence",
+        ContextStorage::Advisory { .. } => "pg_temp.advisory_existing_evidence",
+        _ => "correlation_evidence_row",
     };
     let statement = INSERT_CONTEXTS.replace("{evidence}", from);
     let mut links = links.into_iter();
@@ -891,6 +1120,24 @@ mod test {
         correlation_matched_value,
     };
     use trustify_test_context::TrustifyContext;
+
+    #[test]
+    fn source_slots_preserve_kinds_and_reuse_sets() -> anyhow::Result<()> {
+        let id = Uuid::from_u128(42);
+        let all = BTreeSet::from([
+            SourceAssertionRef::ProductIdentifier(id),
+            SourceAssertionRef::Digest(id),
+            SourceAssertionRef::Cpe(id),
+            SourceAssertionRef::Purl(id),
+        ]);
+        let single = BTreeSet::from([SourceAssertionRef::Purl(id)]);
+        let batch = SourceBatch::encode([&all, &single, &all].into_iter())?;
+        assert_eq!(batch.rows, [0, 1, 0]);
+        assert_eq!(batch.slots, [0, 0, 0, 0, 1]);
+        assert_eq!(batch.kinds, [1, 2, 3, 4, 1]);
+        assert_eq!(batch.ids, [id; 5]);
+        Ok(())
+    }
 
     #[test]
     fn distinct_factor_json_preserves_values_and_order() -> anyhow::Result<()> {
@@ -1074,6 +1321,51 @@ mod test {
 
     #[test_context(TrustifyContext)]
     #[test_log::test(tokio::test)]
+    async fn concurrent_advisories_share_node_keys(ctx: &TrustifyContext) -> anyhow::Result<()> {
+        let sbom = Uuid::parse_str(&ctx.ingest_document("spdx/simple.json").await?.id)?;
+        let other = Uuid::parse_str(
+            &ctx.ingest_document("cyclonedx/cpe_edge_cases.json")
+                .await?
+                .id,
+        )?;
+        let parents = [sbom, other, sbom, sbom];
+        let names = ["same", "same", "same", "other"].map(String::from);
+        let register = async |advisory| {
+            let tx = ctx.db.begin().await?;
+            let keys = node_keys(
+                &parents,
+                &names,
+                Target {
+                    contexts: ContextStorage::Advisory {
+                        id: advisory,
+                        has_existing: false,
+                    },
+                    tx: &tx,
+                    details: Some(&ctx.db),
+                },
+            )
+            .await?;
+            tx.rollback().await?;
+            Ok::<_, anyhow::Error>(keys)
+        };
+        let (first, second) =
+            tokio::try_join!(register(Uuid::from_u128(1)), register(Uuid::from_u128(2)))?;
+        assert_eq!(first, second);
+        assert_eq!(first[0], first[2]);
+        assert_ne!(first[0], first[1]);
+        assert_ne!(first[0], first[3]);
+        assert!(first.iter().all(|id| id.get_version_num() == 7));
+        let tx = ctx.db.begin().await?;
+        assert_eq!(
+            node_keys(&parents, &names, Target::transaction(&tx)).await?,
+            first
+        );
+        tx.rollback().await?;
+        Ok(())
+    }
+
+    #[test_context(TrustifyContext)]
+    #[test_log::test(tokio::test)]
     async fn shared_context_sets_keep_first_link_and_allow_incremental_links(
         ctx: &TrustifyContext,
     ) -> anyhow::Result<()> {
@@ -1119,7 +1411,10 @@ mod test {
             ..link.clone()
         };
         let target = Target {
-            contexts: ContextStorage::Advisory(advisory_id),
+            contexts: ContextStorage::Advisory {
+                id: advisory_id,
+                has_existing: true,
+            },
             ..Target::transaction(&tx)
         };
         let nodes =
@@ -1143,12 +1438,13 @@ mod test {
                 vec![link.clone(), duplicate.clone()],
             )?;
         }
-        let lookup = AdvisoryLookup::begin(&tx, advisory_id).await?;
+        let mut lookup = AdvisoryLookup::begin(&tx, advisory_id).await?;
         lookup.load(&[sbom_id, other_sbom]).await?;
+        assert!(lookup.has_existing);
         writer.write(target).await?;
         lookup.finish().await?;
 
-        let lookup = AdvisoryLookup::begin(&tx, advisory_id).await?;
+        let mut lookup = AdvisoryLookup::begin(&tx, advisory_id).await?;
         lookup.load(&[sbom_id]).await?;
         let mut incremental = EvidenceWriter::new();
         let addition = ContextLink {

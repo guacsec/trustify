@@ -231,11 +231,16 @@ struct TableStorage {
 }
 
 // Only measure tables present on the revision being benchmarked.
-const EVIDENCE_TABLES: [(&str, &str, &str); 5] = [
+const EVIDENCE_TABLES: [(&str, &str, &str); 6] = [
     (
-        "correlation_evidence",
-        "SELECT count(*) FROM correlation_evidence",
-        "VACUUM (FULL, ANALYZE) correlation_evidence",
+        "correlation_evidence_row",
+        "SELECT count(*) FROM correlation_evidence_row",
+        "VACUUM (FULL, ANALYZE) correlation_evidence_row",
+    ),
+    (
+        "correlation_node",
+        "SELECT count(*) FROM correlation_node",
+        "VACUUM (FULL, ANALYZE) correlation_node",
     ),
     (
         "correlation_evidence_context",
@@ -287,7 +292,7 @@ async fn table_storage(ctx: &TrustifyContext) -> anyhow::Result<Vec<TableStorage
     ensure!(
         tables
             .iter()
-            .any(|table| table.table_name == "correlation_evidence"),
+            .any(|table| table.table_name == "correlation_evidence_row"),
         "missing evidence table"
     );
     Ok(tables)
@@ -606,6 +611,10 @@ async fn measure_advisory_throughput(ctx: &TrustifyContext, workers: usize) -> a
     let deadlock_count =
         "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
     let initial_deadlocks = count(ctx, deadlock_count).await?;
+    let wal = "SELECT (pg_current_wal_insert_lsn() - '0/0'::pg_lsn)::bigint";
+    let reads = "SELECT blks_read FROM pg_stat_database WHERE datname=current_database()";
+    let wal_start = count(ctx, wal).await?;
+    let read_start = count(ctx, reads).await?;
     let start = Instant::now();
     let drain = tokio::time::timeout(std::time::Duration::from_secs(300), async {
         futures_util::future::try_join_all((0..workers).map(|_| drain())).await
@@ -635,6 +644,8 @@ async fn measure_advisory_throughput(ctx: &TrustifyContext, workers: usize) -> a
         }
     }
     let seconds = start.elapsed().as_secs_f64();
+    let wal_bytes = count(ctx, wal).await? - wal_start;
+    let blocks_read = count(ctx, reads).await? - read_start;
     let deadlocks = count(ctx, deadlock_count).await? - initial_deadlocks;
     let evidence = count(ctx, "SELECT count(*) FROM correlation_evidence").await?;
     ensure!(
@@ -663,6 +674,8 @@ async fn measure_advisory_throughput(ctx: &TrustifyContext, workers: usize) -> a
         "lock_wait_samples": lock_wait_samples,
         "sbom_guard_wait_samples": sbom_guard_wait_samples,
         "deadlocks": deadlocks,
+        "wal_bytes": wal_bytes,
+        "blocks_read": blocks_read,
         "evidence": evidence,
     }))
 }

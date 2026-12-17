@@ -29,6 +29,9 @@ async fn replay_advisories() -> anyhow::Result<()> {
                     "SET LOCAL work_mem='4MB'; SET LOCAL statement_timeout='5min'",
                 )
                 .await?;
+                if env::var_os("CORRELATION_PROFILE_COMPACT_SAMPLE").is_some() {
+                    compact_sample(&tx, advisory).await?;
+                }
                 let start = Instant::now();
                 // Use the transaction for shared evidence details too.
                 let result = Extractors::default()
@@ -62,5 +65,62 @@ async fn replay_advisories() -> anyhow::Result<()> {
             result??;
         }
     }
+    Ok(())
+}
+
+/// Replay against an older database without migrating it. Only the selected
+/// advisory's derived data is copied. Setup and indexing are outside the timer.
+async fn compact_sample(tx: &sea_orm::DatabaseTransaction, advisory: Uuid) -> anyhow::Result<()> {
+    tx.execute_unprepared(
+        "CREATE TEMP TABLE correlation_node (
+             id uuid PRIMARY KEY, sbom_id uuid NOT NULL, node_id text COLLATE \"C\" NOT NULL,
+             UNIQUE(sbom_id,node_id), UNIQUE(sbom_id,id)
+         ) ON COMMIT DROP",
+    )
+    .await?;
+    tx.execute_raw(sql(
+        "CREATE TEMP TABLE sample ON COMMIT DROP AS
+         SELECT * FROM public.correlation_evidence WHERE advisory_id=$1",
+        [advisory.into()],
+    ))
+    .await?;
+    tx.execute_unprepared(
+        "DECLARE keys NO SCROLL CURSOR FOR SELECT DISTINCT sbom_id,node_id FROM sample ORDER BY 1,2",
+    ).await?;
+    loop {
+        let rows = tx.query_all_raw(sql("FETCH 5000 FROM keys", [])).await?;
+        if rows.is_empty() {
+            break;
+        }
+        let mut ids = Vec::new();
+        let mut parents = Vec::new();
+        let mut names = Vec::new();
+        for row in rows {
+            ids.push(Uuid::now_v7());
+            parents.push(row.try_get_by_index::<Uuid>(0)?);
+            names.push(row.try_get_by_index::<String>(1)?);
+        }
+        tx.execute_raw(sql(
+            "INSERT INTO correlation_node SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[])",
+            [ids.into(), parents.into(), names.into()],
+        ))
+        .await?;
+    }
+    tx.execute_unprepared(
+        "CLOSE keys;
+         CREATE TEMP TABLE correlation_evidence_row ON COMMIT DROP AS
+         SELECT e.id,e.sbom_id,n.id AS node_id,e.advisory_id,e.vulnerability_id,e.status,e.confidence,
+                e.extractor,e.matched_value_id,e.confidence_factors_id,e.source_assertions,e.created_at,e.context_set_id
+         FROM sample e JOIN correlation_node n USING (sbom_id,node_id);
+         DROP TABLE pg_temp.sample;
+         ALTER TABLE correlation_evidence_row ADD PRIMARY KEY(id);
+         CREATE INDEX ON correlation_evidence_row(advisory_id,sbom_id);
+         CREATE INDEX ON correlation_evidence_row(sbom_id,node_id,vulnerability_id);
+         ANALYZE correlation_evidence_row;
+         CREATE TEMP VIEW correlation_evidence AS
+         SELECT e.id,e.sbom_id,n.node_id,e.advisory_id,e.vulnerability_id,e.status,e.confidence,
+                e.extractor,e.matched_value_id,e.confidence_factors_id,e.source_assertions,e.created_at,e.context_set_id
+         FROM correlation_evidence_row e JOIN correlation_node n ON n.id=e.node_id",
+    ).await?;
     Ok(())
 }

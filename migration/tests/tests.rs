@@ -131,7 +131,7 @@ async fn advisory_evidence_lookup_migration(ctx: &TrustifyContext) -> anyhow::Re
             .db
             .query_all_raw(sql(
                 "SELECT pg_get_indexdef(indexrelid) FROM pg_index
-             WHERE indrelid = 'correlation_evidence'::regclass
+             WHERE indrelid = coalesce(to_regclass('correlation_evidence_row'), 'correlation_evidence'::regclass)
              AND indexrelid IN (to_regclass('idx_correlation_evidence_advisory'),
                                 to_regclass('idx_correlation_evidence_advisory_sbom'))
              AND indisvalid AND indisready",
@@ -145,7 +145,13 @@ async fn advisory_evidence_lookup_migration(ctx: &TrustifyContext) -> anyhow::Re
     };
     let pair = "CREATE INDEX idx_correlation_evidence_advisory_sbom ON public.correlation_evidence USING btree (advisory_id, sbom_id)";
     let original = "CREATE INDEX idx_correlation_evidence_advisory ON public.correlation_evidence USING btree (advisory_id)";
-    assert_eq!(indexes().await?, [pair]);
+    assert_eq!(
+        indexes().await?,
+        [pair.replace(
+            "correlation_evidence USING",
+            "correlation_evidence_row USING"
+        )]
+    );
 
     let migrator = without_backfill(ctx);
     let steps = since(&migrator, &ctx.db, "m0002970_advisory_evidence_lookup").await?;
@@ -154,7 +160,13 @@ async fn advisory_evidence_lookup_migration(ctx: &TrustifyContext) -> anyhow::Re
     // A previous attempt can have finished the build before dropping the old index.
     ctx.db.execute_unprepared(pair).await?;
     migrator.up(&ctx.db, Some(steps)).await?;
-    assert_eq!(indexes().await?, [pair]);
+    assert_eq!(
+        indexes().await?,
+        [pair.replace(
+            "correlation_evidence USING",
+            "correlation_evidence_row USING"
+        )]
+    );
     Ok(())
 }
 
@@ -1008,5 +1020,79 @@ async fn evidence_details_are_stored_once(ctx: &TrustifyContext) -> anyhow::Resu
     );
     assert_eq!(count(&ctx.db, "correlation_matched_value").await?, 1);
     assert_eq!(count(&ctx.db, "correlation_confidence_factors").await?, 1);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(tokio::test)]
+async fn correlation_node_round_trip(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    use sea_orm::ConnectionTrait;
+    use trustify_common::db::sql;
+    use uuid::Uuid;
+
+    let sbom = Uuid::parse_str(&ctx.ingest_document("spdx/simple.json").await?.id)?;
+    let advisory = Uuid::parse_str(&ctx.ingest_document("csaf/cve-2023-33201.json").await?.id)?;
+    let migrator = without_backfill(ctx);
+    let steps = since(&migrator, &ctx.db, "m0002980_correlation_node").await?;
+    migrator.down(&ctx.db, Some(steps)).await?;
+    ctx.db.execute_raw(sql(
+        "INSERT INTO correlation_evidence
+         (id,sbom_id,node_id,advisory_id,vulnerability_id,status,confidence,extractor,confidence_factors_id,source_assertions)
+         SELECT gen_random_uuid(), $1, 'node/日本語', $2, 'CVE-' || i, 'affected', 1, 'purl',
+                correlation_detail_id('[]'), jsonb_build_array(jsonb_build_object('kind','purl','id',gen_random_uuid()))
+         FROM generate_series(1,2) i",
+        [sbom.into(), advisory.into()],
+    )).await?;
+    ctx.db.execute_raw(sql(
+        "INSERT INTO correlation_verdict(sbom_id,node_id,vulnerability_id,status,snapshot,remediation_count)
+         VALUES ($1,'node/日本語','CVE-1','affected','{}',0), ($1,'obsolete','CVE-3','fixed','{}',0)",
+        [sbom.into()],
+    )).await?;
+    let snapshot = async || -> anyhow::Result<String> {
+        Ok(ctx.db.query_one_raw(sql(
+            "SELECT jsonb_build_array(
+                (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM correlation_evidence e WHERE sbom_id=$1),
+                (SELECT jsonb_agg(to_jsonb(v) ORDER BY vulnerability_id) FROM correlation_verdict v WHERE sbom_id=$1)
+             )::text",
+            [sbom.into()],
+        )).await?.unwrap().try_get_by_index(0)?)
+    };
+    let expected = snapshot().await?;
+    for _ in 0..2 {
+        migrator.up(&ctx.db, Some(steps)).await?;
+        assert_eq!(snapshot().await?, expected);
+        let rows = ctx
+            .db
+            .query_all_raw(sql(
+                "SELECT id FROM correlation_node WHERE sbom_id=$1",
+                [sbom.into()],
+            ))
+            .await?;
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            assert_eq!(row.try_get_by_index::<Uuid>(0)?.get_version_num(), 7);
+        }
+        let count: i64 = ctx.db.query_one_raw(sql(
+            "SELECT count(*) FROM correlation_verdict_dirty_group g
+             JOIN correlation_evidence_row e USING(sbom_id,node_id,vulnerability_id) WHERE sbom_id=$1",
+            [sbom.into()],
+        )).await?.unwrap().try_get_by_index(0)?;
+        assert_eq!(count, 2);
+        migrator.down(&ctx.db, Some(steps)).await?;
+        assert_eq!(snapshot().await?, expected);
+    }
+    migrator.up(&ctx.db, Some(steps)).await?;
+    ctx.db
+        .execute_raw(sql("DELETE FROM sbom WHERE sbom_id=$1", [sbom.into()]))
+        .await?;
+    assert!(
+        ctx.db
+            .query_one_raw(sql(
+                "SELECT id FROM correlation_node WHERE sbom_id=$1",
+                [sbom.into()]
+            ))
+            .await?
+            .is_none()
+    );
     Ok(())
 }
