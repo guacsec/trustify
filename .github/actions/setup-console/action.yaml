@@ -8,7 +8,7 @@ runs:
         node-version: 24
         cache: npm
         cache-dependency-path: ui/package-lock.json
-    - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+    - uses: taiki-e/install-action@v2
       with:
         tool: trunk@0.22.1
     - name: Install Wasm target
