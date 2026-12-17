@@ -200,7 +200,10 @@ mod tests {
             user: "application\"role".into(),
             password: "initial-secret'with\\quotes".to_string().into(),
         };
-        provision.clone().run(admin.clone()).await?;
+        assert_eq!(
+            provision.clone().run(admin.clone()).await?,
+            ExitCode::SUCCESS
+        );
         let target = Database {
             name: provision.name.clone(),
             ..admin.clone()
@@ -212,7 +215,7 @@ mod tests {
         .await?;
         let old_password = provision.password.clone();
         provision.password = "rotated-secret'with\\quotes".to_string().into();
-        provision.clone().run(admin).await?;
+        assert_eq!(provision.clone().run(admin).await?, ExitCode::SUCCESS);
         let verifier = db
             .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
@@ -276,7 +279,10 @@ mod tests {
             "period": "1h", "source": "https://example.com/sboms", "v3Signatures": false
         }}});
         tokio::fs::write(&file, serde_json::to_vec(&first)?).await?;
-        Importers { file: file.clone() }.run(target.clone()).await?;
+        assert_eq!(
+            Importers { file: file.clone() }.run(target.clone()).await?,
+            ExitCode::SUCCESS
+        );
         let original = db
             .query_one_raw(Statement::from_string(
                 DbBackend::Postgres,
@@ -292,7 +298,10 @@ mod tests {
         updated[name]["sbom"]["description"] = json!("updated");
         updated[name]["sbom"]["disabled"] = json!(true);
         tokio::fs::write(&file, serde_json::to_vec(&updated)?).await?;
-        Importers { file: file.clone() }.run(target.clone()).await?;
+        assert_eq!(
+            Importers { file: file.clone() }.run(target.clone()).await?,
+            ExitCode::SUCCESS
+        );
         let row = db
             .query_one_raw(Statement::from_string(
                 DbBackend::Postgres,
@@ -340,7 +349,10 @@ mod tests {
             assert!(!exists(&db, "SELECT 1 FROM importer WHERE name = $1", "z-invalid").await?);
         }
         tokio::fs::write(&file, b"{}").await?;
-        Importers { file: file.clone() }.run(target.clone()).await?;
+        assert_eq!(
+            Importers { file: file.clone() }.run(target.clone()).await?,
+            ExitCode::SUCCESS
+        );
         tokio::fs::write(&file, b"[]").await?;
         assert!(Importers { file }.run(target).await.is_err());
         db.close().await?;

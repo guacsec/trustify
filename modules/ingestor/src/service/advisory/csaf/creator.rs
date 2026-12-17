@@ -17,7 +17,7 @@ use crate::{
         advisory::csaf::{product_status::ProductStatus, util::ResolveProductIdCache},
     },
 };
-use csaf::schema::csaf2_0::schema::{
+use csaf_rs::schema::csaf2_0::schema::{
     CommonSecurityAdvisoryFramework as Csaf, ProductsT, Remediation,
 };
 use sbom_walker::report::ReportSink;

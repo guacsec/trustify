@@ -16,7 +16,7 @@ use crate::{
         weakness::CweCatalogLoader,
     },
 };
-use csaf::schema::csaf2_0::schema::CommonSecurityAdvisoryFramework as Csaf;
+use csaf_rs::schema::csaf2_0::schema::CommonSecurityAdvisoryFramework as Csaf;
 use cve::Cve;
 use cyclonedx_rs::cyclonedx::v_1_7::CycloneDx;
 use osv::schema::Vulnerability;
@@ -359,10 +359,10 @@ fn is_cwe_catalog_xml(bytes: &[u8]) -> bool {
         match reader.read_event_into(&mut buf) {
             Ok(quick_xml::events::Event::Start(event)) => {
                 for attr in event.attributes().flatten() {
-                    if attr.key.local_name().into_inner() == b"schemaLocation"
+                    if attr.key.local_name().into_inner() == "schemaLocation"
                         && attr
                             .value
-                            .ends_with(b"http://cwe.mitre.org/data/xsd/cwe_schema_v7.2.xsd")
+                            .ends_with("http://cwe.mitre.org/data/xsd/cwe_schema_v7.2.xsd")
                     {
                         return true;
                     }

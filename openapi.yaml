@@ -1971,6 +1971,8 @@ paths:
           description: The importer could not be found
         '412':
           description: The provided if-match header did not match the stored revision
+        '415':
+          description: The request is missing a supported JSON Content-Type
     post:
       tags:
       - importer

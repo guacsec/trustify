@@ -1,34 +1,56 @@
 use crate::graph::advisory::version::{Version, VersionInfo, VersionSpec};
+use std::{
+    fmt::{Display, Formatter},
+    str::FromStr,
+};
 use trustify_entity::version_scheme::VersionScheme;
-use vers_rs::{Comparator, VersError, VersVersionRange};
+use vers_rs::{Comparator, VersError, VersVersionRange, VersionConstraint};
+
+/// A version that parses infallibly and compares as a plain string.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+struct StringVersion(String);
+
+impl Display for StringVersion {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl FromStr for StringVersion {
+    type Err = VersError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self(s.to_string()))
+    }
+}
 
 /// Parse a `vers:` URI and convert to one or more [`VersionInfo`] values.
 pub fn parse_vers(input: &str) -> Result<Vec<VersionInfo>, VersError> {
-    let range: VersVersionRange<String> = input.parse()?;
+    let range: VersVersionRange<StringVersion> = input.parse()?;
     let scheme = VersionScheme::from(range.versioning_scheme.as_str());
     Ok(convert_constraints(&range.constraints, scheme))
 }
 
 fn convert_constraints(
-    constraints: &[vers_rs::VersionConstraint<String>],
+    constraints: &[VersionConstraint<StringVersion>],
     scheme: VersionScheme,
 ) -> Vec<VersionInfo> {
     if constraints.len() == 1 {
         let c = &constraints[0];
         let spec = match c.comparator {
             Comparator::Any => VersionSpec::Range(Version::Unbounded, Version::Unbounded),
-            Comparator::Equal => VersionSpec::Exact(c.version.clone()),
+            Comparator::Equal => VersionSpec::Exact(c.version.0.clone()),
             Comparator::GreaterThan => {
-                VersionSpec::Range(Version::Exclusive(c.version.clone()), Version::Unbounded)
+                VersionSpec::Range(Version::Exclusive(c.version.0.clone()), Version::Unbounded)
             }
             Comparator::GreaterThanOrEqual => {
-                VersionSpec::Range(Version::Inclusive(c.version.clone()), Version::Unbounded)
+                VersionSpec::Range(Version::Inclusive(c.version.0.clone()), Version::Unbounded)
             }
             Comparator::LessThan => {
-                VersionSpec::Range(Version::Unbounded, Version::Exclusive(c.version.clone()))
+                VersionSpec::Range(Version::Unbounded, Version::Exclusive(c.version.0.clone()))
             }
             Comparator::LessThanOrEqual => {
-                VersionSpec::Range(Version::Unbounded, Version::Inclusive(c.version.clone()))
+                VersionSpec::Range(Version::Unbounded, Version::Inclusive(c.version.0.clone()))
             }
             Comparator::NotEqual => VersionSpec::Range(Version::Unbounded, Version::Unbounded),
         };
@@ -51,16 +73,16 @@ fn convert_constraints(
     if lower.is_some() || upper.is_some() {
         let low = match lower {
             Some(c) if c.comparator == Comparator::GreaterThanOrEqual => {
-                Version::Inclusive(c.version.clone())
+                Version::Inclusive(c.version.0.clone())
             }
-            Some(c) => Version::Exclusive(c.version.clone()),
+            Some(c) => Version::Exclusive(c.version.0.clone()),
             None => Version::Unbounded,
         };
         let high = match upper {
             Some(c) if c.comparator == Comparator::LessThanOrEqual => {
-                Version::Inclusive(c.version.clone())
+                Version::Inclusive(c.version.0.clone())
             }
-            Some(c) => Version::Exclusive(c.version.clone()),
+            Some(c) => Version::Exclusive(c.version.0.clone()),
             None => Version::Unbounded,
         };
         return vec![VersionInfo {
@@ -79,7 +101,7 @@ fn convert_constraints(
             .into_iter()
             .map(|c| VersionInfo {
                 scheme,
-                spec: VersionSpec::Exact(c.version.clone()),
+                spec: VersionSpec::Exact(c.version.0.clone()),
             })
             .collect();
     }
