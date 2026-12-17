@@ -95,7 +95,8 @@ async fn list_paginated(
     ),
     responses(
         (status = 201, description = "Created a new importer configuration"),
-        (status = 409, description = "An importer with that name already exists")
+        (status = 409, description = "An importer with that name already exists"),
+        (status = 415, description = "The request is missing a supported JSON Content-Type"),
     )
 )]
 #[post("/v3/importer/{name}")]
@@ -233,6 +234,7 @@ async fn patch_json_merge(
         (status = 201, description = "Updated the enable state"),
         (status = 404, description = "The importer could not be found"),
         (status = 412, description = "The provided if-match header did not match the stored revision"),
+        (status = 415, description = "The request is missing a supported JSON Content-Type"),
     )
 )]
 #[put("/v3/importer/{name}/enabled")]
