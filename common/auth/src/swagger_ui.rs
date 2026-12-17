@@ -91,7 +91,7 @@ impl SwaggerUiOidc {
         };
 
         let client: Client<Discovered, StandardClaims> = discover(
-            || client.new_builder(),
+            client.new_builder()?,
             swagger_ui_oidc_client_id.clone(),
             None,
             Url::parse(&issuer_url).with_context(|| {

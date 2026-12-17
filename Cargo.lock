@@ -5894,9 +5894,9 @@ dependencies = [
 
 [[package]]
 name = "openid"
-version = "0.27.0"
+version = "0.27.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59b44e578cf64f93f0a8d9640cf38ef3f1cd5468a19e90424a7e9ed2a8a59678"
+checksum = "e057870b8995cf921e93c3609e191801b1deda3beae78ac7734797e94dc92fab"
 dependencies = [
  "base64 0.22.1",
  "biscuit",
@@ -9981,7 +9981,7 @@ dependencies = [
  "futures-util",
  "jsonpath-rust",
  "log",
- "openid 0.27.0",
+ "openid 0.27.1",
  "openssl",
  "reqwest 0.13.5",
  "rstest",
