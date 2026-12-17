@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797444159027,
+  "lastUpdate": 1797494444504,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27195,6 +27195,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 5,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "303d39b70bba4c886e3edb0bf951c5fa8f4b2870",
+          "message": "chore: remove the install-action hash to avoid future dependabot updates",
+          "timestamp": "2026-12-17T06:34:47Z",
+          "tree_id": "e6e551743f4f5fd8ae03089eeae92a8fa2138160",
+          "url": "https://github.com/guacsec/trustify/commit/303d39b70bba4c886e3edb0bf951c5fa8f4b2870"
+        },
+        "date": 1797494441593,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
