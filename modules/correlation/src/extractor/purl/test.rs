@@ -2309,6 +2309,40 @@ impl Extractor for FailAfterAdvisoryWrite {
 /// A streaming failure rolls back written evidence and leaves the advisory retryable.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
+async fn advisory_lookup_is_scoped_to_one_extraction(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ctx.ingest_document(S5_SBOM).await?;
+    let advisory = Uuid::parse_str(&ctx.ingest_document(S5_VEX).await?.id)?;
+    let tx = ctx.db.begin().await?;
+    let registry = extractors().with_match_batch(1);
+    let first = registry.extract_for_advisory(advisory, &tx).await?;
+    assert!(first > 0);
+    // A second extraction on this connection must see the first one's writes.
+    let before = correlation_evidence::Entity::find()
+        .order_by_asc(correlation_evidence::Column::Id)
+        .all(&tx)
+        .await?;
+    assert_eq!(registry.extract_for_advisory(advisory, &tx).await?, first);
+    assert_eq!(
+        before,
+        correlation_evidence::Entity::find()
+            .order_by_asc(correlation_evidence::Column::Id)
+            .all(&tx)
+            .await?
+    );
+    let released = tx
+        .query_one_raw(sql(
+            "SELECT to_regclass('pg_temp.advisory_existing_evidence') IS NULL",
+            [],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("missing lookup state"))?;
+    assert!(released.try_get_by_index::<bool>(0)?);
+    tx.rollback().await?;
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
 async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::Result<()> {
     use crate::service::{extraction, tuning::WorkerConfig};
     use sea_orm::PaginatorTrait;

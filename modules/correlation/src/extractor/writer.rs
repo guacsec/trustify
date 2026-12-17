@@ -88,7 +88,7 @@ WITH incoming AS MATERIALIZED (
     SELECT ids.evidence_id, e.sbom_id, e.context_set_id
     FROM (SELECT DISTINCT evidence_id FROM incoming) ids
     CROSS JOIN LATERAL (
-        SELECT sbom_id, context_set_id FROM correlation_evidence
+        SELECT sbom_id, context_set_id FROM {evidence}
         WHERE id = ids.evidence_id AND context_set_id IS NOT NULL OFFSET 0
     ) e
 ), shared_links AS MATERIALIZED (
@@ -309,10 +309,54 @@ async fn store_context_sets(
     Ok(by_evidence)
 }
 
+/// Existing evidence at the time each pair was locked. The advisory streams
+/// finish a node (or a whole vulnerability of an oversized node) in one write,
+/// so no later batch needs to see this extraction's own inserts.
+pub(super) struct AdvisoryLookup<'a> {
+    tx: &'a DatabaseTransaction,
+    pub(super) advisory: Uuid,
+}
+
+impl<'a> AdvisoryLookup<'a> {
+    pub(super) async fn begin(tx: &'a DatabaseTransaction, advisory: Uuid) -> Result<Self, Error> {
+        tx.execute_unprepared(
+            "CREATE TEMP TABLE advisory_existing_evidence (
+                id uuid PRIMARY KEY,
+                sbom_id uuid NOT NULL,
+                context_set_id uuid,
+                source_assertions jsonb NOT NULL
+            ) ON COMMIT DROP",
+        )
+        .await?;
+        Ok(Self { tx, advisory })
+    }
+
+    /// Read only newly locked pairs. An earlier snapshot could miss an SBOM
+    /// refresh that committed while the advisory cursors were being drained.
+    pub(super) async fn load(&self, sboms: &[Uuid]) -> Result<(), Error> {
+        self.tx
+            .execute_raw(sql(
+                "INSERT INTO pg_temp.advisory_existing_evidence
+                 SELECT id, sbom_id, context_set_id, source_assertions FROM correlation_evidence
+                 WHERE advisory_id = $1 AND sbom_id = ANY($2::uuid[])",
+                [self.advisory.into(), sboms.to_vec().into()],
+            ))
+            .instrument(info_span!("loading existing advisory evidence"))
+            .await?;
+        Ok(())
+    }
+
+    pub(super) async fn finish(self) -> Result<(), Error> {
+        self.tx
+            .execute_unprepared("DROP TABLE pg_temp.advisory_existing_evidence")
+            .await?;
+        Ok(())
+    }
+}
+
 /// Advisory writes hold the extraction-state locks for their SBOMs. Reuse this lookup both for
 /// deciding whether an evidence row can start a context set and for skipping unchanged upserts.
 async fn existing_advisory_evidence(
-    advisory: Uuid,
     ids: &[Uuid],
     assertions: &[serde_json::Value],
     tx: &impl ConnectionTrait,
@@ -324,25 +368,18 @@ async fn existing_advisory_evidence(
     {
         let rows = tx
             .query_all_raw(sql(
-                // Bound the primary-key scan to the current batch. Filtering on advisory_id
-                // inside it can make PostgreSQL rescan the entire advisory on every flush.
-                "WITH existing AS MATERIALIZED (
-                    SELECT id, advisory_id, source_assertions FROM correlation_evidence
-                    WHERE id = ANY($2::uuid[])
-                 )
-                 SELECT e.id, CASE WHEN e.source_assertions = i.sources THEN true
+                "SELECT e.id, CASE WHEN e.source_assertions = i.sources THEN true
                                   ELSE NOT EXISTS (
                                       SELECT jsonb_array_elements(i.sources)
                                       EXCEPT
                                       SELECT jsonb_array_elements(e.source_assertions)
                                   ) END AS unchanged
-                 FROM unnest($2::uuid[], $3::jsonb[]) AS i(id, sources)
-                 JOIN existing e USING (id) WHERE e.advisory_id = $1",
-                [
-                    advisory.into(),
-                    ids.to_vec().into(),
-                    assertions.to_vec().into(),
-                ],
+                 FROM unnest($1::uuid[], $2::jsonb[]) AS i(id, sources)
+                 CROSS JOIN LATERAL (
+                    SELECT id, source_assertions FROM pg_temp.advisory_existing_evidence
+                    WHERE id = i.id OFFSET 0
+                 ) e",
+                [ids.to_vec().into(), assertions.to_vec().into()],
             ))
             .await?;
         for row in rows {
@@ -544,8 +581,8 @@ impl EvidenceWriter {
             .collect::<Result<Vec<_>, _>>()
             .map_err(Error::MatchedValue)?;
         let existing = match target.contexts {
-            ContextStorage::Advisory(advisory) => {
-                existing_advisory_evidence(advisory, &ids, &source_assertions, target.tx).await?
+            ContextStorage::Advisory(_) => {
+                existing_advisory_evidence(&ids, &source_assertions, target.tx).await?
             }
             _ => HashMap::new(),
         };
@@ -562,7 +599,7 @@ impl EvidenceWriter {
                         .map(move |link| context_model(id, link))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            insert_contexts(links, target.tx).await?;
+            insert_contexts(links, target.tx, target.contexts).await?;
             return Ok(count);
         }
         let ((matched_slots, matched_values), (factor_slots, factor_sets)) = {
@@ -641,7 +678,7 @@ impl EvidenceWriter {
         };
 
         insert_evidence(models, target).await?;
-        insert_contexts(links, target.tx).await?;
+        insert_contexts(links, target.tx, target.contexts).await?;
 
         Ok(count)
     }
@@ -785,7 +822,16 @@ async fn store_details(
 async fn insert_contexts(
     links: Vec<correlation_evidence_context::Model>,
     connection: &impl ConnectionTrait,
+    contexts: ContextStorage,
 ) -> Result<(), Error> {
+    if links.is_empty() {
+        return Ok(());
+    }
+    let from = match contexts {
+        ContextStorage::Advisory(_) => "pg_temp.advisory_existing_evidence",
+        _ => "correlation_evidence",
+    };
+    let statement = INSERT_CONTEXTS.replace("{evidence}", from);
     let mut links = links.into_iter();
     loop {
         let batch = links.by_ref().take(CONTEXT_BATCH_SIZE).collect::<Vec<_>>();
@@ -810,7 +856,7 @@ async fn insert_contexts(
         }
         connection
             .execute_raw(sql(
-                INSERT_CONTEXTS,
+                &statement,
                 vec![
                     evidence_ids.into(),
                     context_ids.into(),
@@ -1097,8 +1143,13 @@ mod test {
                 vec![link.clone(), duplicate.clone()],
             )?;
         }
+        let lookup = AdvisoryLookup::begin(&tx, advisory_id).await?;
+        lookup.load(&[sbom_id, other_sbom]).await?;
         writer.write(target).await?;
+        lookup.finish().await?;
 
+        let lookup = AdvisoryLookup::begin(&tx, advisory_id).await?;
+        lookup.load(&[sbom_id]).await?;
         let mut incremental = EvidenceWriter::new();
         let addition = ContextLink {
             context_identifier: "other product identifier".into(),
@@ -1106,6 +1157,7 @@ mod test {
         };
         incremental.add_in_context(&nodes[0], assertion, vec![duplicate, addition])?;
         incremental.write(target).await?;
+        lookup.finish().await?;
 
         let stored = tx
             .query_one_raw(sql(
@@ -1170,7 +1222,7 @@ mod test {
     #[test_log::test(actix_web::test)]
     async fn context_array_inserts(ctx: &TrustifyContext) -> anyhow::Result<()> {
         let tx = context_table(ctx).await?;
-        insert_contexts(Vec::new(), &tx).await?;
+        insert_contexts(Vec::new(), &tx, ContextStorage::Individual).await?;
         let mut expected = context_rows(CONTEXT_BATCH_SIZE + 1);
         // Each part of the composite key must distinguish a new context link.
         let mut other_context = expected[0].clone();
@@ -1187,8 +1239,8 @@ mod test {
         duplicate.confidence = 0.25;
         input.insert(1, duplicate.clone());
         input.push(duplicate);
-        insert_contexts(input, &tx).await?;
-        insert_contexts(expected.clone(), &tx).await?;
+        insert_contexts(input, &tx, ContextStorage::Individual).await?;
+        insert_contexts(expected.clone(), &tx, ContextStorage::Individual).await?;
         let actual = correlation_evidence_context::Entity::find()
             .all(&tx)
             .await?;
@@ -1237,12 +1289,14 @@ mod test {
                     tx.execute_unprepared("TRUNCATE correlation_evidence_context")
                         .await?;
                     if duplicate {
-                        insert_contexts(rows.clone(), &tx).await?;
+                        insert_contexts(rows.clone(), &tx, ContextStorage::Individual).await?;
                     }
                     let input = rows.clone();
                     let start = Instant::now();
                     match mode {
-                        InsertMode::Arrays => insert_contexts(input, &tx).await?,
+                        InsertMode::Arrays => {
+                            insert_contexts(input, &tx, ContextStorage::Individual).await?
+                        }
                         InsertMode::ValuesReturning | InsertMode::Values => {
                             let insert = correlation_evidence_context::Entity::insert_many(
                                 input.into_iter().map(IntoActiveModel::into_active_model),

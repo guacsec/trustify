@@ -120,6 +120,44 @@ async fn purl_status_match_cover_index_migration(ctx: &TrustifyContext) -> anyho
     Ok(())
 }
 
+#[test_context(TrustifyContext)]
+#[test(tokio::test)]
+async fn advisory_evidence_lookup_migration(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    use sea_orm::ConnectionTrait;
+    use trustify_common::db::sql;
+
+    let indexes = async || -> anyhow::Result<Vec<String>> {
+        let rows = ctx
+            .db
+            .query_all_raw(sql(
+                "SELECT pg_get_indexdef(indexrelid) FROM pg_index
+             WHERE indrelid = 'correlation_evidence'::regclass
+             AND indexrelid IN (to_regclass('idx_correlation_evidence_advisory'),
+                                to_regclass('idx_correlation_evidence_advisory_sbom'))
+             AND indisvalid AND indisready",
+                [],
+            ))
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|row| row.try_get_by_index(0))
+            .collect::<Result<_, _>>()?)
+    };
+    let pair = "CREATE INDEX idx_correlation_evidence_advisory_sbom ON public.correlation_evidence USING btree (advisory_id, sbom_id)";
+    let original = "CREATE INDEX idx_correlation_evidence_advisory ON public.correlation_evidence USING btree (advisory_id)";
+    assert_eq!(indexes().await?, [pair]);
+
+    let migrator = without_backfill(ctx);
+    let steps = since(&migrator, &ctx.db, "m0002970_advisory_evidence_lookup").await?;
+    migrator.down(&ctx.db, Some(steps)).await?;
+    assert_eq!(indexes().await?, [original]);
+    // A previous attempt can have finished the build before dropping the old index.
+    ctx.db.execute_unprepared(pair).await?;
+    migrator.up(&ctx.db, Some(steps)).await?;
+    assert_eq!(indexes().await?, [pair]);
+    Ok(())
+}
+
 /// Rollback expands the stored sets without losing old or incremental links.
 #[test_context(TrustifyContext)]
 #[test(tokio::test)]

@@ -235,6 +235,21 @@ Each advisory runs in one transaction. Writers take a shared SBOM extraction-sta
 lock and an exclusive transaction lock per SBOM and advisory pair. Full SBOM
 refreshes take the exclusive extraction-state lock.
 
+After acquiring each new set of pair locks, the writer copies the existing
+evidence IDs, source assertions and context set references for those pairs
+into a PostgreSQL temporary table. All later batches for those pairs reuse
+the table. The `(advisory_id, sbom_id)` index keeps each load scoped to those
+pairs. The writer drops the table before publishing verdict groups. Rollback
+discards it together with the evidence changes.
+
+Budget PostgreSQL temporary storage for each active advisory. The table and
+its primary key grow with the number of existing matches and the size of their
+source assertions. PostgreSQL uses its session's `temp_buffers` for temporary
+relations. During a replay, measure `pg_total_relation_size('pg_temp.advisory_existing_evidence')`
+in the extraction session before the table is dropped. A concurrent index build
+during migration also needs disk space for both the new and old indexes until
+the replacement is valid.
+
 The evidence and context triggers collect changed verdict groups in a temporary
 table. At the end of extraction the writer updates each affected SBOM revision
 once and publishes its dirty groups. Rollback discards both evidence and pending

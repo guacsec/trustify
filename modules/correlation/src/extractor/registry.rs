@@ -8,7 +8,7 @@ use super::{
     product_identifier::ProductIdentifierExtractor,
     purl::{PurlExtractor, ecosystem::Ecosystem},
     version::retain_in_range,
-    writer::{ContextStorage, EvidenceWriter, Target},
+    writer::{AdvisoryLookup, ContextStorage, EvidenceWriter, Target},
 };
 use crate::{
     compute::on_worker,
@@ -251,6 +251,7 @@ impl Extractors {
             ..self.target(tx)
         };
         let invalidation = DeferredVerdictInvalidation::begin(tx).await?;
+        let lookup = AdvisoryLookup::begin(tx, advisory_id).await?;
         let mut scoper = Scoper::default();
         let mut last_locked = None;
         let mut total = 0;
@@ -283,7 +284,7 @@ impl Extractors {
                     &mut last_locked,
                     &mut scoper,
                     target,
-                    advisory_id,
+                    &lookup,
                 )
                 .await?;
                 batch_bytes = 0;
@@ -321,14 +322,9 @@ impl Extractors {
                         .push(matched);
                 }
                 for group in groups.into_values() {
-                    total += write_advisory_batch(
-                        group,
-                        &mut last_locked,
-                        &mut scoper,
-                        target,
-                        advisory_id,
-                    )
-                    .await?;
+                    total +=
+                        write_advisory_batch(group, &mut last_locked, &mut scoper, target, &lookup)
+                            .await?;
                     writes += 1;
                 }
                 batch_bytes = 0;
@@ -338,7 +334,7 @@ impl Extractors {
                     &mut last_locked,
                     &mut scoper,
                     target,
-                    advisory_id,
+                    &lookup,
                 )
                 .await?;
                 batch_bytes = 0;
@@ -347,10 +343,10 @@ impl Extractors {
         }
         if !batch.is_empty() {
             total +=
-                write_advisory_batch(batch, &mut last_locked, &mut scoper, target, advisory_id)
-                    .await?;
+                write_advisory_batch(batch, &mut last_locked, &mut scoper, target, &lookup).await?;
             writes += 1;
         }
+        lookup.finish().await?;
         invalidation.publish().await?;
         let span = Span::current();
         span.record("matches", matches);
@@ -764,7 +760,7 @@ async fn write_advisory_batch(
     last_locked: &mut Option<Uuid>,
     scoper: &mut Scoper,
     target: Target<'_>,
-    advisory_id: Uuid,
+    lookup: &AdvisoryLookup<'_>,
 ) -> Result<usize, Error> {
     // All cursors are merged in SBOM UUID order. Preserve parent-before-metadata
     // locking for each batch, and hold the locks until extraction commits.
@@ -778,9 +774,10 @@ async fn write_advisory_batch(
     let locked = if sboms.is_empty() {
         Vec::new()
     } else {
-        lock_advisory_sboms(target.tx, sboms, advisory_id).await?
+        lock_advisory_sboms(target.tx, sboms, lookup.advisory).await?
     };
     if let Some(&last) = locked.last() {
+        lookup.load(&locked).await?;
         *last_locked = Some(last);
     }
     // The cursors can still see an SBOM deleted before this batch acquired its locks.
