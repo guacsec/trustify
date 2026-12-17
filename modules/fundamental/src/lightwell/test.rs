@@ -98,6 +98,21 @@ fn recorded_naming(#[case] fixed: &str, #[case] expected: Option<(&str, u64)>) {
 #[case("2.17.3", "2.17.4", false)]
 #[case("2.17", "2.17.4.", false)]
 #[case("2.17.3.rhlw-00001", "2.17.3.rhlw-", false)]
+// A further release number before the marker names another upstream version, also when the base
+// ends in `.0` or has fewer segments.
+#[case("2.17.0", "2.17.4.rhlw-", false)]
+#[case("2.0", "2.1.rhlw-", false)]
+#[case("2.0", "2.0.1.rhlw-", false)]
+#[case("2.17.3", "2.17.3.1.rhlw-", false)]
+// Spellings of the PR #3030 records: padded (Commons Net, Guava, Databind), suffixed (Netty),
+// PEP 440 local (AWS CLI), and an unfamiliar exact fix.
+#[case("3.5", "3.5.0.rhlw-", true)]
+#[case("3.8.0", "3.8.0.rhlw-", true)]
+#[case("19.0", "19.0.0.rhlw-", true)]
+#[case("2.18.0", "2.18.0.rhlw-", true)]
+#[case("4.1.17.Final", "4.1.17.Final-rhlw-", true)]
+#[case("1.42.61", "1.42.61+rhlw.", true)]
+#[case("4.2.0", "4.2.0.lwfix", true)]
 fn fixed_extends_base(#[case] base: &str, #[case] fixed: &str, #[case] expected: bool) {
     assert_eq!(extends_base(base, fixed), expected);
 }
@@ -247,6 +262,9 @@ fn guava_flavors_stay_separate() {
 #[case::fix_on_other_flavor(vec!["33.2.1-jre"], "33.2.1.android-rhlw-00001")]
 #[case::fix_is_a_later_release(vec!["2.17.3"], "2.17.4")]
 #[case::base_is_a_build(vec!["2.17.3.rhlw-00001"], "2.17.3.rhlw-00005")]
+#[case::zero_base_fix_on_later_release(vec!["2.17.0"], "2.17.4.rhlw-00001")]
+#[case::short_base_fix_on_later_release(vec!["2.0"], "2.1.rhlw-00001")]
+#[case::fix_on_longer_release(vec!["2.17.3"], "2.17.3.1.rhlw-00001")]
 fn invalid_records_offer_nothing(#[case] bases: Vec<&str>, #[case] fix: &str) {
     // Given a record whose explicit versions or fix do not establish one same-line base
     let mut rows = bases
@@ -396,4 +414,29 @@ fn id_in_sql_lists_only_plain_ids() {
         "v.id IN ('CVE-2026-71290', 'CVE-2026-64607')"
     );
     assert_eq!(super::id_in_sql("v.id", ["CVE-1' OR '1'='1"]), "FALSE");
+}
+
+/// Verifies that the fixes offered to a base list each fixing version once, in an order that does
+/// not depend on record ids: revision-less fixes sorted, then each line in revision order.
+#[rstest]
+#[case::ids_ascending([1, 2, 3, 4, 5])]
+#[case::ids_descending([5, 4, 3, 2, 1])]
+fn base_fixes_are_unique_and_ordered(#[case] ids: [u128; 5]) {
+    // Given records sharing fixed versions, with and without a terminal revision
+    let evidence = evidence(vec![
+        record(ids[0], "4.2.0", "4.2.0.beta", &["CVE-1"]),
+        record(ids[1], "4.2.0", "4.2.0.rhlw-00002", &["CVE-1"]),
+        record(ids[2], "4.2.0", "4.2.0.alpha", &["CVE-1"]),
+        record(ids[3], "4.2.0", "4.2.0.beta", &["CVE-1"]),
+        record(ids[4], "4.2.0", "4.2.0.rhlw-00002", &["CVE-1"]),
+    ]);
+
+    // When the base is resolved
+    let resolution = evidence.resolve(PKG, "4.2.0", "CVE-1");
+
+    // Then each fixing version is offered once, in a stable order
+    assert_eq!(
+        resolution,
+        remaining(&["4.2.0.alpha", "4.2.0.beta", "4.2.0.rhlw-00002"])
+    );
 }
