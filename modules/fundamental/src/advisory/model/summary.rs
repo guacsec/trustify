@@ -64,9 +64,7 @@ impl AdvisorySummary {
             .into_iter()
             .filter(|av| !lightwell::is_record_key(&av.vulnerability_id))
             .collect::<Vec<_>>();
-        let references = lightwell::references(&advisory_ids, tx)
-            .instrument(info_span!("load lightwell references"))
-            .await?;
+        let references = lightwell::references(advisory_ids.iter().copied(), tx).await?;
 
         let mut scores_by_key: HashMap<(Uuid, String), Vec<advisory_vulnerability_score::Model>> =
             HashMap::new();

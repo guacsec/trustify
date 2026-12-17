@@ -192,7 +192,7 @@ pub(crate) async fn resolve_lightwell<C: ConnectionTrait>(
         .filter(|ps| !lightwell::is_record_key(&ps.vulnerability_id))
         .collect();
 
-    let evidence = lightwell::Evidence::load(&[base_purl_id], tx).await?;
+    let evidence = lightwell::Evidence::load([base_purl_id], tx).await?;
     let mut fixes = LightwellFixes::new();
     if !evidence.covers(base_purl_id) {
         return Ok((purl_statuses, fixes));

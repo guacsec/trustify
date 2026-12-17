@@ -21,12 +21,7 @@ use sea_orm::{
 use sea_query::{ColumnType, Expr, ExprTrait, JoinType, UnionType, extension::postgres::PgExpr};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{
-    collections::{BTreeSet, HashMap},
-    fmt::Debug,
-    sync::Arc,
-    vec::Vec,
-};
+use std::{collections::HashMap, fmt::Debug, sync::Arc, vec::Vec};
 use tracing::{Instrument, info_span, instrument};
 use trustify_common::{
     cpe::Cpe,
@@ -158,7 +153,7 @@ impl SbomService {
             .all(connection)
             .await?;
 
-        log::debug!(
+        tracing::debug!(
             "Captured {} qualified_purl IDs from SBOMs {:?} for cleanup",
             qualified_purl_ids.len(),
             ids
@@ -202,7 +197,7 @@ impl SbomService {
                 .execute_raw(gc_stmt)
                 .instrument(info_span!("delete_sboms::gc"))
                 .await?;
-            log::debug!(
+            tracing::debug!(
                 "Cleaned up {} orphaned purl records after SBOMs {:?} deletion",
                 gc_result.rows_affected(),
                 ids,
@@ -702,7 +697,7 @@ impl SbomService {
                     .entry(reference.node_id)
                     .or_default()
                     .push(cpe.to_string()),
-                Err(err) => log::warn!("Failed to build CPE: {err}"),
+                Err(err) => tracing::warn!("Failed to build CPE: {err}"),
             }
         }
         Ok(result)
@@ -909,6 +904,7 @@ impl SbomService {
     /// The `(base_purl_id, version, vulnerability_id)` PURL findings resolved by installed
     /// Lightwell builds in the given SBOMs. Only packages with Lightwell records are considered,
     /// so this is two small batched lookups plus the evidence, independent of the page size.
+    #[instrument(skip_all, err(level = tracing::Level::INFO))]
     async fn lightwell_resolved<C: ConnectionTrait>(
         &self,
         sbom_ids: &[Uuid],
@@ -945,13 +941,11 @@ impl SbomService {
             return Ok(vec![]);
         }
 
-        let base_purl_ids = components
-            .iter()
-            .map(|component| component.base_purl_id)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>();
-        let evidence = lightwell::Evidence::load(&base_purl_ids, db).await?;
+        let evidence = lightwell::Evidence::load(
+            components.iter().map(|component| component.base_purl_id),
+            db,
+        )
+        .await?;
 
         Ok(evidence.resolved(
             components
@@ -1111,7 +1105,7 @@ impl SbomService {
     {
         // which way
 
-        log::debug!("Which: {which:?}");
+        tracing::debug!("Which: {which:?}");
 
         // select all qualified packages for which we have relationships
 
@@ -1292,15 +1286,15 @@ impl IntoPackage for SbomPackage {
             .flat_map(|cpe| {
                 serde_json::from_value::<CpeDto>(cpe.clone())
                     .inspect_err(|err| {
-                        log::warn!("Failed to deserialize CPE: {err}");
+                        tracing::warn!("Failed to deserialize CPE: {err}");
                     })
                     .ok()
             })
             .flat_map(|cpe| {
-                log::debug!("CPE: {cpe:?}");
+                tracing::debug!("CPE: {cpe:?}");
                 Cpe::try_from(cpe)
                     .inspect_err(|err| {
-                        log::warn!("Failed to build CPE: {err}");
+                        tracing::warn!("Failed to build CPE: {err}");
                     })
                     .ok()
             })
@@ -1600,7 +1594,7 @@ mod test {
             )
             .await?;
 
-        log::debug!("{:#?}", fetched.items);
+        tracing::debug!("{:#?}", fetched.items);
         assert_eq!(Some(1), fetched.total);
 
         Ok(())

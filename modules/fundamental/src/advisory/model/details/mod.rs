@@ -47,7 +47,7 @@ impl AdvisoryDetails {
                 .await?;
 
         // A Lightwell record lists the CVEs it references instead, each with only its own data.
-        let references = lightwell::references(&[advisory.advisory.id], tx)
+        let references = lightwell::references([advisory.advisory.id], tx)
             .await?
             .remove(&advisory.advisory.id)
             .unwrap_or_default();
