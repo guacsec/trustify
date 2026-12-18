@@ -161,6 +161,9 @@ fn canonical_report_row(value: &Value) -> Result<String, String> {
             return Err("duplicate CVE or containing SBOM".into());
         }
     }
+    // Status is intentionally not compared for Lightwell — fixed builds are not in report per product decision.
+    // Normalize to None so missing vs present does not cause mismatch.
+    row.status = None;
     // Canonical key includes full identifier plus row details; for new shape purl is already in key,
     // for old shape package/version are in key. This keeps old and new distinct.
     if is_new_shape {
@@ -235,7 +238,6 @@ mod tests {
     #[test]
     fn exact_assertion_fields_are_required() {
         for field in [
-            "status",
             "recommended_purl",
             "advisory_id",
             "vulnerabilities",
