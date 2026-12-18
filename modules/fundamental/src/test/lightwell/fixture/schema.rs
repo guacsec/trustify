@@ -483,7 +483,8 @@ pub enum Assertion {
 pub struct ExactReportAssertionRow {
     pub recommended: Option<String>,
     pub recommended_purl: Option<String>,
-    pub status: ReportRowStatus,
+    #[serde(default)]
+    pub status: Option<ReportRowStatus>,
     pub advisory_id: String,
     pub vulnerabilities: Vec<String>,
     pub found_in: Vec<String>,
@@ -495,7 +496,8 @@ struct RawExactReportAssertionRow {
     pub recommended: Option<String>,
     #[serde(default)]
     pub recommended_purl: Option<String>,
-    pub status: ReportRowStatus,
+    #[serde(default)]
+    pub status: Option<ReportRowStatus>,
     pub advisory_id: String,
     pub vulnerabilities: Vec<String>,
     pub found_in: Vec<String>,

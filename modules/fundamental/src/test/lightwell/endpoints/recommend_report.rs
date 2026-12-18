@@ -204,20 +204,17 @@ async fn translate_found_in_uuids_to_names(
                 Some(s) => s,
                 None => continue,
             };
-            // UUIDs from API are plain UUID strings, not URN. SBOM endpoint accepts both.
-            let path = format!("/api/v3/sbom/{uuid_str}");
+            let path = format!("/api/v3/sbom/urn:uuid:{uuid_str}");
             let resp = app
                 .call_service(TestRequest::get().uri(&path).to_request())
                 .await;
             let status = resp.status().as_u16();
             let body = actix_web::test::read_body(resp).await;
             if status != 200 {
-                // Keep original UUID string if lookup fails — will cause mismatch and be visible
                 names.push(Value::String(uuid_str.to_string()));
                 continue;
             }
             if let Ok(json_val) = serde_json::from_slice::<Value>(&body) {
-                // SbomSummary has `name` at top level via SbomHead
                 if let Some(name) = json_val.get("name").and_then(|v| v.as_str()) {
                     names.push(Value::String(name.to_string()));
                 } else if let Some(name) = json_val
