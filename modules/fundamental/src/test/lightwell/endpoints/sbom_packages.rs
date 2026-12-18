@@ -19,6 +19,7 @@ struct PackagesResponse {
 }
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 struct PackageItem {
     #[serde(default)]
     id: Option<String>,
@@ -35,10 +36,8 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "sbom_packages",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result {
-        if !evidence.has_failures() {
-            evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
-        }
+    if let Err(e) = &result && !evidence.has_failures() {
+        evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
     }
     evidence.finish(result)
 }
@@ -116,7 +115,7 @@ async fn check_scenario(
 
         // Validate completeness: all fixture component refs must be present (via packages-by-sbom)
         if let Some(components) = inputs.compact.sboms.get(file) {
-            for (component_id, _comp) in components {
+            for component_id in components.keys() {
                 // The endpoint returns identity, not vulnerability counts per §3 — check presence only
                 let found = all_items.iter().any(|p| {
                     p.id.as_deref() == Some(component_id) || p.name.as_deref() == Some(component_id)
@@ -137,16 +136,16 @@ async fn check_scenario(
         }
 
         // Pagination completeness check — total should match collected length where provided
-        if let Some(t) = total {
-            if t != all_items.len() as u64 {
-                let mut loc = evidence.finding(
-                    FindingClass::ValueMismatch,
-                    &format!("/api/v3/sbom/urn:uuid:{uuid}/packages"),
-                    "",
-                );
-                loc.sbom_file = Some(file.clone());
-                evidence.check_equal(&loc, "sbom_packages.total", &t, &(all_items.len() as u64));
-            }
+        if let Some(t) = total
+            && t != all_items.len() as u64
+        {
+            let mut loc = evidence.finding(
+                FindingClass::ValueMismatch,
+                &format!("/api/v3/sbom/urn:uuid:{uuid}/packages"),
+                "",
+            );
+            loc.sbom_file = Some(file.clone());
+            evidence.check_equal(&loc, "sbom_packages.total", &t, &(all_items.len() as u64));
         }
     }
 
