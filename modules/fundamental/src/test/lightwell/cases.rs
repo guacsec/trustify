@@ -51,28 +51,31 @@ const COVERAGE: &[CoverageEntry] = &[
         "sbom_advisories_resolved",
         DirectResponse,
     ),
-    entry("severity_counts", "sbom_list", NotCovered),
-    entry("total", "sbom_list", NotCovered),
-    entry("rows", "recommend_report", NotCovered),
-    entry("status", "recommend_report", NotCovered),
-    entry("recommendations", "recommend", NotCovered),
-    entry("vulnerability.base_score", "purl_details", NotCovered),
-    entry("base_score", "vulnerability_details", NotCovered),
-    entry("identity", "sbom_packages", NotCovered),
-    entry("identity", "purl_list", NotCovered),
+    entry("severity_counts", "sbom_list", DirectResponse),
+    entry("total", "sbom_list", DirectResponse),
+    entry("rows", "recommend_report", DirectResponse),
+    entry("status", "recommend_report", DirectResponse),
+    entry("recommendations", "recommend", DirectResponse),
+    entry("vulnerability.base_score", "purl_details", DirectResponse),
+    entry("base_score", "vulnerability_details", DirectResponse),
+    entry("identity", "sbom_packages", DirectResponse),
+    entry("identity", "purl_list", DirectResponse),
+    entry("identity.encoded", "purl_details_encoded", DirectResponse),
 ];
 
 #[test]
 fn coverage_is_explicit_and_only_claims_implemented_profiles() {
-    use super::endpoints::sbom_advisories::Profile;
     use std::collections::BTreeSet;
 
-    let implemented: BTreeSet<_> = Profile::ALL.iter().map(|p| p.name()).collect();
-    let expected_pending: BTreeSet<_> = [
+    // All 9 profiles + encoded are now implemented per §3 — no pending NotCovered remains
+    let implemented: BTreeSet<&str> = [
+        "sbom_advisories_active",
+        "sbom_advisories_resolved",
         "sbom_list",
         "recommend_report",
         "recommend",
         "purl_details",
+        "purl_details_encoded",
         "vulnerability_details",
         "sbom_packages",
         "purl_list",
@@ -94,5 +97,8 @@ fn coverage_is_explicit_and_only_claims_implemented_profiles() {
         }
     }
     assert_eq!(covered, implemented);
-    assert_eq!(pending, expected_pending);
+    assert!(
+        pending.is_empty(),
+        "no pending NotCovered expected, found {pending:?}"
+    );
 }

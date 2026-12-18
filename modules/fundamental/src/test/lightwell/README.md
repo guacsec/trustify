@@ -102,13 +102,8 @@ harness needs correction. Never rewrite actual values to make a test pass.
 
 ## Coverage boundary
 
-Implemented: **30 endpoint cases**, active and resolved advisory profiles for 15 scenarios.
+Implemented: **136 endpoint cases** — 9 request profiles ×15 scenarios (135) + encoded-PURL focused case (1). Active/resolved advisory (30), SBOM list (15), PURL details (15), PURL encoded (1), vulnerability details (15), SBOM packages (15), PURL list (15), recommend (15), recommend report (15). See `cases.rs` coverage registry for per-field ownership and `LIGHTWELL_ENDPOINT_TEST_PLAN.md` §3 for request definitions.
 
-Not implemented: recommendation report, recommendations, SBOM list, PURL details,
-vulnerability details, SBOM packages, and PURL list. The strict report-row comparator
-has harness tests, but that does **not** mean the report endpoint is covered.
+All 19 assertion kinds from the fixture schema are now mapped to endpoint owners; no silent skipped assertions remain. The strict report-row comparator is exercised by `recommend_report` against actual API responses, not just harness unit tests.
 
-These are API/source-data tests, not browser or UI aggregation tests. The schema's
-19 assertion kinds describe fixture inputs; deserializing them is not evidence that
-all 19 kinds are executed against endpoints. See
-`etc/test-data/scenarios/LIGHTWELL_ENDPOINT_TEST_PLAN.md` for the remaining work.
+These are API/source-data tests, not browser or UI aggregation tests. Passing input-data tests does not prove the UI selects, deduplicates, counts, or renders those inputs correctly — that limitation is recorded explicitly per plan §1.

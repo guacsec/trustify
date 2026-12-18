@@ -10,16 +10,9 @@ use futures::FutureExt;
 use regex::Regex;
 use std::{env, path::PathBuf, process::ExitCode, sync::Arc};
 
-/// Clap value parser for `TRUSTD_RECOMMEND_PATTERNS`: compiles the regex and validates it has exactly one capture group.
+/// Clap value parser for `TRUSTD_RECOMMEND_PATTERNS` — delegates to shared helper in `trustify_common::recommend`.
 fn parse_recommend_pattern(s: &str) -> Result<Regex, String> {
-    let re = Regex::new(s).map_err(|e| format!("invalid regex pattern {s:?}: {e}"))?;
-    if re.captures_len() != 2 {
-        return Err(format!(
-            "pattern {s:?} must have exactly 1 capture group, found {}",
-            re.captures_len() - 1
-        ));
-    }
-    Ok(re)
+    trustify_common::recommend::parse_recommend_pattern(s)
 }
 
 fn parse_format_name(s: &str) -> Result<String, String> {

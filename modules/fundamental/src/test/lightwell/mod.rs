@@ -13,7 +13,11 @@ use rstest::rstest;
 use test_context::test_context;
 use test_log::test;
 
-use endpoints::sbom_advisories::{self, Profile};
+use endpoints::sbom_advisories::Profile;
+use endpoints::{
+    purl_details, purl_details_encoded, purl_list, recommend, recommend_report, sbom_advisories,
+    sbom_list, sbom_packages, vulnerability_details,
+};
 use fixture::SCENARIO_REGISTRY;
 use setup::IsolatedContext;
 
@@ -75,6 +79,211 @@ async fn lightwell_sbom_advisories_resolved(
     sbom_advisories::run(ctx, scenario, Profile::Resolved).await
 }
 
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_build_collision_jackson_core("lightwell_build_collision_jackson_core")]
+#[case::lightwell_bundled_upstream_spring_expression(
+    "lightwell_bundled_upstream_spring-expression"
+)]
+#[case::lightwell_crossbranch_awscli("lightwell_crossbranch_awscli")]
+#[case::lightwell_crossbranch_per_cve_logback("lightwell_crossbranch_per_cve_logback")]
+#[case::lightwell_flavor_qualifier_guava("lightwell_flavor_qualifier_guava")]
+#[case::lightwell_jackson_databind("lightwell_jackson_databind")]
+#[case::lightwell_padded_base_commons_net("lightwell_padded_base_commons-net")]
+#[case::lightwell_pep440_local_version_pypdf2("lightwell_pep440_local_version_pypdf2")]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
+#[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
+#[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
+#[case::lightwell_withdrawn_no_replacement_zookeeper(
+    "lightwell_withdrawn_no_replacement_zookeeper"
+)]
+#[case::lightwell_woodstox("lightwell_woodstox")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_sbom_list(ctx: &IsolatedContext, #[case] scenario: &str) -> anyhow::Result<()> {
+    sbom_list::run(ctx, scenario).await
+}
+
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_build_collision_jackson_core("lightwell_build_collision_jackson_core")]
+#[case::lightwell_bundled_upstream_spring_expression(
+    "lightwell_bundled_upstream_spring-expression"
+)]
+#[case::lightwell_crossbranch_awscli("lightwell_crossbranch_awscli")]
+#[case::lightwell_crossbranch_per_cve_logback("lightwell_crossbranch_per_cve_logback")]
+#[case::lightwell_flavor_qualifier_guava("lightwell_flavor_qualifier_guava")]
+#[case::lightwell_jackson_databind("lightwell_jackson_databind")]
+#[case::lightwell_padded_base_commons_net("lightwell_padded_base_commons-net")]
+#[case::lightwell_pep440_local_version_pypdf2("lightwell_pep440_local_version_pypdf2")]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
+#[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
+#[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
+#[case::lightwell_withdrawn_no_replacement_zookeeper(
+    "lightwell_withdrawn_no_replacement_zookeeper"
+)]
+#[case::lightwell_woodstox("lightwell_woodstox")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_purl_details(
+    ctx: &IsolatedContext,
+    #[case] scenario: &str,
+) -> anyhow::Result<()> {
+    purl_details::run(ctx, scenario).await
+}
+
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_build_collision_jackson_core("lightwell_build_collision_jackson_core")]
+#[case::lightwell_bundled_upstream_spring_expression(
+    "lightwell_bundled_upstream_spring-expression"
+)]
+#[case::lightwell_crossbranch_awscli("lightwell_crossbranch_awscli")]
+#[case::lightwell_crossbranch_per_cve_logback("lightwell_crossbranch_per_cve_logback")]
+#[case::lightwell_flavor_qualifier_guava("lightwell_flavor_qualifier_guava")]
+#[case::lightwell_jackson_databind("lightwell_jackson_databind")]
+#[case::lightwell_padded_base_commons_net("lightwell_padded_base_commons-net")]
+#[case::lightwell_pep440_local_version_pypdf2("lightwell_pep440_local_version_pypdf2")]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
+#[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
+#[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
+#[case::lightwell_withdrawn_no_replacement_zookeeper(
+    "lightwell_withdrawn_no_replacement_zookeeper"
+)]
+#[case::lightwell_woodstox("lightwell_woodstox")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_vulnerability_details(
+    ctx: &IsolatedContext,
+    #[case] scenario: &str,
+) -> anyhow::Result<()> {
+    vulnerability_details::run(ctx, scenario).await
+}
+
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_build_collision_jackson_core("lightwell_build_collision_jackson_core")]
+#[case::lightwell_bundled_upstream_spring_expression(
+    "lightwell_bundled_upstream_spring-expression"
+)]
+#[case::lightwell_crossbranch_awscli("lightwell_crossbranch_awscli")]
+#[case::lightwell_crossbranch_per_cve_logback("lightwell_crossbranch_per_cve_logback")]
+#[case::lightwell_flavor_qualifier_guava("lightwell_flavor_qualifier_guava")]
+#[case::lightwell_jackson_databind("lightwell_jackson_databind")]
+#[case::lightwell_padded_base_commons_net("lightwell_padded_base_commons-net")]
+#[case::lightwell_pep440_local_version_pypdf2("lightwell_pep440_local_version_pypdf2")]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
+#[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
+#[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
+#[case::lightwell_withdrawn_no_replacement_zookeeper(
+    "lightwell_withdrawn_no_replacement_zookeeper"
+)]
+#[case::lightwell_woodstox("lightwell_woodstox")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_sbom_packages(
+    ctx: &IsolatedContext,
+    #[case] scenario: &str,
+) -> anyhow::Result<()> {
+    sbom_packages::run(ctx, scenario).await
+}
+
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_build_collision_jackson_core("lightwell_build_collision_jackson_core")]
+#[case::lightwell_bundled_upstream_spring_expression(
+    "lightwell_bundled_upstream_spring-expression"
+)]
+#[case::lightwell_crossbranch_awscli("lightwell_crossbranch_awscli")]
+#[case::lightwell_crossbranch_per_cve_logback("lightwell_crossbranch_per_cve_logback")]
+#[case::lightwell_flavor_qualifier_guava("lightwell_flavor_qualifier_guava")]
+#[case::lightwell_jackson_databind("lightwell_jackson_databind")]
+#[case::lightwell_padded_base_commons_net("lightwell_padded_base_commons-net")]
+#[case::lightwell_pep440_local_version_pypdf2("lightwell_pep440_local_version_pypdf2")]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
+#[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
+#[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
+#[case::lightwell_withdrawn_no_replacement_zookeeper(
+    "lightwell_withdrawn_no_replacement_zookeeper"
+)]
+#[case::lightwell_woodstox("lightwell_woodstox")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_purl_list(ctx: &IsolatedContext, #[case] scenario: &str) -> anyhow::Result<()> {
+    purl_list::run(ctx, scenario).await
+}
+
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_build_collision_jackson_core("lightwell_build_collision_jackson_core")]
+#[case::lightwell_bundled_upstream_spring_expression(
+    "lightwell_bundled_upstream_spring-expression"
+)]
+#[case::lightwell_crossbranch_awscli("lightwell_crossbranch_awscli")]
+#[case::lightwell_crossbranch_per_cve_logback("lightwell_crossbranch_per_cve_logback")]
+#[case::lightwell_flavor_qualifier_guava("lightwell_flavor_qualifier_guava")]
+#[case::lightwell_jackson_databind("lightwell_jackson_databind")]
+#[case::lightwell_padded_base_commons_net("lightwell_padded_base_commons-net")]
+#[case::lightwell_pep440_local_version_pypdf2("lightwell_pep440_local_version_pypdf2")]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
+#[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
+#[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
+#[case::lightwell_withdrawn_no_replacement_zookeeper(
+    "lightwell_withdrawn_no_replacement_zookeeper"
+)]
+#[case::lightwell_woodstox("lightwell_woodstox")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_recommend(ctx: &IsolatedContext, #[case] scenario: &str) -> anyhow::Result<()> {
+    recommend::run(ctx, scenario).await
+}
+
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_build_collision_jackson_core("lightwell_build_collision_jackson_core")]
+#[case::lightwell_bundled_upstream_spring_expression(
+    "lightwell_bundled_upstream_spring-expression"
+)]
+#[case::lightwell_crossbranch_awscli("lightwell_crossbranch_awscli")]
+#[case::lightwell_crossbranch_per_cve_logback("lightwell_crossbranch_per_cve_logback")]
+#[case::lightwell_flavor_qualifier_guava("lightwell_flavor_qualifier_guava")]
+#[case::lightwell_jackson_databind("lightwell_jackson_databind")]
+#[case::lightwell_padded_base_commons_net("lightwell_padded_base_commons-net")]
+#[case::lightwell_pep440_local_version_pypdf2("lightwell_pep440_local_version_pypdf2")]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
+#[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
+#[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
+#[case::lightwell_withdrawn_no_replacement_zookeeper(
+    "lightwell_withdrawn_no_replacement_zookeeper"
+)]
+#[case::lightwell_woodstox("lightwell_woodstox")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_recommend_report(
+    ctx: &IsolatedContext,
+    #[case] scenario: &str,
+) -> anyhow::Result<()> {
+    recommend_report::run(ctx, scenario).await
+}
+
+#[test_context(IsolatedContext)]
+#[rstest]
+#[case::lightwell_rh_csaf_agree_debezium_3_6("lightwell_rh_csaf_agree_debezium_3_6")]
+#[test_log::test(actix_web::test)]
+async fn lightwell_purl_details_encoded(
+    ctx: &IsolatedContext,
+    #[case] scenario: &str,
+) -> anyhow::Result<()> {
+    purl_details_encoded::run(ctx, scenario).await
+}
+
 // Database-free checks of fixture inputs and test registration.
 
 #[test]
@@ -111,6 +320,7 @@ async fn lightwell_fixture_contract() -> anyhow::Result<()> {
 }
 
 /// Verify actual runner discovery, not a second manually maintained registration list.
+/// Covers all 9 profiles ×15 + 1 encoded =136 expected endpoint entries per §3.
 #[test]
 fn lightwell_registration_manifest_guard() -> anyhow::Result<()> {
     let output = std::process::Command::new(std::env::current_exe()?)
@@ -126,6 +336,8 @@ fn lightwell_registration_manifest_guard() -> anyhow::Result<()> {
         .lines()
         .filter_map(|line| line.strip_suffix(": test"))
         .collect();
+
+    // sbom_advisories has two profiles (active/resolved) via enum
     for profile in Profile::ALL {
         let prefix = format!("test::lightwell::lightwell_{}::", profile.name());
         let cases: Vec<_> = names
@@ -147,5 +359,73 @@ fn lightwell_registration_manifest_guard() -> anyhow::Result<()> {
             );
         }
     }
+
+    // Remaining 7 profiles + encoded — each should have 15 (encoded has 1)
+    let profiles = [
+        ("sbom_list", 15usize),
+        ("purl_details", 15),
+        ("vulnerability_details", 15),
+        ("sbom_packages", 15),
+        ("purl_list", 15),
+        ("recommend", 15),
+        ("recommend_report", 15),
+        ("purl_details_encoded", 1),
+    ];
+    for (profile, expected) in profiles {
+        let prefix = format!("test::lightwell::lightwell_{profile}::");
+        let cases: Vec<_> = names
+            .iter()
+            .filter(|name| name.starts_with(&prefix))
+            .collect();
+        assert_eq!(
+            cases.len(),
+            expected,
+            "unexpected registrations for {prefix}: {cases:?}"
+        );
+        if expected == 1 {
+            assert!(
+                cases
+                    .iter()
+                    .any(|n| n.ends_with("lightwell_rh_csaf_agree_debezium_3_6")),
+                "encoded profile must contain debezium scenario"
+            );
+        } else {
+            for scenario in SCENARIO_REGISTRY {
+                let suffix = format!("_{}", scenario.replace('-', "_"));
+                assert_eq!(
+                    cases.iter().filter(|name| name.ends_with(&suffix)).count(),
+                    1,
+                    "expected exactly one {profile}/{scenario} registration; found {cases:?}"
+                );
+            }
+        }
+    }
+
+    // Total registry: 135 +1 =136 planned endpoint entries per §3 — guard against silent deletion
+    let total: usize = profiles.iter().map(|(_, n)| n).sum::<usize>()
+        + Profile::ALL.len() * SCENARIO_REGISTRY.len();
+    // Only count endpoint profiles, not guards/fixture tests which also start with lightwell_
+    let endpoint_prefixes = [
+        "test::lightwell::lightwell_sbom_advisories_",
+        "test::lightwell::lightwell_sbom_list::",
+        "test::lightwell::lightwell_purl_details::",
+        "test::lightwell::lightwell_purl_details_encoded::",
+        "test::lightwell::lightwell_vulnerability_details::",
+        "test::lightwell::lightwell_sbom_packages::",
+        "test::lightwell::lightwell_purl_list::",
+        "test::lightwell::lightwell_recommend::",
+        "test::lightwell::lightwell_recommend_report::",
+    ];
+    let lightwell_cases: Vec<_> = names
+        .iter()
+        .filter(|n| endpoint_prefixes.iter().any(|p| n.starts_with(p)))
+        .collect();
+    assert_eq!(
+        lightwell_cases.len(),
+        total,
+        "total lightwell registrations mismatch: expected {total}, found {}",
+        lightwell_cases.len()
+    );
+
     Ok(())
 }
