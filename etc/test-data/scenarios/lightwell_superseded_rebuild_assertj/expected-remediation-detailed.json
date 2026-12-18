@@ -196,13 +196,12 @@
     "impact_summary": {"sboms_with_recommendations":1,"addressable_packages":1},
     "rows": [
       {
-        "package": "pkg:maven/org.assertj/assertj-core",
-        "version": "3.24.2",
-        "recommended": "3.24.2.rhlw-00001",
+        "purl": "pkg:maven/org.assertj/assertj-core@3.24.2",
+        "recommended_purl": "pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001",
         "status": "recommended",
         "advisory_id": "RHLW-2026-e6ec7dddaa32b002",
         "vulnerabilities": ["CVE-2026-24400"],
-        "found_in": ["sbom_3_24_2.cdx.json"]
+        "found_in": ["assertj-core-3_24_2"]
       }
     ]
   },

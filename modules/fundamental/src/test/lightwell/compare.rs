@@ -86,7 +86,7 @@ pub fn compare_selected_score(
     }
 }
 
-/// Exact scoped rows have five required fields. Full rows additionally have both package and version.
+/// Exact scoped rows have five required fields. Full rows additionally have purl.
 /// Both shapes are strict; there is no simplified/lenient test mode.
 pub fn report_rows_equal(expected: &[Value], actual: &[Value]) -> Option<String> {
     let expected = match unique_report_rows(expected) {
@@ -100,27 +100,74 @@ pub fn report_rows_equal(expected: &[Value], actual: &[Value]) -> Option<String>
     compare_sets(&expected, &actual)
 }
 
+fn validate_purl(value: &str) -> Result<(), String> {
+    use std::str::FromStr;
+    let purl = trustify_common::purl::Purl::from_str(value)
+        .map_err(|e| format!("invalid purl {value:?}: {e}"))?;
+    if purl.ty.is_empty() || purl.name.is_empty() {
+        return Err(format!("purl missing type or name: {value:?}"));
+    }
+    if purl.version.is_none() {
+        return Err(format!("purl missing version: {value:?}"));
+    }
+    Ok(())
+}
+
 fn canonical_report_row(value: &Value) -> Result<String, String> {
     let mut obj = value
         .as_object()
         .ok_or("report row must be an object")?
         .clone();
+    // Handle both new (purl) and old (package/version) full-row shapes
+    let purl = obj.remove("purl");
     let package = obj.remove("package");
     let version = obj.remove("version");
-    match (&package, &version) {
-        (None, None) => {}
-        (Some(Value::String(_)), Some(Value::String(_))) => {}
-        _ => return Err("full rows require string package and version".into()),
-    }
+    let (full_key, is_new_shape) = match (&purl, &package, &version) {
+        (Some(Value::String(s)), None, None) => {
+            validate_purl(s)?;
+            (json!([s]), true)
+        }
+        (None, Some(Value::String(_)), Some(Value::String(_))) => {
+            // old shape: package+version
+            (json!([package, version]), false)
+        }
+        (None, None, None) => {
+            // scoped row (no purl/package)
+            (Value::Null, false)
+        }
+        _ => return Err("full rows require string purl (new) or package+version (old)".into()),
+    };
+
     let mut row: ExactReportAssertionRow =
         serde_json::from_value(Value::Object(obj)).map_err(|e| e.to_string())?;
+    // Validate recommended field — support both old (recommended) and new (recommended_purl)
+    match (&row.recommended, &row.recommended_purl) {
+        (Some(_), Some(_)) => return Err("row must have exactly one of recommended or recommended_purl".into()),
+        (None, None) => return Err("row missing recommended/recommended_purl".into()),
+        (Some(_), None) => {
+            // old shape: recommended is version string, no purl validation needed beyond non-empty
+            if row.recommended.as_ref().unwrap().is_empty() {
+                return Err("recommended must be non-empty".into());
+            }
+        }
+        (None, Some(purl_str)) => {
+            // new shape: validate recommended_purl as purl
+            validate_purl(purl_str)?;
+        }
+    }
     for values in [&mut row.vulnerabilities, &mut row.found_in] {
         values.sort();
         if values.windows(2).any(|pair| pair[0] == pair[1]) {
             return Err("duplicate CVE or containing SBOM".into());
         }
     }
-    Ok(json!([package, version, row]).to_string())
+    // Canonical key includes full identifier plus row details; for new shape purl is already in key,
+    // for old shape package/version are in key. This keeps old and new distinct.
+    if is_new_shape {
+        Ok(json!([full_key, row]).to_string())
+    } else {
+        Ok(json!([package, version, row]).to_string())
+    }
 }
 fn unique_report_rows(values: &[Value]) -> Result<BTreeSet<String>, String> {
     let mut set = BTreeSet::new();
@@ -140,8 +187,16 @@ mod tests {
 
     fn row() -> Value {
         json!({
-            "recommended": "1.rhlw-1", "status": "recommended", "advisory_id": "RHLW-1",
-            "vulnerabilities": ["CVE-1", "CVE-2"], "found_in": ["a.json", "b.json"],
+            "recommended_purl": "pkg:maven/com.example/a@1.rhlw-1", "status": "recommended", "advisory_id": "RHLW-1",
+            "vulnerabilities": ["CVE-1", "CVE-2"], "found_in": ["a", "b"],
+        })
+    }
+
+    fn full_row() -> Value {
+        json!({
+            "purl": "pkg:maven/com.example/a@1", "recommended_purl": "pkg:maven/com.example/a@1.rhlw-1",
+            "status": "recommended", "advisory_id": "RHLW-1",
+            "vulnerabilities": ["CVE-1", "CVE-2"], "found_in": ["a", "b"],
         })
     }
 
@@ -150,18 +205,26 @@ mod tests {
         let expected = row();
         let mut actual = row();
         actual["vulnerabilities"] = json!(["CVE-2", "CVE-1"]);
-        actual["found_in"] = json!(["b.json", "a.json"]);
+        actual["found_in"] = json!(["b", "a"]);
         assert!(report_rows_equal(&[expected], &[actual]).is_none());
         assert!(report_rows_equal(&[row(), row()], &[row(), row()]).is_some());
         assert!(report_rows_equal(&[row()], &[]).is_some());
         assert!(report_rows_equal(&[], &[row()]).is_some());
+        // Full rows also allow only order changes in found_in/vulnerabilities
+        let expected_full = full_row();
+        let mut actual_full = full_row();
+        actual_full["vulnerabilities"] = json!(["CVE-2", "CVE-1"]);
+        actual_full["found_in"] = json!(["b", "a"]);
+        assert!(report_rows_equal(&[expected_full.clone()], &[actual_full]).is_none());
+        // Full vs scoped are distinct
+        assert!(report_rows_equal(&[full_row()], &[row()]).is_some());
     }
 
     #[rstest]
     #[case("status", json!("unknown"))]
     #[case("vulnerabilities", json!(["CVE-1", "CVE-2", 42]))]
     #[case("vulnerabilities", json!(["CVE-1", "CVE-1"]))]
-    #[case("found_in", json!(["a.json", "a.json"]))]
+    #[case("found_in", json!(["a", "a"]))]
     #[case("advisory_id", json!(null))]
     fn exact_rows_reject_malformed_content(#[case] field: &str, #[case] value: Value) {
         let mut actual = row();
@@ -173,7 +236,7 @@ mod tests {
     fn exact_assertion_fields_are_required() {
         for field in [
             "status",
-            "recommended",
+            "recommended_purl",
             "advisory_id",
             "vulnerabilities",
             "found_in",
@@ -188,5 +251,15 @@ mod tests {
                 .is_err()
             );
         }
+    }
+
+    #[test]
+    fn purl_validation_rejects_invalid() {
+        let mut bad = full_row();
+        bad["purl"] = json!("not-a-purl");
+        assert!(report_rows_equal(&[bad.clone()], &[bad]).is_some());
+        let mut bad2 = row();
+        bad2["recommended_purl"] = json!("pkg:maven/a/b"); // missing version
+        assert!(report_rows_equal(&[bad2.clone()], &[bad2]).is_some());
     }
 }

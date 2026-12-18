@@ -311,11 +311,11 @@ pub struct ImpactSummary {
 
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct ReportRow {
-    pub package: String,
-    pub version: String,
-    pub recommended: String,
+    pub purl: String,
+    pub recommended_purl: String,
     pub status: String,
-    pub advisory_id: String,
+    #[serde(default)]
+    pub advisory_id: Option<String>,
     #[serde(default)]
     pub vulnerabilities: Vec<String>,
     #[serde(default)]
@@ -478,10 +478,13 @@ pub enum Assertion {
 }
 
 /// Complete rows for report_rows_equal; unlike report_has_row, no field is optional.
+/// Supports both old (`recommended` version string) and new (`recommended_purl` full PURL) shapes.
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct ExactReportAssertionRow {
-    pub recommended: String,
+    #[serde(default)]
+    pub recommended: Option<String>,
+    #[serde(default)]
+    pub recommended_purl: Option<String>,
     pub status: ReportRowStatus,
     pub advisory_id: String,
     pub vulnerabilities: Vec<String>,

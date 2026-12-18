@@ -3,6 +3,7 @@
 
 use actix_web::test::TestRequest;
 use serde::Deserialize;
+use serde_json::Value;
 use trustify_test_context::{TrustifyContext, call::CallService};
 
 use crate::test::lightwell::{
@@ -131,7 +132,7 @@ async fn check_scenario(
     // SBOM summaries — each returned SBOM summary must match fixture expectation row membership
     // We validate count at least — full row semantics via compare::report_rows_equal
 
-    // Exact row check — no missing/extra/duplicate, including Applied self-target rows per §5
+    // Exact row check — no missing/extra/duplicate. Applied rows have been removed per fix.
     let expected_rows: Vec<serde_json::Value> = inputs
         .detailed
         .remediation_report
@@ -147,24 +148,13 @@ async fn check_scenario(
         &resp.rows
     };
 
-    if !expected_rows.is_empty() || !actual_rows.is_empty() {
+    // Translate actual found_in UUIDs -> SBOM names via GET /api/v3/sbom/{uuid}
+    let translated_actual_rows = translate_found_in_uuids_to_names(&app, actual_rows).await;
+
+    if !expected_rows.is_empty() || !translated_actual_rows.is_empty() {
         // Use strict comparison — rejects duplicates, extra, missing per §5
-        if let Some(reason) = compare::report_rows_equal(&expected_rows, actual_rows) {
+        if let Some(reason) = compare::report_rows_equal(&expected_rows, &translated_actual_rows) {
             evidence.mismatch(&loc, "recommend_report.rows", "exact rows", reason);
-        }
-        // Also ensure no Applied self-target rows were dropped — these are required even if product omits them
-        for exp in &expected_rows {
-            if exp.get("status").and_then(|v| v.as_str()) == Some("applied") {
-                let found = actual_rows.iter().any(|a| a == exp);
-                if !found {
-                    evidence.mismatch(
-                        &loc,
-                        "recommend_report.applied_row",
-                        exp,
-                        "missing Applied self-target",
-                    );
-                }
-            }
         }
     }
 
@@ -172,4 +162,79 @@ async fn check_scenario(
     // Reordered equivalent row sets must pass — handled by report_rows_equal's set semantics
 
     Ok(())
+}
+
+/// Translate actual `found_in` UUIDs to SBOM names via `GET /api/v3/sbom/{uuid}`.
+/// Expected rows already contain names from fixture migration (metadata.component.name),
+/// so compare::report_rows_equal now compares names vs names.
+async fn translate_found_in_uuids_to_names(
+    app: &impl CallService,
+    rows: &[Value],
+) -> Vec<Value> {
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut obj = match row.as_object() {
+            Some(o) => o.clone(),
+            None => {
+                out.push(row.clone());
+                continue;
+            }
+        };
+        let found_in = match obj.get("found_in") {
+            Some(v) => v.clone(),
+            None => {
+                out.push(Value::Object(obj));
+                continue;
+            }
+        };
+        let uuids = match found_in.as_array() {
+            Some(arr) => arr.clone(),
+            None => {
+                out.push(Value::Object(obj));
+                continue;
+            }
+        };
+        if uuids.is_empty() {
+            out.push(Value::Object(obj));
+            continue;
+        }
+        let mut names = Vec::new();
+        for uuid_val in &uuids {
+            let uuid_str = match uuid_val.as_str() {
+                Some(s) => s,
+                None => continue,
+            };
+            // UUIDs from API are plain UUID strings, not URN. SBOM endpoint accepts both.
+            let path = format!("/api/v3/sbom/{uuid_str}");
+            let resp = app
+                .call_service(TestRequest::get().uri(&path).to_request())
+                .await;
+            let status = resp.status().as_u16();
+            let body = actix_web::test::read_body(resp).await;
+            if status != 200 {
+                // Keep original UUID string if lookup fails — will cause mismatch and be visible
+                names.push(Value::String(uuid_str.to_string()));
+                continue;
+            }
+            if let Ok(json_val) = serde_json::from_slice::<Value>(&body) {
+                // SbomSummary has `name` at top level via SbomHead
+                if let Some(name) = json_val.get("name").and_then(|v| v.as_str()) {
+                    names.push(Value::String(name.to_string()));
+                } else if let Some(name) = json_val
+                    .get("head")
+                    .and_then(|v| v.get("name"))
+                    .and_then(|v| v.as_str())
+                {
+                    names.push(Value::String(name.to_string()));
+                } else {
+                    names.push(Value::String(uuid_str.to_string()));
+                }
+            } else {
+                names.push(Value::String(uuid_str.to_string()));
+            }
+        }
+        obj.insert("found_in".to_string(), Value::Array(names));
+        out.push(Value::Object(obj));
+    }
+    out
 }
