@@ -44,34 +44,7 @@ impl test_context::AsyncTestContext for IsolatedContext {
     }
 }
 
-/// Parse a single TRUSTD_RECOMMEND_PATTERNS entry.
-/// Mirrors `parse_recommend_pattern` in `server/src/profile/api.rs`.
-/// Must compile and have exactly one capture group.
-pub fn parse_recommend_pattern(s: &str) -> Result<Regex, String> {
-    let re = Regex::new(s).map_err(|e| format!("invalid regex pattern {s:?}: {e}"))?;
-    if re.captures_len() != 2 {
-        return Err(format!(
-            "pattern {s:?} must have exactly 1 capture group, found {}",
-            re.captures_len() - 1
-        ));
-    }
-    Ok(re)
-}
-
-/// Parse comma-separated list as trustd does.
-pub fn parse_recommend_patterns(s: &str) -> Result<Vec<Regex>, String> {
-    if s.trim().is_empty() {
-        return Err("TRUSTD_RECOMMEND_PATTERNS is empty".to_string());
-    }
-    let mut out = Vec::new();
-    for part in s.split(',') {
-        if part.is_empty() {
-            return Err("empty recommendation pattern entry".into());
-        }
-        out.push(parse_recommend_pattern(part)?);
-    }
-    Ok(out)
-}
+pub use trustify_common::recommend::{parse_recommend_pattern, parse_recommend_patterns};
 
 /// One scenario's inputs. No caller, database or mutable cache is shared between tests.
 pub struct ScenarioIngest {

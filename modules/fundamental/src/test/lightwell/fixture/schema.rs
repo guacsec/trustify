@@ -301,7 +301,7 @@ pub struct DetailedRemediationReport {
     pub rows: Vec<ReportRow>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct ImpactSummary {
     #[serde(default)]
     pub sboms_with_recommendations: u64,
@@ -309,7 +309,7 @@ pub struct ImpactSummary {
     pub addressable_packages: u64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct ReportRow {
     pub package: String,
     pub version: String,

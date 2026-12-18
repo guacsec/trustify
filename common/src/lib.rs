@@ -16,6 +16,7 @@ pub mod middleware;
 pub mod model;
 pub mod package;
 pub mod purl;
+pub mod recommend;
 pub mod redact;
 pub mod requested_field;
 pub mod reqwest;
