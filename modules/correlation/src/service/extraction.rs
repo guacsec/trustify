@@ -4,7 +4,12 @@ use crate::{
     error::Error,
     extractor::Extractors,
     model::{CurrentAdvisory, ExtractionLag},
-    service::{freshness, processing, tuning::WorkerConfig},
+    service::{
+        freshness,
+        metrics::{WorkType, record_processed},
+        processing,
+        tuning::WorkerConfig,
+    },
 };
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, DbBackend, FromQueryResult, Statement, TransactionTrait,
@@ -118,6 +123,7 @@ pub async fn run_step(
     .await;
     let work = tx.begin().await?;
     let result = extract(&work, extractors, &entity_type, entity_id).await;
+    let succeeded = result.is_ok();
     match result {
         Ok(()) => {
             work.commit().await?;
@@ -148,6 +154,7 @@ pub async fn run_step(
     )
     .await;
     committed?;
+    record_processed(WorkType::Advisory, succeeded);
     Ok(true)
 }
 
