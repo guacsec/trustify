@@ -479,8 +479,18 @@ pub enum Assertion {
 
 /// Complete rows for report_rows_equal; unlike report_has_row, no field is optional.
 /// Supports both old (`recommended` version string) and new (`recommended_purl` full PURL) shapes.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ExactReportAssertionRow {
+    pub recommended: Option<String>,
+    pub recommended_purl: Option<String>,
+    pub status: ReportRowStatus,
+    pub advisory_id: String,
+    pub vulnerabilities: Vec<String>,
+    pub found_in: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RawExactReportAssertionRow {
     #[serde(default)]
     pub recommended: Option<String>,
     #[serde(default)]
@@ -489,6 +499,31 @@ pub struct ExactReportAssertionRow {
     pub advisory_id: String,
     pub vulnerabilities: Vec<String>,
     pub found_in: Vec<String>,
+}
+
+impl<'de> Deserialize<'de> for ExactReportAssertionRow {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = RawExactReportAssertionRow::deserialize(deserializer)?;
+        match (&raw.recommended, &raw.recommended_purl) {
+            (Some(_), Some(_)) => Err(serde::de::Error::custom(
+                "row must have exactly one of recommended or recommended_purl",
+            )),
+            (None, None) => Err(serde::de::Error::custom(
+                "row missing recommended/recommended_purl",
+            )),
+            _ => Ok(Self {
+                recommended: raw.recommended,
+                recommended_purl: raw.recommended_purl,
+                status: raw.status,
+                advisory_id: raw.advisory_id,
+                vulnerabilities: raw.vulnerabilities,
+                found_in: raw.found_in,
+            }),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
