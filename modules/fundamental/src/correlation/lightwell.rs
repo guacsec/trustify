@@ -384,6 +384,7 @@ struct ParentedStatus {
     fixed_versions: Vec<String>,
     scores: Vec<Value>,
     base_score: Value,
+    description: Value,
 }
 
 /// The statuses of one component and CVE in `GET /sbom/{id}/advisory{query}`.
@@ -419,6 +420,7 @@ async fn component_statuses(
                     .unwrap_or_default(),
                 scores: status["scores"].as_array().cloned().unwrap_or_default(),
                 base_score: status["base_score"].clone(),
+                description: status["description"].clone(),
             });
         }
     }
@@ -533,6 +535,166 @@ async fn jackson_lightwell_fixes_stay_with_their_records(
         !related.contains("RHLW-2026-18cc190ee66fb1ed"),
         "{related:?}"
     );
+
+    Ok(())
+}
+
+/// The `(parent advisory, status)` entries of one component and CVE in an SBOM's advisories.
+async fn entries(
+    app: &impl CallService,
+    sbom_id: &str,
+    query: &str,
+    component: &str,
+    cve: &str,
+) -> Vec<(String, String)> {
+    component_statuses(app, sbom_id, query, component, cve)
+        .await
+        .into_iter()
+        .map(|status| (status.advisory, status.status))
+        .collect()
+}
+
+/// The `include_resolved` query.
+const RESOLVED: &str = "?include_resolved=true";
+
+/// Verifies that a finding an installed Lightwell build resolves (CVE-2026-18401 on
+/// 2.17.3.rhlw-00006 and on 00005) is absent from the default affected-only view and, with
+/// `include_resolved=true`, listed once as fixed under the 00005 record the fix is attributed
+/// to, with no native score or description of its own and the CVE's selected base score. The SBOM
+/// list counts no affected finding for it, and in an SBOM that also holds the vulnerable base each
+/// component keeps its own status.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn jackson_resolved_findings_are_fixed_on_request(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given independent upstream evidence, both Lightwell records, and the 00006 and mixed SBOMs
+    ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
+    ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
+    ingest(
+        ctx,
+        JACKSON,
+        &[
+            "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
+            "advisories/RHLW-2026-18cc190ee66fb1ed.json",
+        ],
+    )
+    .await?;
+    let app = caller(ctx).await?;
+    let b00006 = ingest_sbom(ctx, JACKSON, "sbom_2_17_3_rhlw_00006.cdx.json").await?;
+    let mixed = ingest_sbom(ctx, JACKSON, "sbom_mixed_2_17_3_rhlw_00005_00006.cdx.json").await?;
+    let cve = "CVE-2026-18401";
+    let record = "RHLW-2026-7dcb1a44e2edeb0e".to_string();
+    let entry = |advisory: &str, status: &str| (advisory.to_string(), status.to_string());
+
+    // When reading the 00006 build
+    // Then the default view has no entry for the resolved finding
+    let build = "jackson-core-2.17.3-rhlw-00006";
+    assert_eq!(entries(&app, &b00006, "", build, cve).await, vec![]);
+    // And include_resolved lists it once, as fixed under the 00005 record
+    let resolved = component_statuses(&app, &b00006, RESOLVED, build, cve).await;
+    assert_eq!(
+        resolved
+            .iter()
+            .map(|status| (status.advisory.clone(), status.status.clone()))
+            .collect::<Vec<_>>(),
+        vec![(record.clone(), "fixed".to_string())]
+    );
+    // And it keeps the upstream score provenance: no native score or description of its own
+    let fixed = &resolved[0];
+    assert_eq!(fixed.scores, Vec::<Value>::new());
+    assert_eq!(fixed.description, Value::Null);
+    assert_eq!(fixed.fixed_versions, Vec::<String>::new());
+    assert_eq!(
+        fixed.base_score,
+        serde_json::json!({"type": "4.0", "severity": "medium", "score": 6.9})
+    );
+    // And the SBOM list counts no affected finding
+    assert_eq!(sbom_list_count(&app, &b00006).await, 0);
+    assert_eq!(sbom_list_buckets(&app, &b00006).await, buckets([]));
+
+    // When reading the SBOM holding the vulnerable base and both builds
+    // Then the default view shows only the base as affected
+    let base = "jackson-core-2.17.3";
+    let affected_base = vec![
+        entry("GHSA-72hv-8253-57qq", "affected"),
+        entry(&record, "affected"),
+    ];
+    let sorted = |mut entries: Vec<(String, String)>| {
+        entries.sort();
+        entries
+    };
+    assert_eq!(
+        sorted(entries(&app, &mixed, "", base, cve).await),
+        affected_base
+    );
+    for build in [
+        "jackson-core-2.17.3-rhlw-00005",
+        "jackson-core-2.17.3-rhlw-00006",
+    ] {
+        assert_eq!(
+            entries(&app, &mixed, "", build, cve).await,
+            vec![],
+            "{build}"
+        );
+    }
+    // And include_resolved keeps each component's own status
+    assert_eq!(
+        sorted(entries(&app, &mixed, RESOLVED, base, cve).await),
+        affected_base
+    );
+    for build in [
+        "jackson-core-2.17.3-rhlw-00005",
+        "jackson-core-2.17.3-rhlw-00006",
+    ] {
+        assert_eq!(
+            entries(&app, &mixed, RESOLVED, build, cve).await,
+            vec![entry(&record, "fixed")],
+            "{build}"
+        );
+    }
+    // And the SBOM list still counts the base's five findings
+    assert_eq!(sbom_list_count(&app, &mixed).await, 5);
+
+    Ok(())
+}
+
+/// Verifies that Lightwell records without an independent upstream finding create no entry for
+/// CVE-2026-18401 on any Jackson component, in either the default or the include_resolved view.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn jackson_lightwell_alone_creates_no_resolved_finding(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    // Given only the Lightwell records and the SBOM holding the base and both builds
+    ingest(
+        ctx,
+        JACKSON,
+        &[
+            "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
+            "advisories/RHLW-2026-18cc190ee66fb1ed.json",
+        ],
+    )
+    .await?;
+    let app = caller(ctx).await?;
+    let mixed = ingest_sbom(ctx, JACKSON, "sbom_mixed_2_17_3_rhlw_00005_00006.cdx.json").await?;
+
+    // When reading it in both views
+    for query in ["", RESOLVED] {
+        for component in [
+            "jackson-core-2.17.3",
+            "jackson-core-2.17.3-rhlw-00005",
+            "jackson-core-2.17.3-rhlw-00006",
+        ] {
+            // Then no component has an entry for the CVE
+            assert_eq!(
+                entries(&app, &mixed, query, component, "CVE-2026-18401").await,
+                vec![],
+                "{component} {query}"
+            );
+        }
+    }
+    assert_eq!(sbom_list_count(&app, &mixed).await, 0);
 
     Ok(())
 }
