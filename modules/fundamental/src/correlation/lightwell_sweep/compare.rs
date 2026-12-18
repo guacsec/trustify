@@ -277,11 +277,20 @@ fn purl_cves(details: &Value) -> BTreeMap<String, PurlCve> {
     result
 }
 
-/// The affected rows of an SBOM's `GET /sbom/{id}/advisory`.
+/// The affected rows of an SBOM's `GET /sbom/{id}/advisory`, as the SBOM Vulnerabilities tab
+/// builds them (trustify-ui TC-7959 `advisoryToModels`): rows and scores come from upstream
+/// advisories only; a Lightwell record's status adds its fixes to the row of the same CVE, and
+/// never creates a row or acts as a scoring source.
 fn sbom_rows(sbom: &Value) -> BTreeMap<String, SbomRow> {
     let mut result = BTreeMap::<String, SbomRow>::new();
-    for advisory in sbom["advisory"].as_array().into_iter().flatten() {
+    let advisories = sbom["advisory"].as_array().cloned().unwrap_or_default();
+    let (records, upstream): (Vec<_>, Vec<_>) = advisories
+        .iter()
+        .partition(|advisory| is_record(advisory["identifier"].as_str().unwrap_or_default()));
+    // Upstream rows first, so that record fixes find their row whatever the response order.
+    for advisory in upstream.iter().chain(records.iter()) {
         let advisory_id = advisory["identifier"].as_str().unwrap_or_default();
+        let record = is_record(advisory_id);
         for status in advisory["status"].as_array().into_iter().flatten() {
             if status["status"] != "affected" {
                 continue;
@@ -289,6 +298,19 @@ fn sbom_rows(sbom: &Value) -> BTreeMap<String, SbomRow> {
             let Some(cve) = status["identifier"].as_str() else {
                 continue;
             };
+            if record {
+                let Some(row) = result.get_mut(cve) else {
+                    continue;
+                };
+                let fixes = strings(&status["fixed_versions"]);
+                for package in status["packages"].as_array().into_iter().flatten() {
+                    let id = package["id"].as_str().unwrap_or_default();
+                    if let Some(component) = row.components.get_mut(id) {
+                        component.extend(fixes.iter().cloned());
+                    }
+                }
+                continue;
+            }
             let row = result.entry(cve.to_string()).or_default();
             row.per_advisory
                 .entry(advisory_id.to_string())
@@ -2319,6 +2341,59 @@ mod test {
                 "packages.vulnerabilities.status".to_string()
             )]
         );
+    }
+
+    /// Verifies that a Lightwell record's status, in either response order, adds its fixes to the
+    /// upstream row without becoming a scoring source, and creates no row on its own.
+    #[rstest::rstest]
+    #[case::upstream_first(false)]
+    #[case::record_first(true)]
+    fn sbom_rows_keep_records_as_remediation(#[case] record_first: bool) {
+        // Given the Jackson upstream status and its scoreless 00005 record status
+        let status = |scores: Value, fixes: Value| {
+            json!({
+                "identifier": "CVE-2026-18401",
+                "status": "affected",
+                "packages": [{"id": "jackson-core-2.17.3"}],
+                "scores": scores,
+                "fixed_versions": fixes,
+            })
+        };
+        let ghsa = json!({"identifier": "GHSA-72hv-8253-57qq", "status": [status(
+            json!([{"type": "4.0", "value": 6.9, "severity": "medium"}]),
+            json!(["2.18.6", "2.21.1"]),
+        )]});
+        let record = json!({"identifier": "RHLW-2026-7dcb1a44e2edeb0e", "status": [status(
+            json!([]),
+            json!(["2.17.3.rhlw-00005", "2.17.3.rhlw-00006"]),
+        )]});
+        let advisories = if record_first {
+            json!([record, ghsa])
+        } else {
+            json!([ghsa, record])
+        };
+
+        // When building the tab rows
+        let rows = sbom_rows(&json!({"advisory": advisories}));
+
+        // Then one row, scored from the GHSA, lists both upstream and Lightwell fixes
+        let row = &rows["CVE-2026-18401"];
+        assert_eq!(
+            row.per_advisory.keys().collect::<Vec<_>>(),
+            vec!["GHSA-72hv-8253-57qq"]
+        );
+        assert_eq!(ui_tab_severity(row), ("medium".to_string(), Some(6.9)));
+        assert_eq!(
+            row.components["jackson-core-2.17.3"],
+            strings(&json!([
+                "2.17.3.rhlw-00005",
+                "2.17.3.rhlw-00006",
+                "2.18.6",
+                "2.21.1"
+            ]))
+        );
+        // And the record alone makes no row
+        assert!(sbom_rows(&json!({"advisory": [record]})).is_empty());
     }
 
     /// Verifies the release SBOM tab severity rule: the earlier CVSS version wins over a higher

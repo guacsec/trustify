@@ -370,6 +370,167 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     Ok(())
 }
 
+/// One status of `GET /sbom/{id}/advisory` for a component and CVE, with its parent advisory.
+#[derive(Debug)]
+struct ParentedStatus {
+    advisory: String,
+    status: String,
+    fixed_versions: Vec<String>,
+    scores: Vec<Value>,
+    base_score: Value,
+}
+
+/// The statuses of one component and CVE in `GET /sbom/{id}/advisory{query}`.
+async fn component_statuses(
+    app: &impl CallService,
+    sbom_id: &str,
+    query: &str,
+    component: &str,
+    cve: &str,
+) -> Vec<ParentedStatus> {
+    let advisories: Vec<Value> = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/sbom/urn:uuid:{sbom_id}/advisory{query}"))
+                .to_request(),
+        )
+        .await;
+    let mut result = Vec::new();
+    for advisory in &advisories {
+        for status in advisory["status"].as_array().into_iter().flatten() {
+            let on_component = status["packages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|package| package["id"] == component);
+            if status["identifier"] != cve || !on_component {
+                continue;
+            }
+            result.push(ParentedStatus {
+                advisory: advisory["identifier"].as_str().unwrap_or_default().into(),
+                status: status["status"].as_str().unwrap_or_default().into(),
+                fixed_versions: serde_json::from_value(status["fixed_versions"].clone())
+                    .unwrap_or_default(),
+                scores: status["scores"].as_array().cloned().unwrap_or_default(),
+                base_score: status["base_score"].clone(),
+            });
+        }
+    }
+    result
+}
+
+/// Verifies that for jackson-core 2.17.3 and CVE-2026-18401, with and without
+/// `include_resolved`, the upstream fixes 2.18.6 and 2.21.1 stay on the upstream statuses and the
+/// Lightwell builds 00005 and 00006 are listed, in build order, only under the explicitly linked
+/// 00005 record: 00006 carries the fix forward but does not name the CVE, so it gets no status.
+/// The finding is still one affected CVE among five, scored from upstream evidence: the Lightwell
+/// status has no native scores of its own, and its base score is the CVE's selected score.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::active("")]
+#[case::resolved("?include_resolved=true")]
+#[test_log::test(actix_web::test)]
+async fn jackson_lightwell_fixes_stay_with_their_records(
+    ctx: &TrustifyContext,
+    #[case] query: &str,
+) -> anyhow::Result<()> {
+    // Given independent upstream evidence for all five CVEs and both Lightwell records
+    ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
+    ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
+    ingest(
+        ctx,
+        JACKSON,
+        &[
+            "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
+            "advisories/RHLW-2026-18cc190ee66fb1ed.json",
+        ],
+    )
+    .await?;
+    let app = caller(ctx).await?;
+    let base = ingest_sbom(ctx, JACKSON, "sbom_2_17_3.cdx.json").await?;
+
+    // When reading the advisories of the base build
+    let statuses =
+        component_statuses(&app, &base, query, "jackson-core-2.17.3", "CVE-2026-18401").await;
+
+    // Then every status of the CVE is affected
+    assert!(
+        statuses.iter().all(|status| status.status == "affected"),
+        "{statuses:#?}"
+    );
+    // And the fixes are attributed by parent advisory
+    let fixes = |lightwell: bool| {
+        statuses
+            .iter()
+            .filter(|status| status.advisory.starts_with("RHLW-") == lightwell)
+            .flat_map(|status| status.fixed_versions.iter().map(String::as_str))
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(fixes(false), set(["2.18.6", "2.21.1"]), "{statuses:#?}");
+    assert_eq!(
+        fixes(true),
+        set(["2.17.3.rhlw-00005", "2.17.3.rhlw-00006"]),
+        "{statuses:#?}"
+    );
+    // And only the explicitly linked 00005 record lists them, once and in build order
+    let lightwell = statuses
+        .iter()
+        .filter(|status| status.advisory.starts_with("RHLW-"))
+        .map(|status| (status.advisory.as_str(), status.fixed_versions.clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        lightwell,
+        vec![(
+            "RHLW-2026-7dcb1a44e2edeb0e",
+            vec![
+                "2.17.3.rhlw-00005".to_string(),
+                "2.17.3.rhlw-00006".to_string()
+            ]
+        )]
+    );
+    // And the Lightwell status borrows no native vector, while its base score is the CVE's
+    let selected = serde_json::json!({"type": "4.0", "severity": "medium", "score": 6.9});
+    for status in &statuses {
+        assert_eq!(status.base_score, selected, "{}", status.advisory);
+        if status.advisory.starts_with("RHLW-") {
+            assert_eq!(status.scores, Vec::<Value>::new());
+        }
+    }
+    let ghsa = statuses
+        .iter()
+        .find(|status| status.advisory == "GHSA-72hv-8253-57qq")
+        .expect("the upstream GHSA establishes the finding");
+    assert_eq!(
+        ghsa.scores
+            .iter()
+            .map(|score| score["vector"].as_str().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        vec!["CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N"]
+    );
+
+    // And the finding is still one of five affected CVEs, counted once
+    let five = set(JACKSON_FOUR.into_iter().chain([JACKSON_FIFTH]));
+    assert_eq!(sbom_findings(&app, &base).await.cves(), five);
+    assert_eq!(sbom_list_count(&app, &base).await, 5);
+
+    // And the 00006 record has not become an explicit reference of CVE-2026-18401
+    let related = vulnerability_advisories(&app, "CVE-2026-18401")
+        .await
+        .iter()
+        .filter_map(|advisory| advisory["identifier"].as_str().map(ToString::to_string))
+        .collect::<BTreeSet<_>>();
+    assert!(
+        related.contains("RHLW-2026-7dcb1a44e2edeb0e"),
+        "{related:?}"
+    );
+    assert!(
+        !related.contains("RHLW-2026-18cc190ee66fb1ed"),
+        "{related:?}"
+    );
+
+    Ok(())
+}
+
 /// The HTTPClient5 SBOMs, by installed version.
 const HTTPCLIENT5_SBOMS: [(&str, &str); 4] = [
     ("5.6.1", "sbom_5_6_1.cdx.json"),
