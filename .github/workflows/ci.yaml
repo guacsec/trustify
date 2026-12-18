@@ -81,7 +81,7 @@ jobs:
           echo "ImageVersion=$ImageVersion" >> "$GITHUB_OUTPUT"
 
       - name: Restore vcpkg binary cache
-        if: runner.os == 'windows-2025'
+        if: matrix.os == 'windows-2025'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vcpkg-cache
