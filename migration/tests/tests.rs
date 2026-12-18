@@ -1096,3 +1096,56 @@ async fn correlation_node_round_trip(ctx: &TrustifyContext) -> anyhow::Result<()
     );
     Ok(())
 }
+
+#[test_context(TrustifyContext)]
+#[test(tokio::test)]
+async fn purl_status_lookup_backfill_and_sync(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    use sea_orm::{ConnectionTrait, TransactionTrait};
+    use trustify_common::db::sql;
+
+    let migrator = without_backfill(ctx);
+    let steps = since(&migrator, &ctx.db, "m0002990_purl_status_lookup").await?;
+    migrator.down(&ctx.db, Some(steps)).await?;
+    ctx.ingest_document("scenarios/S5_positive_baseline_openssl_el8/vex/CVE-2023-0215.json.xz")
+        .await?;
+    migrator.up(&ctx.db, Some(steps)).await?;
+
+    let check = async |db: &sea_orm::DatabaseTransaction| -> anyhow::Result<i64> {
+        let row = db
+            .query_one_raw(sql(
+                "WITH expected AS (
+                SELECT id, advisory_id, base_purl_id, qualified_purl_id, assertion_context_id,
+                       is_default, vulnerability_id, source_provider FROM purl_status
+             )
+             SELECT count(*) AS total,
+                    count(*) FILTER (WHERE e IS DISTINCT FROM l) AS mismatches
+             FROM expected e FULL JOIN purl_status_lookup l USING (id)",
+                [],
+            ))
+            .await?
+            .unwrap();
+        assert_eq!(row.try_get::<i64>("", "mismatches")?, 0);
+        Ok(row.try_get("", "total")?)
+    };
+    let tx = ctx.db.begin().await?;
+    let count = check(&tx).await?;
+    assert!(count > 0);
+    tx.execute_unprepared(
+        "DELETE FROM remediation_purl_status;
+         UPDATE purl_status SET id = gen_random_uuid(), qualified_purl_id = NULL,
+         is_default = NOT is_default, source_provider = '{\"name\":\"test\"}'::jsonb",
+    )
+    .await?;
+    assert_eq!(check(&tx).await?, count);
+    tx.execute_unprepared("DELETE FROM purl_status").await?;
+    assert_eq!(check(&tx).await?, 0);
+    tx.rollback().await?;
+
+    let tx = ctx.db.begin().await?;
+    assert_eq!(check(&tx).await?, count);
+    tx.execute_unprepared("TRUNCATE purl_status CASCADE")
+        .await?;
+    assert_eq!(check(&tx).await?, 0);
+    tx.rollback().await?;
+    Ok(())
+}

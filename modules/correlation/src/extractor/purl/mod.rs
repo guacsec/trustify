@@ -1649,9 +1649,10 @@ async fn load_stated(
     condition: SimpleExpr,
     connection: &impl ConnectionTrait,
 ) -> Result<StatedRows, Error> {
-    let models = purl_status::Entity::find()
-        .select_only()
-        .column_as(purl_status::Column::Id, "source_id")
+    // Keep the range matching query on purl_status's covering index. Only
+    // expand matched IDs from the compact, package-ordered projection.
+    let (query, values) = Query::select()
+        .expr_as(Expr::col(purl_status::Column::Id), Alias::new("source_id"))
         .columns([
             purl_status::Column::AdvisoryId,
             purl_status::Column::VulnerabilityId,
@@ -1661,11 +1662,17 @@ async fn load_stated(
             purl_status::Column::SourceProvider,
             purl_status::Column::AssertionContextId,
         ])
-        .filter(condition)
-        .into_model::<StatedModel>()
-        .all(connection)
-        .instrument(info_span!("loading stated purl rows"))
-        .await?;
+        .from_as(Alias::new("purl_status_lookup"), purl_status::Entity)
+        .and_where(condition)
+        .build(PostgresQueryBuilder);
+    let models = StatedModel::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        query,
+        values,
+    ))
+    .all(connection)
+    .instrument(info_span!("loading stated purl rows"))
+    .await?;
     if models.is_empty() {
         return Ok(StatedRows::default());
     }
