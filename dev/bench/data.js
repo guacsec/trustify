@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797533042757,
+  "lastUpdate": 1797591481963,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27369,6 +27369,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "distinct": false,
+          "id": "940ab94091ef886a70a7d1bc10911c9a7836f3ae",
+          "message": "feat(correlation): report processed items as OpenTelemetry metric\n\nCount the SBOMs, advisories and verdict computations the correlation\nworkers process in the `correlation_processed` counter, with the type and\noutcome as attributes.\n\nAssisted-by: Claude Code (Claude Opus 5.5)\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-18T09:33:03Z",
+          "tree_id": "700e1707871a782bd690cafec0422c15f28ce1d2",
+          "url": "https://github.com/guacsec/trustify/commit/940ab94091ef886a70a7d1bc10911c9a7836f3ae"
+        },
+        "date": 1797591478971,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
