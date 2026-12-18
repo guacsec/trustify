@@ -467,9 +467,8 @@ async fn lightwell_keeps_upstream_score_provenance(
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> anyhow::Result<()> {
-    // Given independent upstream evidence for all five CVEs
+    // Given the vendored upstream records for all five CVEs
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
-    ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
     let app = caller(ctx).await?;
     let five = set(JACKSON_FOUR.into_iter().chain([JACKSON_FIFTH]));
 
@@ -647,9 +646,8 @@ async fn jackson_lightwell_fixes_stay_with_their_records(
     ctx: &TrustifyContext,
     #[case] query: &str,
 ) -> anyhow::Result<()> {
-    // Given independent upstream evidence for all five CVEs and both Lightwell records
+    // Given the vendored upstream records for all five CVEs and both Lightwell records
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
-    ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
     ingest(
         ctx,
         JACKSON,
@@ -773,9 +771,8 @@ const RESOLVED: &str = "?include_resolved=true";
 async fn jackson_resolved_findings_are_fixed_on_request(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
-    // Given independent upstream evidence, both Lightwell records, and the 00006 and mixed SBOMs
+    // Given the vendored upstream records, both Lightwell records, and the 00006 and mixed SBOMs
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
-    ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
     ingest(
         ctx,
         JACKSON,
@@ -986,7 +983,6 @@ async fn jackson_recommendation_credits_the_naming_record(
     // Given the selected Jackson evidence and the base and 00006 SBOMs
     if !matches!(evidence, RecommendEvidence::LightwellOnly) {
         ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
-        ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
     }
     if !matches!(evidence, RecommendEvidence::UpstreamOnly) {
         ingest(
@@ -2077,13 +2073,12 @@ async fn woodstox_package_views(ctx: &TrustifyContext) -> anyhow::Result<()> {
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn jackson_package_views(ctx: &TrustifyContext) -> anyhow::Result<()> {
-    // Given the upstream records, the derived fifth record, both Lightwell records and the SBOMs
+    // Given the vendored upstream records, both Lightwell records and the SBOMs
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
     ingest(
         ctx,
         JACKSON,
         &[
-            "derived/TRUSTIFY-TEST-2026-68498.osv.json",
             "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
             "advisories/RHLW-2026-18cc190ee66fb1ed.json",
             "sbom_2_17_3.cdx.json",
@@ -2268,13 +2263,12 @@ async fn woodstox_vulnerability_views_and_search(ctx: &TrustifyContext) -> anyho
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn jackson_vulnerability_views(ctx: &TrustifyContext) -> anyhow::Result<()> {
-    // Given the upstream records, the derived fifth record, both Lightwell records and the SBOMs
+    // Given the vendored upstream records, both Lightwell records and the SBOMs
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
     ingest(
         ctx,
         JACKSON,
         &[
-            "derived/TRUSTIFY-TEST-2026-68498.osv.json",
             "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
             "advisories/RHLW-2026-18cc190ee66fb1ed.json",
         ],
@@ -2381,9 +2375,8 @@ fn statuses<'a>(
 async fn jackson_related_sboms_list_lightwell_resolutions_as_fixed(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
-    // Given the upstream records, the derived fifth record, and the base and mixed SBOMs
+    // Given the vendored upstream records, and the base and mixed SBOMs
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
-    ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
     let app = caller(ctx).await?;
     let base = format!(
         "urn:uuid:{}",
@@ -3123,13 +3116,12 @@ async fn analyze_v2(
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn jackson_analyze(ctx: &TrustifyContext) -> anyhow::Result<()> {
-    // Given the upstream records, the derived fifth record and both Lightwell records
+    // Given the vendored upstream records and both Lightwell records
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
     ingest(
         ctx,
         JACKSON,
         &[
-            "derived/TRUSTIFY-TEST-2026-68498.osv.json",
             "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
             "advisories/RHLW-2026-18cc190ee66fb1ed.json",
         ],
