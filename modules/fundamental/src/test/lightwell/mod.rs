@@ -369,15 +369,16 @@ fn lightwell_registration_manifest_guard() -> anyhow::Result<()> {
         }
     }
 
-    // Remaining 7 profiles + encoded — each should have 15 (encoded has 1)
+    // Remaining 7 profiles + encoded — each should have 16 (encoded has 1)
+    let n = SCENARIO_REGISTRY.len();
     let profiles = [
-        ("sbom_list", 15usize),
-        ("purl_details", 15),
-        ("vulnerability_details", 15),
-        ("sbom_packages", 15),
-        ("purl_list", 15),
-        ("recommend", 15),
-        ("recommend_report", 15),
+        ("sbom_list", n),
+        ("purl_details", n),
+        ("vulnerability_details", n),
+        ("sbom_packages", n),
+        ("purl_list", n),
+        ("recommend", n),
+        ("recommend_report", n),
         ("purl_details_encoded", 1),
     ];
     for (profile, expected) in profiles {
@@ -410,7 +411,7 @@ fn lightwell_registration_manifest_guard() -> anyhow::Result<()> {
         }
     }
 
-    // Total registry: 135 +1 =136 planned endpoint entries per §3 — guard against silent deletion
+    // Total registry: 144 +1 =145 planned endpoint entries per §3 — guard against silent deletion
     let total: usize = profiles.iter().map(|(_, n)| n).sum::<usize>()
         + Profile::ALL.len() * SCENARIO_REGISTRY.len();
     // Only count endpoint profiles, not guards/fixture tests which also start with lightwell_

@@ -4,7 +4,6 @@
 use std::str::FromStr;
 
 use actix_web::test::TestRequest;
-use serde::Deserialize;
 use trustify_common::purl::Purl;
 use trustify_test_context::{TrustifyContext, call::CallService};
 
@@ -13,26 +12,6 @@ use crate::test::lightwell::{
     setup::{caller_with_patterns, ingest_scenario},
 };
 
-#[allow(dead_code)]
-#[derive(Debug, Deserialize)]
-struct RecommendResponse {
-    #[serde(default)]
-    items: Vec<RecommendItem>,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Deserialize)]
-struct RecommendItem {
-    #[serde(default)]
-    purl: Option<String>,
-    #[serde(default)]
-    recommended: Option<String>,
-    #[serde(default)]
-    cves: Vec<String>,
-    #[serde(default)]
-    status: Option<String>,
-}
-
 pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
     let mut evidence = EvidenceCollector::new(
         format!("lightwell::recommend::{scenario}"),
@@ -40,7 +19,7 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "recommend",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result 
+    if let Err(e) = &result
         && !evidence.has_failures() {
             evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
         }
@@ -107,7 +86,9 @@ async fn check_scenario(
         return Ok(());
     }
 
-    let parsed: Result<RecommendResponse, _> = serde_json::from_slice(&resp_body);
+    // Deserialize the real wire type: { recommendations: { inputPurl: [ { package, vulnerabilities } ] } }
+    let parsed: Result<crate::purl::model::RecommendResponse, _> =
+        serde_json::from_slice(&resp_body);
     let resp = match parsed {
         Ok(r) => r,
         Err(e) => {
@@ -124,57 +105,156 @@ async fn check_scenario(
         }
     };
 
-    // Exact recommendation entries check — no missing/extra, no withdrawn or cross-base offers
-    // We compare count and identity; full CVE set comparison is advisory-specific
-    // Fixture detailed packages contain recommend rows — validate against them where present
-    let mut expected_count = 0usize;
-    for pkg in inputs.detailed.packages.values() {
-        for rec in pkg.values() {
-            expected_count += rec.recommend.len();
-        }
-    }
-    // If fixture has recommendations, endpoint should return them; if empty, should be empty per recommend_empty
-    if expected_count == 0 && !resp.items.is_empty() {
-        evidence.mismatch(
-            &loc,
-            "recommend.unexpected",
-            "empty",
-            format!("got {} items", resp.items.len()),
-        );
-    }
-    // For non-empty, ensure no duplicates and no missing — we check via qualified identity
-    let mut seen = std::collections::BTreeSet::new();
-    for item in &resp.items {
-        if let Some(p) = &item.purl {
-            if !seen.insert(p.clone()) {
-                evidence.mismatch(&loc, "recommend.duplicate", "unique purl", p);
+    // Build expected map: input qualified PURL -> { target PURL (without qualifiers) -> set<Fixed CVE> }
+    for input_purl_str in &request_purls {
+        let input_purl = match Purl::from_str(input_purl_str) {
+            Ok(p) => p,
+            Err(e) => {
+                let mut l = evidence.finding(FindingClass::FixtureError, path, "");
+                l.qualified_purl = Some(input_purl_str.clone());
+                evidence.mismatch(&l, "recommend.input_parse", "valid purl", format!("{e}"));
+                continue;
             }
-            // Withdrawn versions must never be recommended per §6 — check fixture withdrawn list
-            for case in &inputs.detailed.cases {
-                for assertion in &case.assertions {
-                    if let crate::test::lightwell::fixture::Assertion::NeverOffered {
-                        build, ..
-                    } = assertion
-                        && p.contains(build) {
-                            evidence.mismatch(&loc, "recommend.never_offered", "absent", p);
-                        }
+        };
+        let version = match &input_purl.version {
+            Some(v) => v.clone(),
+            None => {
+                let mut l = evidence.finding(FindingClass::FixtureError, path, "");
+                l.qualified_purl = Some(input_purl_str.clone());
+                evidence.mismatch(&l, "recommend.input_version", "present", "absent");
+                continue;
+            }
+        };
+        // Base purl without version/qualifiers: pkg:type[/namespace]/name
+        let base_purl = {
+            let ns = input_purl.namespace.as_deref().map(|ns| format!("{ns}/")).unwrap_or_default();
+            format!("pkg:{}/{}{}", input_purl.ty, ns, input_purl.name)
+        };
+
+        // Expected targets for this input from detailed fixture
+        let mut expected_targets: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+            std::collections::BTreeMap::new();
+        if let Some(versions) = inputs.detailed.packages.get(&base_purl)
+            && let Some(pkg) = versions.get(&version) {
+                for row in &pkg.recommend {
+                    // Target purl without qualifiers, as the service serializes it
+                    let target_purl = Purl {
+                        ty: input_purl.ty.clone(),
+                        namespace: input_purl.namespace.clone(),
+                        name: input_purl.name.clone(),
+                        version: Some(row.version.clone()),
+                        qualifiers: Default::default(),
+                    }
+                    .to_string();
+                    let fixed_set = expected_targets.entry(target_purl).or_default();
+                    // DetailedRecommendRow stores Fixed CVE ids in `fixed` (alias "Fixed") or `fixes`
+                    for cve in row.fixed.iter().chain(row.fixes.iter()) {
+                        fixed_set.insert(cve.clone());
+                    }
                 }
             }
-        }
-        // Carried CVE identities/statuses — validate recommendation endpoint's own CVE list separately per §5
-        // We do not import report values into recommend test — keep separate per §5
-    }
 
-    // Cross-base offers must not appear — each recommendation's target must share base version per pattern
-    for item in &resp.items {
-        if let (Some(src), Some(dst)) = (&item.purl, &item.recommended) {
-            // Basic check: recommended should contain base derived via recommend pattern
-            // We use the pattern's capture group to verify base extraction — if pattern is ^(.+)[.+-]rhlw...
-            // For now, ensure recommended is non-empty and not equal to source when status is recommended
-            if dst.is_empty() {
-                evidence.mismatch(&loc, "recommend.target", "non-empty", "empty");
+        let mut loc_input = evidence.finding(FindingClass::ValueMismatch, path, "");
+        loc_input.qualified_purl = Some(input_purl_str.clone());
+        loc_input.response_status = Some(status);
+
+        // Actual targets for this input
+        let actual_entries = resp.recommendations.get(input_purl_str);
+        // If input had no version entry in fixture, expected_targets will be empty; actual should also be empty
+        match actual_entries {
+            None => {
+                if !expected_targets.is_empty() {
+                    evidence.mismatch(
+                        &loc_input,
+                        "recommend.missing_input_key",
+                        format!("{} targets", expected_targets.len()),
+                        "absent from response map",
+                    );
+                }
+                continue;
             }
-            let _ = src; // keep for future base-check via shared helper
+            Some(entries) => {
+                // Detect empty response for non-empty expectation
+                if expected_targets.is_empty() && !entries.is_empty() {
+                    evidence.mismatch(
+                        &loc_input,
+                        "recommend.unexpected",
+                        "empty",
+                        format!("got {} targets", entries.len()),
+                    );
+                }
+                if !expected_targets.is_empty() && entries.is_empty() {
+                    evidence.mismatch(
+                        &loc_input,
+                        "recommend.empty_for_nonempty",
+                        format!("{} targets", expected_targets.len()),
+                        "empty",
+                    );
+                }
+
+                // Build actual map: target -> Fixed CVE set
+                let mut actual_targets: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+                    std::collections::BTreeMap::new();
+                let mut seen_targets = std::collections::BTreeSet::new();
+                for entry in entries {
+                    if !seen_targets.insert(entry.package.clone()) {
+                        evidence.mismatch(&loc_input, "recommend.duplicate", "unique target", &entry.package);
+                    }
+                    // Withdrawn versions must never be recommended per §6
+                    for case in &inputs.detailed.cases {
+                        for assertion in &case.assertions {
+                            if let crate::test::lightwell::fixture::Assertion::NeverOffered { build, .. } = assertion
+                                && entry.package.contains(build) {
+                                    evidence.mismatch(&loc_input, "recommend.never_offered", "absent", &entry.package);
+                                }
+                        }
+                    }
+                    let fixed_set = actual_targets.entry(entry.package.clone()).or_default();
+                    for vuln in &entry.vulnerabilities {
+                        if matches!(vuln.status, Some(crate::purl::model::VexStatus::Fixed)) {
+                            fixed_set.insert(vuln.id.clone());
+                        }
+                    }
+                }
+
+                // Compare target keys first
+                let expected_keys: std::collections::BTreeSet<_> = expected_targets.keys().cloned().collect();
+                let actual_keys: std::collections::BTreeSet<_> = actual_targets.keys().cloned().collect();
+                if expected_keys != actual_keys {
+                    evidence.mismatch(
+                        &loc_input,
+                        "recommend.targets",
+                        format!("{expected_keys:?}"),
+                        format!("{actual_keys:?}"),
+                    );
+                }
+
+                // Compare CVE sets per target
+                for (target, expected_cves) in &expected_targets {
+                    match actual_targets.get(target) {
+                        None => {
+                            // Already reported as key mismatch, but add explicit per-target
+                            evidence.mismatch(
+                                &loc_input,
+                                "recommend.missing_target",
+                                target,
+                                "absent",
+                            );
+                        }
+                        Some(actual_cves) => {
+                            if expected_cves != actual_cves {
+                                evidence.mismatch(
+                                    &loc_input,
+                                    "recommend.cves",
+                                    format!("for {target}: {expected_cves:?}"),
+                                    format!("{actual_cves:?}"),
+                                );
+                            }
+                        }
+                    }
+                }
+                // Extra actual targets already covered by key mismatch
+            }
         }
     }
 

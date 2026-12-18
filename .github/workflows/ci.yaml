@@ -127,7 +127,9 @@ jobs:
 
       - name: Test
         if: steps.filter.outputs.non_md_changes == 'true'
-        run: cargo nextest run --all-features -E 'not test(lightwell_) and not test(=m0002010::performance)' --profile ci
+        run: >-
+          cargo nextest run --all-features --profile ci
+          -E 'not test(/test::lightwell::lightwell_[^:]+::case_/) and not test(=m0002010::performance)'
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" # for embedded postgresql
           RUST_LOG: info,sqlx=error,sea_orm=error

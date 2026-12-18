@@ -58,6 +58,13 @@ fn validate_contract(
         detailed.sboms.keys().collect::<Vec<_>>()
     );
     // Equality above also guarantees nonempty detailed manifests and SBOMs.
+    let dir = trustify_test_context::absolute("scenarios")?.join(scenario);
+    for file in compact.advisories.iter().chain(compact.sboms.keys()) {
+        ensure!(
+            dir.join(file).is_file(),
+            "{scenario}: missing manifest input {file}"
+        );
+    }
     for (sbom, components) in &compact.sboms {
         ensure!(
             !components.is_empty(),
