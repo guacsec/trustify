@@ -167,12 +167,24 @@ async fn drain_extraction(
     db: &ReadWrite,
     config: &WorkerConfig,
 ) -> Result<CorrelationRound, CorrelationServiceError> {
+    let database: &Database = db;
+    let connection = &**database;
+    let pool_size = connection
+        .get_postgres_connection_pool()
+        .options()
+        .get_max_connections() as usize;
+    // Leave a pool connection for detail writes and progress updates while workers
+    // hold extraction transactions.
+    let concurrency = config.workers.get().min(pool_size - 1);
     let mut workers = JoinSet::new();
-    for _ in 0..config.workers.get() {
+    for _ in 0..concurrency {
         let db = db.clone();
+        let connection = connection.clone();
         let config = config.clone();
         workers.spawn(async move {
-            let extractors = Extractors::default().with_match_batch(config.match_batch);
+            let extractors = Extractors::default()
+                .with_match_batch(config.match_batch)
+                .with_detail_connection(connection);
             let mut events = 0u64;
             loop {
                 // Advisories are extracted from the ingestion queue, SBOMs by refresh jobs.
