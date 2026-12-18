@@ -227,6 +227,8 @@ fn check_statuses_and_scores(
     findings: &[MatchedFinding<'_>],
     sources: &SourceVectors,
 ) {
+    // Severity and status derive from the selected score via rule B: highest CVSS version, then highest score.
+    // If counts/scores diverge, the root cause may be the existing high-version/high-cvss selection bug in the application.
     for finding in findings {
         let MatchedFinding {
             advisory,
