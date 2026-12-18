@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:1_5_17-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-logback-classic-1_5_17",
+      "type": "application",
+      "name": "logback-classic-1_5_17",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "logback-classic-1_5_17",
+      "type": "library",
+      "name": "logback-classic",
+      "version": "1.5.17",
+      "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.17"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-logback-classic-1_5_17",
+      "dependsOn": [
+        "logback-classic-1_5_17"
+      ]
+    }
+  ]
+}

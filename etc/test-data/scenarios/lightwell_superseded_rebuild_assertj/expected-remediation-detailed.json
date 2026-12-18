@@ -1,0 +1,268 @@
+{
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = distinct CVEs of its recommended rows when recommended rows exist, otherwise distinct CVEs of its applied rows when applied rows exist, otherwise []; unremediated_cves = its affected CVEs not in its recommended rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "policy": "remediation-only",
+  "advisories": [
+    "advisories/CVE-2026-24400.cve.json",
+    "advisories/GHSA-rqfh-9r24-8c9r.json",
+    "advisories/RHLW-2026-6c476562c22a0e5c.json",
+    "advisories/RHLW-2026-e6ec7dddaa32b002.json"
+  ],
+  "inputs": {
+    "lightwell_advisories": [
+      {
+        "id": "RHLW-2026-e6ec7dddaa32b002",
+        "file": "advisories/RHLW-2026-e6ec7dddaa32b002.json",
+        "purl": "pkg:maven/org.assertj/assertj-core",
+        "backport_base_version": "3.24.2",
+        "remediated_version": "3.24.2.rhlw-00001",
+        "cves": ["CVE-2026-24400"]
+      },
+      {
+        "id": "RHLW-2026-6c476562c22a0e5c",
+        "file": "advisories/RHLW-2026-6c476562c22a0e5c.json",
+        "purl": "pkg:maven/org.assertj/assertj-core",
+        "backport_base_version": "3.24.2",
+        "remediated_version": "3.24.2.rhlw-00002",
+        "cves": ["CVE-2026-24400"]
+      }
+    ],
+    "upstream": [
+      {
+        "cve": "CVE-2026-24400",
+        "package": "pkg:maven/org.assertj/assertj-core",
+        "affected_ranges": ["[1.4.0, 3.27.7)"],
+        "fixed_in": ["3.27.7"],
+        "files": ["advisories/CVE-2026-24400.cve.json","advisories/GHSA-rqfh-9r24-8c9r.json"]
+      }
+    ],
+    "note": "Input data read from the advisory files, kept so the JSON is self-contained. Not an expectation."
+  },
+  "version_order": {
+    "pkg:maven/org.assertj/assertj-core": {
+      "scheme": "maven",
+      "ascending": ["3.24.1","3.24.2","3.24.2.rhlw-00001","3.24.2.rhlw-00002","3.25.0"]
+    }
+  },
+  "sboms": {
+    "sbom_3_24_1.cdx.json": {
+      "sbom_list": {"high":1},
+      "vulnerabilities_tab": {
+        "donut": {"high":1},
+        "rows": [
+          {
+            "id": "CVE-2026-24400",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-24400",
+            "sources": ["GHSA-rqfh-9r24-8c9r"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"assertj-core-3_24_1":{"upstream":["3.27.7"]}}
+          }
+        ]
+      },
+      "components": {
+        "assertj-core-3_24_1": {"package":"pkg:maven/org.assertj/assertj-core","version":"3.24.1"}
+      }
+    },
+    "sbom_3_24_2.cdx.json": {
+      "sbom_list": {"high":1},
+      "vulnerabilities_tab": {
+        "donut": {"high":1},
+        "rows": [
+          {
+            "id": "CVE-2026-24400",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-24400",
+            "sources": ["GHSA-rqfh-9r24-8c9r"],
+            "lightwell_remediation": ["RHLW-2026-6c476562c22a0e5c","RHLW-2026-e6ec7dddaa32b002"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "assertj-core-3_24_2": {"vendor":["3.24.2.rhlw-00001","3.24.2.rhlw-00002"],"upstream":["3.27.7"]}
+            }
+          }
+        ]
+      },
+      "components": {
+        "assertj-core-3_24_2": {"package":"pkg:maven/org.assertj/assertj-core","version":"3.24.2"}
+      }
+    },
+    "sbom_3_24_2_rhlw_00001.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "assertj-core-3_24_2_rhlw_00001": {"package":"pkg:maven/org.assertj/assertj-core","version":"3.24.2.rhlw-00001"}
+      }
+    },
+    "sbom_3_24_2_rhlw_00002.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "assertj-core-3_24_2_rhlw_00002": {"package":"pkg:maven/org.assertj/assertj-core","version":"3.24.2.rhlw-00002"}
+      }
+    },
+    "sbom_3_25_0.cdx.json": {
+      "sbom_list": {"high":1},
+      "vulnerabilities_tab": {
+        "donut": {"high":1},
+        "rows": [
+          {
+            "id": "CVE-2026-24400",
+            "severity": "high",
+            "score": 8.2,
+            "version": "4.0",
+            "from": "CVE-2026-24400",
+            "sources": ["GHSA-rqfh-9r24-8c9r"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"assertj-core-3_25_0":{"upstream":["3.27.7"]}}
+          }
+        ]
+      },
+      "components": {
+        "assertj-core-3_25_0": {"package":"pkg:maven/org.assertj/assertj-core","version":"3.25.0"}
+      }
+    }
+  },
+  "packages": {
+    "pkg:maven/org.assertj/assertj-core": {
+      "3.24.1": {
+        "purpose": "Below the base: Not a base: status and fixes from upstream only, no Lightwell build",
+        "vulnerabilities": {"CVE-2026-24400":{"status":"affected","upstream_fixed":["3.27.7"]}},
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2026-24400","severity":"high","score":8.2,"upstream":["3.27.7"]}],
+        "recommend": []
+      },
+      "3.24.2": {
+        "purpose": "Base: offered `3.24.2.rhlw-00001` and `00002`; report row `00001` (lowest build that fixes the CVE)",
+        "vulnerabilities": {
+          "CVE-2026-24400": {"status":"affected","lw_fixed":["3.24.2.rhlw-00001","3.24.2.rhlw-00002"],"upstream_fixed":["3.27.7"]}
+        },
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2026-24400","severity":"high","score":8.2,"vendor":["3.24.2.rhlw-00001","3.24.2.rhlw-00002"],"upstream":["3.27.7"]}],
+        "recommend": [{"version":"3.24.2.rhlw-00001","Fixed":["CVE-2026-24400"]}]
+      },
+      "3.24.2.rhlw-00001": {
+        "purpose": "First build: Applied, no further recommendation",
+        "vulnerabilities": {"CVE-2026-24400":{"status":"fixed","display":"Applied"}},
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": [{"version":"3.24.2.rhlw-00001","Fixed":["CVE-2026-24400"]}]
+      },
+      "3.24.2.rhlw-00002": {
+        "purpose": "Rebuild: Applied",
+        "vulnerabilities": {"CVE-2026-24400":{"status":"fixed","display":"Applied"}},
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": [{"version":"3.24.2.rhlw-00002","Fixed":["CVE-2026-24400"]}]
+      },
+      "3.25.0": {
+        "purpose": "Above the base, below the upstream fix `3.27.7`: Not a base: status and fixes from upstream only, no Lightwell build",
+        "vulnerabilities": {"CVE-2026-24400":{"status":"affected","upstream_fixed":["3.27.7"]}},
+        "package_list": {"vulnerabilities":{"high":1},"remediations":1},
+        "package_details": [{"id":"CVE-2026-24400","severity":"high","score":8.2,"upstream":["3.27.7"]}],
+        "recommend": []
+      }
+    }
+  },
+  "vulnerabilities": {
+    "CVE-2026-24400": {
+      "scores": {
+        "selected": {"advisory":"CVE-2026-24400","version":"4.0"},
+        "by_advisory": {
+          "CVE-2026-24400": [{"score":8.2,"version":"4.0","severity":"high"}],
+          "GHSA-rqfh-9r24-8c9r": [{"score":8.2,"version":"4.0","severity":"high"}]
+        }
+      },
+      "severity": "high",
+      "related_advisories": {
+        "upstream": [{"id":"CVE-2026-24400","type":"cve"},{"id":"GHSA-rqfh-9r24-8c9r","type":"osv"}],
+        "remediation": ["RHLW-2026-6c476562c22a0e5c","RHLW-2026-e6ec7dddaa32b002"]
+      },
+      "related_sboms": [
+        {"sbom":"sbom_3_24_1.cdx.json","status":"affected","components":["assertj-core-3_24_1"]},
+        {"sbom":"sbom_3_24_2.cdx.json","status":"affected","components":["assertj-core-3_24_2"]},
+        {"sbom":"sbom_3_24_2_rhlw_00001.cdx.json","status":"fixed","components":["assertj-core-3_24_2_rhlw_00001"]},
+        {"sbom":"sbom_3_24_2_rhlw_00002.cdx.json","status":"fixed","components":["assertj-core-3_24_2_rhlw_00002"]},
+        {"sbom":"sbom_3_25_0.cdx.json","status":"affected","components":["assertj-core-3_25_0"]}
+      ]
+    }
+  },
+  "remediation_report": {
+    "impact_summary": {"sboms_with_recommendations":1,"addressable_packages":1},
+    "rows": [
+      {
+        "purl": "pkg:maven/org.assertj/assertj-core@3.24.2",
+        "recommended_purl": "pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001",
+        "status": "recommended",
+        "advisory_id": "RHLW-2026-e6ec7dddaa32b002",
+        "vulnerabilities": ["CVE-2026-24400"],
+        "found_in": ["assertj-core-3_24_2"]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "report-under-lowest-build",
+      "title": "Report under the lowest build",
+      "text": "`3.24.2` → `lw_fixed: [3.24.2.rhlw-00001, 3.24.2.rhlw-00002]`; report row `3.24.2.rhlw-00001` for CVE-2026-24400, advisory `RHLW-2026-e6ec7dddaa32b002`, not `00002`.",
+      "covers": ["3.24.2"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.assertj/assertj-core@3.24.2",
+          "cve": "CVE-2026-24400",
+          "expect": {"status":"affected","lw_fixed":["3.24.2.rhlw-00001","3.24.2.rhlw-00002"]},
+          "why": "Both rebuilds offered, lowest first."
+        },
+        {
+          "kind": "report_has_row",
+          "purl": "pkg:maven/org.assertj/assertj-core@3.24.2",
+          "row": {"recommended":"3.24.2.rhlw-00001","advisory_id":"RHLW-2026-e6ec7dddaa32b002","vulnerabilities":["CVE-2026-24400"]},
+          "why": "Report row under the lowest build."
+        },
+        {"kind":"not_recommended","build":"3.24.2.rhlw-00002","why":"Not 00002."}
+      ]
+    },
+    {
+      "id": "no-upgrade-between-rebuilds",
+      "title": "No upgrade between rebuilds",
+      "text": "`3.24.2.rhlw-00001` already carries the CVE, so the report is `applied` and `00002` is not suggested.",
+      "covers": ["3.24.2.rhlw-00001"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001",
+          "cve": "CVE-2026-24400",
+          "expect": {"status":"fixed","display":"Applied"},
+          "why": "Already carries the CVE."
+        },
+        {"kind":"report_status","purls":["pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001"],"status":"applied","why":"Report applied."},
+        {"kind":"not_recommended","build":"3.24.2.rhlw-00002","why":"00002 is not suggested."}
+      ]
+    },
+    {
+      "id": "not-a-base",
+      "title": "Not a base",
+      "text": "`3.24.1` and `3.25.0` are affected with only the upstream fix `3.27.7`.",
+      "covers": ["3.24.1","3.25.0"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purls": ["pkg:maven/org.assertj/assertj-core@3.24.1","pkg:maven/org.assertj/assertj-core@3.25.0"],
+          "cve": "CVE-2026-24400",
+          "expect": {"status":"affected","upstream_fixed":["3.27.7"]},
+          "why": "Upstream fix only."
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Decisions export note: the base `3.24.2` is used for the advisory, and the `00001` advisory is expected to list the fixed CVEs. Here both advisories already name CVE-2026-24400."
+  ],
+  "callouts": []
+}

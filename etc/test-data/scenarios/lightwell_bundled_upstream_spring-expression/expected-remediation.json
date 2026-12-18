@@ -1,0 +1,1434 @@
+{
+  "policy": "remediation-only",
+  "advisories": [
+    "advisories/CVE-2022-22950.cve.json",
+    "advisories/CVE-2023-20861.cve.json",
+    "advisories/CVE-2023-20863.cve.json",
+    "advisories/CVE-2024-38808.cve.json",
+    "advisories/CVE-2026-41852.cve.json",
+    "advisories/GHSA-558x-2xjg-6232.json",
+    "advisories/GHSA-564r-hj7v-mcr5.json",
+    "advisories/GHSA-9cmq-m9j5-mvww.json",
+    "advisories/GHSA-9f52-rjqv-25qv.json",
+    "advisories/GHSA-wxqc-pxw9-g2p8.json",
+    "advisories/RHLW-2026-25544e781d50b856.json"
+  ],
+  "sboms": {
+    "sbom_5_3_17.cdx.json": {
+      "spring-expression-5_3_17": {
+        "purl": "pkg:maven/org.springframework/spring-expression@5.3.17",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2023-20861",
+            "CVE-2023-20863",
+            "CVE-2024-38808",
+            "CVE-2026-41852"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-20861": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "5.2.23.RELEASE",
+              "5.3.26",
+              "6.0.7"
+            ]
+          },
+          "CVE-2023-20863": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "5.2.24.RELEASE",
+              "5.3.27",
+              "6.0.8"
+            ]
+          },
+          "CVE-2024-38808": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "5.3.39"
+            ]
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_5_3_18.cdx.json": {
+      "spring-expression-5_3_18": {
+        "purl": "pkg:maven/org.springframework/spring-expression@5.3.18",
+        "remediation_report": {
+          "status": "recommended",
+          "fixed_version": "5.3.18.rhlw-00010",
+          "remediated_cves": [
+            "CVE-2023-20861",
+            "CVE-2023-20863",
+            "CVE-2024-38808"
+          ],
+          "unremediated_cves": [
+            "CVE-2026-41852"
+          ],
+          "recommendations": [
+            {
+              "version": "5.3.18.rhlw-00010",
+              "fixes": [
+                "CVE-2023-20861",
+                "CVE-2023-20863",
+                "CVE-2024-38808"
+              ],
+              "carries": [
+                "CVE-2023-20861",
+                "CVE-2023-20863",
+                "CVE-2024-38808"
+              ]
+            }
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-20861": {
+            "status": "affected",
+            "lw_fixed": [
+              "5.3.18.rhlw-00010"
+            ],
+            "upstream_fixed": [
+              "5.2.23.RELEASE",
+              "5.3.26",
+              "6.0.7"
+            ]
+          },
+          "CVE-2023-20863": {
+            "status": "affected",
+            "lw_fixed": [
+              "5.3.18.rhlw-00010"
+            ],
+            "upstream_fixed": [
+              "5.2.24.RELEASE",
+              "5.3.27",
+              "6.0.8"
+            ]
+          },
+          "CVE-2024-38808": {
+            "status": "affected",
+            "lw_fixed": [
+              "5.3.18.rhlw-00010"
+            ],
+            "upstream_fixed": [
+              "5.3.39"
+            ]
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_5_3_18_rhlw_00010.cdx.json": {
+      "spring-expression-5_3_18_rhlw_00010": {
+        "purl": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2026-41852"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-20861": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2023-20863": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2024-38808": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Applied"
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
+            ]
+          }
+        }
+      }
+    },
+    "sbom_5_3_19.cdx.json": {
+      "spring-expression-5_3_19": {
+        "purl": "pkg:maven/org.springframework/spring-expression@5.3.19",
+        "remediation_report": {
+          "status": "none",
+          "remediated_cves": [],
+          "unremediated_cves": [
+            "CVE-2023-20861",
+            "CVE-2023-20863",
+            "CVE-2024-38808",
+            "CVE-2026-41852"
+          ]
+        },
+        "vulnerabilities": {
+          "CVE-2022-22950": {
+            "status": "fixed",
+            "lw_fixed": [],
+            "upstream_fixed": [],
+            "display": "Fixed (upstream)"
+          },
+          "CVE-2023-20861": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "5.2.23.RELEASE",
+              "5.3.26",
+              "6.0.7"
+            ]
+          },
+          "CVE-2023-20863": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "5.2.24.RELEASE",
+              "5.3.27",
+              "6.0.8"
+            ]
+          },
+          "CVE-2024-38808": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "5.3.39"
+            ]
+          },
+          "CVE-2026-41852": {
+            "status": "affected",
+            "lw_fixed": [],
+            "upstream_fixed": [
+              "6.2.19",
+              "7.0.8"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "scores": {
+    "CVE-2022-22950": {
+      "base_score": null,
+      "by_advisory": {
+        "GHSA-558x-2xjg-6232": [
+          {
+            "score": 6.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    "CVE-2023-20861": {
+      "base_score": null,
+      "by_advisory": {
+        "GHSA-564r-hj7v-mcr5": [
+          {
+            "score": 6.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    "CVE-2023-20863": {
+      "base_score": {
+        "score": 6.5,
+        "severity": "medium",
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "by_advisory": {
+        "CVE-2023-20863": [
+          {
+            "score": 6.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "medium"
+          }
+        ],
+        "GHSA-wxqc-pxw9-g2p8": [
+          {
+            "score": 7.5,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    "CVE-2024-38808": {
+      "base_score": {
+        "score": 4.3,
+        "severity": "medium",
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:L"
+      },
+      "by_advisory": {
+        "CVE-2024-38808": [
+          {
+            "score": 4.3,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:L",
+            "severity": "medium"
+          }
+        ],
+        "GHSA-9cmq-m9j5-mvww": [
+          {
+            "score": 4.3,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:L",
+            "severity": "medium"
+          },
+          {
+            "score": 5.1,
+            "version": "4.0",
+            "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    "CVE-2026-41852": {
+      "base_score": {
+        "score": 3.7,
+        "severity": "low",
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L"
+      },
+      "by_advisory": {
+        "CVE-2026-41852": [
+          {
+            "score": 3.7,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L",
+            "severity": "low"
+          }
+        ],
+        "GHSA-9f52-rjqv-25qv": [
+          {
+            "score": 3.7,
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L",
+            "severity": "low"
+          }
+        ]
+      }
+    }
+  },
+  "pages": {
+    "sbom_list": {
+      "sbom_5_3_17.cdx.json": {
+        "critical": 0,
+        "high": 1,
+        "medium": 2,
+        "low": 1,
+        "none": 0,
+        "unknown": 0,
+        "total": 4
+      },
+      "sbom_5_3_18.cdx.json": {
+        "critical": 0,
+        "high": 1,
+        "medium": 2,
+        "low": 1,
+        "none": 0,
+        "unknown": 0,
+        "total": 4
+      },
+      "sbom_5_3_18_rhlw_00010.cdx.json": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 1,
+        "none": 0,
+        "unknown": 0,
+        "total": 1
+      },
+      "sbom_5_3_19.cdx.json": {
+        "critical": 0,
+        "high": 1,
+        "medium": 2,
+        "low": 1,
+        "none": 0,
+        "unknown": 0,
+        "total": 4
+      }
+    },
+    "sbom_packages": {
+      "sbom_5_3_17.cdx.json": {
+        "spring-expression-5_3_17": {
+          "purl": "pkg:maven/org.springframework/spring-expression@5.3.17",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 1,
+            "medium": 2,
+            "low": 1,
+            "none": 0,
+            "unknown": 0,
+            "total": 4
+          },
+          "remediations": 4
+        }
+      },
+      "sbom_5_3_18.cdx.json": {
+        "spring-expression-5_3_18": {
+          "purl": "pkg:maven/org.springframework/spring-expression@5.3.18",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 1,
+            "medium": 2,
+            "low": 1,
+            "none": 0,
+            "unknown": 0,
+            "total": 4
+          },
+          "remediations": 4
+        }
+      },
+      "sbom_5_3_18_rhlw_00010.cdx.json": {
+        "spring-expression-5_3_18_rhlw_00010": {
+          "purl": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 1,
+            "none": 0,
+            "unknown": 0,
+            "total": 1
+          },
+          "remediations": 1
+        }
+      },
+      "sbom_5_3_19.cdx.json": {
+        "spring-expression-5_3_19": {
+          "purl": "pkg:maven/org.springframework/spring-expression@5.3.19",
+          "vulnerabilities": {
+            "critical": 0,
+            "high": 1,
+            "medium": 2,
+            "low": 1,
+            "none": 0,
+            "unknown": 0,
+            "total": 4
+          },
+          "remediations": 4
+        }
+      }
+    },
+    "sbom_vulnerabilities": {
+      "sbom_5_3_17.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 1,
+          "medium": 2,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 4
+        },
+        "rows": [
+          {
+            "id": "CVE-2023-20861",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "GHSA-564r-hj7v-mcr5",
+            "sources": [
+              "GHSA-564r-hj7v-mcr5"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_17": {
+                "vendor": [],
+                "upstream": [
+                  "5.2.23.RELEASE",
+                  "5.3.26",
+                  "6.0.7"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2023-20863",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-wxqc-pxw9-g2p8",
+            "sources": [
+              "GHSA-wxqc-pxw9-g2p8"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_17": {
+                "vendor": [],
+                "upstream": [
+                  "5.2.24.RELEASE",
+                  "5.3.27",
+                  "6.0.8"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2024-38808",
+            "severity": "medium",
+            "score": 5.1,
+            "version": "4.0",
+            "from": "GHSA-9cmq-m9j5-mvww",
+            "sources": [
+              "GHSA-9cmq-m9j5-mvww"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_17": {
+                "vendor": [],
+                "upstream": [
+                  "5.3.39"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-41852",
+            "severity": "low",
+            "score": 3.7,
+            "version": "3.1",
+            "from": "CVE-2026-41852",
+            "sources": [
+              "GHSA-9f52-rjqv-25qv"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_17": {
+                "vendor": [],
+                "upstream": [
+                  "6.2.19",
+                  "7.0.8"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_5_3_18.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 1,
+          "medium": 2,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 4
+        },
+        "rows": [
+          {
+            "id": "CVE-2023-20861",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "GHSA-564r-hj7v-mcr5",
+            "sources": [
+              "GHSA-564r-hj7v-mcr5"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-25544e781d50b856"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_18": {
+                "vendor": [
+                  "5.3.18.rhlw-00010"
+                ],
+                "upstream": [
+                  "5.2.23.RELEASE",
+                  "5.3.26",
+                  "6.0.7"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2023-20863",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-wxqc-pxw9-g2p8",
+            "sources": [
+              "GHSA-wxqc-pxw9-g2p8"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-25544e781d50b856"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_18": {
+                "vendor": [
+                  "5.3.18.rhlw-00010"
+                ],
+                "upstream": [
+                  "5.2.24.RELEASE",
+                  "5.3.27",
+                  "6.0.8"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2024-38808",
+            "severity": "medium",
+            "score": 5.1,
+            "version": "4.0",
+            "from": "GHSA-9cmq-m9j5-mvww",
+            "sources": [
+              "GHSA-9cmq-m9j5-mvww"
+            ],
+            "lightwell_remediation": [
+              "RHLW-2026-25544e781d50b856"
+            ],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_18": {
+                "vendor": [
+                  "5.3.18.rhlw-00010"
+                ],
+                "upstream": [
+                  "5.3.39"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-41852",
+            "severity": "low",
+            "score": 3.7,
+            "version": "3.1",
+            "from": "CVE-2026-41852",
+            "sources": [
+              "GHSA-9f52-rjqv-25qv"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_18": {
+                "vendor": [],
+                "upstream": [
+                  "6.2.19",
+                  "7.0.8"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_5_3_18_rhlw_00010.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 0,
+          "medium": 0,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 1
+        },
+        "rows": [
+          {
+            "id": "CVE-2026-41852",
+            "severity": "low",
+            "score": 3.7,
+            "version": "3.1",
+            "from": "CVE-2026-41852",
+            "sources": [
+              "GHSA-9f52-rjqv-25qv"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_18_rhlw_00010": {
+                "vendor": [],
+                "upstream": [
+                  "6.2.19",
+                  "7.0.8"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sbom_5_3_19.cdx.json": {
+        "donut": {
+          "critical": 0,
+          "high": 1,
+          "medium": 2,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 4
+        },
+        "rows": [
+          {
+            "id": "CVE-2023-20861",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "GHSA-564r-hj7v-mcr5",
+            "sources": [
+              "GHSA-564r-hj7v-mcr5"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_19": {
+                "vendor": [],
+                "upstream": [
+                  "5.2.23.RELEASE",
+                  "5.3.26",
+                  "6.0.7"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2023-20863",
+            "severity": "high",
+            "score": 7.5,
+            "version": "3.1",
+            "from": "GHSA-wxqc-pxw9-g2p8",
+            "sources": [
+              "GHSA-wxqc-pxw9-g2p8"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_19": {
+                "vendor": [],
+                "upstream": [
+                  "5.2.24.RELEASE",
+                  "5.3.27",
+                  "6.0.8"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2024-38808",
+            "severity": "medium",
+            "score": 5.1,
+            "version": "4.0",
+            "from": "GHSA-9cmq-m9j5-mvww",
+            "sources": [
+              "GHSA-9cmq-m9j5-mvww"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_19": {
+                "vendor": [],
+                "upstream": [
+                  "5.3.39"
+                ]
+              }
+            }
+          },
+          {
+            "id": "CVE-2026-41852",
+            "severity": "low",
+            "score": 3.7,
+            "version": "3.1",
+            "from": "CVE-2026-41852",
+            "sources": [
+              "GHSA-9f52-rjqv-25qv"
+            ],
+            "lightwell_remediation": [],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {
+              "spring-expression-5_3_19": {
+                "vendor": [],
+                "upstream": [
+                  "6.2.19",
+                  "7.0.8"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "package_list": {
+      "pkg:maven/org.springframework/spring-expression@5.3.17": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 1,
+          "medium": 2,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 4
+        },
+        "remediations": 4
+      },
+      "pkg:maven/org.springframework/spring-expression@5.3.18": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 1,
+          "medium": 2,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 4
+        },
+        "remediations": 4
+      },
+      "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 0,
+          "medium": 0,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 1
+        },
+        "remediations": 1
+      },
+      "pkg:maven/org.springframework/spring-expression@5.3.19": {
+        "vulnerabilities": {
+          "critical": 0,
+          "high": 1,
+          "medium": 2,
+          "low": 1,
+          "none": 0,
+          "unknown": 0,
+          "total": 4
+        },
+        "remediations": 4
+      }
+    },
+    "package_details": {
+      "pkg:maven/org.springframework/spring-expression@5.3.17": [
+        {
+          "id": "CVE-2023-20861",
+          "severity": "medium",
+          "score": 6.5,
+          "vendor": [],
+          "upstream": [
+            "5.2.23.RELEASE",
+            "5.3.26",
+            "6.0.7"
+          ]
+        },
+        {
+          "id": "CVE-2023-20863",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "5.2.24.RELEASE",
+            "5.3.27",
+            "6.0.8"
+          ]
+        },
+        {
+          "id": "CVE-2024-38808",
+          "severity": "medium",
+          "score": 5.1,
+          "vendor": [],
+          "upstream": [
+            "5.3.39"
+          ]
+        },
+        {
+          "id": "CVE-2026-41852",
+          "severity": "low",
+          "score": 3.7,
+          "vendor": [],
+          "upstream": [
+            "6.2.19",
+            "7.0.8"
+          ]
+        }
+      ],
+      "pkg:maven/org.springframework/spring-expression@5.3.18": [
+        {
+          "id": "CVE-2023-20861",
+          "severity": "medium",
+          "score": 6.5,
+          "vendor": [
+            "5.3.18.rhlw-00010"
+          ],
+          "upstream": [
+            "5.2.23.RELEASE",
+            "5.3.26",
+            "6.0.7"
+          ]
+        },
+        {
+          "id": "CVE-2023-20863",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [
+            "5.3.18.rhlw-00010"
+          ],
+          "upstream": [
+            "5.2.24.RELEASE",
+            "5.3.27",
+            "6.0.8"
+          ]
+        },
+        {
+          "id": "CVE-2024-38808",
+          "severity": "medium",
+          "score": 5.1,
+          "vendor": [
+            "5.3.18.rhlw-00010"
+          ],
+          "upstream": [
+            "5.3.39"
+          ]
+        },
+        {
+          "id": "CVE-2026-41852",
+          "severity": "low",
+          "score": 3.7,
+          "vendor": [],
+          "upstream": [
+            "6.2.19",
+            "7.0.8"
+          ]
+        }
+      ],
+      "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010": [
+        {
+          "id": "CVE-2026-41852",
+          "severity": "low",
+          "score": 3.7,
+          "vendor": [],
+          "upstream": [
+            "6.2.19",
+            "7.0.8"
+          ]
+        }
+      ],
+      "pkg:maven/org.springframework/spring-expression@5.3.19": [
+        {
+          "id": "CVE-2023-20861",
+          "severity": "medium",
+          "score": 6.5,
+          "vendor": [],
+          "upstream": [
+            "5.2.23.RELEASE",
+            "5.3.26",
+            "6.0.7"
+          ]
+        },
+        {
+          "id": "CVE-2023-20863",
+          "severity": "high",
+          "score": 7.5,
+          "vendor": [],
+          "upstream": [
+            "5.2.24.RELEASE",
+            "5.3.27",
+            "6.0.8"
+          ]
+        },
+        {
+          "id": "CVE-2024-38808",
+          "severity": "medium",
+          "score": 5.1,
+          "vendor": [],
+          "upstream": [
+            "5.3.39"
+          ]
+        },
+        {
+          "id": "CVE-2026-41852",
+          "severity": "low",
+          "score": 3.7,
+          "vendor": [],
+          "upstream": [
+            "6.2.19",
+            "7.0.8"
+          ]
+        }
+      ]
+    },
+    "vulnerability_details": {
+      "CVE-2022-22950": {
+        "base_score": null,
+        "severity": "medium",
+        "selected": {
+          "score": 6.5,
+          "version": "3.1",
+          "source": "GHSA-558x-2xjg-6232"
+        },
+        "scores": [
+          {
+            "advisory": "GHSA-558x-2xjg-6232",
+            "score": 6.5,
+            "version": "3.1",
+            "severity": "medium"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2022-22950",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-558x-2xjg-6232",
+              "type": "osv"
+            }
+          ],
+          "remediation": []
+        },
+        "related_sboms": []
+      },
+      "CVE-2023-20861": {
+        "base_score": null,
+        "severity": "medium",
+        "selected": {
+          "score": 6.5,
+          "version": "3.1",
+          "source": "GHSA-564r-hj7v-mcr5"
+        },
+        "scores": [
+          {
+            "advisory": "GHSA-564r-hj7v-mcr5",
+            "score": 6.5,
+            "version": "3.1",
+            "severity": "medium"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2023-20861",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-564r-hj7v-mcr5",
+              "type": "osv"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-25544e781d50b856"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_5_3_17.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_17"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_18"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18_rhlw_00010.cdx.json",
+            "status": "fixed",
+            "components": [
+              "spring-expression-5_3_18_rhlw_00010"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_19.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_19"
+            ]
+          }
+        ]
+      },
+      "CVE-2023-20863": {
+        "base_score": {
+          "score": 6.5,
+          "severity": "medium",
+          "version": "3.1"
+        },
+        "severity": "high",
+        "selected": {
+          "score": 7.5,
+          "version": "3.1",
+          "source": "GHSA-wxqc-pxw9-g2p8"
+        },
+        "scores": [
+          {
+            "advisory": "CVE-2023-20863",
+            "score": 6.5,
+            "version": "3.1",
+            "severity": "medium"
+          },
+          {
+            "advisory": "GHSA-wxqc-pxw9-g2p8",
+            "score": 7.5,
+            "version": "3.1",
+            "severity": "high"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2023-20863",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-wxqc-pxw9-g2p8",
+              "type": "osv"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-25544e781d50b856"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_5_3_17.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_17"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_18"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18_rhlw_00010.cdx.json",
+            "status": "fixed",
+            "components": [
+              "spring-expression-5_3_18_rhlw_00010"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_19.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_19"
+            ]
+          }
+        ]
+      },
+      "CVE-2024-38808": {
+        "base_score": {
+          "score": 4.3,
+          "severity": "medium",
+          "version": "3.1"
+        },
+        "severity": "medium",
+        "selected": {
+          "score": 5.1,
+          "version": "4.0",
+          "source": "GHSA-9cmq-m9j5-mvww"
+        },
+        "scores": [
+          {
+            "advisory": "CVE-2024-38808",
+            "score": 4.3,
+            "version": "3.1",
+            "severity": "medium"
+          },
+          {
+            "advisory": "GHSA-9cmq-m9j5-mvww",
+            "score": 4.3,
+            "version": "3.1",
+            "severity": "medium"
+          },
+          {
+            "advisory": "GHSA-9cmq-m9j5-mvww",
+            "score": 5.1,
+            "version": "4.0",
+            "severity": "medium"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2024-38808",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-9cmq-m9j5-mvww",
+              "type": "osv"
+            }
+          ],
+          "remediation": [
+            "RHLW-2026-25544e781d50b856"
+          ]
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_5_3_17.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_17"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_18"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18_rhlw_00010.cdx.json",
+            "status": "fixed",
+            "components": [
+              "spring-expression-5_3_18_rhlw_00010"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_19.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_19"
+            ]
+          }
+        ]
+      },
+      "CVE-2026-41852": {
+        "base_score": {
+          "score": 3.7,
+          "severity": "low",
+          "version": "3.1"
+        },
+        "severity": "low",
+        "selected": {
+          "score": 3.7,
+          "version": "3.1",
+          "source": "CVE-2026-41852"
+        },
+        "scores": [
+          {
+            "advisory": "CVE-2026-41852",
+            "score": 3.7,
+            "version": "3.1",
+            "severity": "low"
+          },
+          {
+            "advisory": "GHSA-9f52-rjqv-25qv",
+            "score": 3.7,
+            "version": "3.1",
+            "severity": "low"
+          }
+        ],
+        "related_advisories": {
+          "upstream": [
+            {
+              "id": "CVE-2026-41852",
+              "type": "cve"
+            },
+            {
+              "id": "GHSA-9f52-rjqv-25qv",
+              "type": "osv"
+            }
+          ],
+          "remediation": []
+        },
+        "related_sboms": [
+          {
+            "sbom": "sbom_5_3_17.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_17"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_18"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_18_rhlw_00010.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_18_rhlw_00010"
+            ]
+          },
+          {
+            "sbom": "sbom_5_3_19.cdx.json",
+            "status": "affected",
+            "components": [
+              "spring-expression-5_3_19"
+            ]
+          }
+        ]
+      }
+    },
+    "recommend": {
+      "pkg:maven/org.springframework/spring-expression@5.3.17": [],
+      "pkg:maven/org.springframework/spring-expression@5.3.18": [
+        {
+          "package": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
+          "vulnerabilities": [
+            {
+              "id": "CVE-2023-20861",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2023-20863",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2024-38808",
+              "status": "Fixed"
+            }
+          ]
+        }
+      ],
+      "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010": [
+        {
+          "package": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
+          "vulnerabilities": [
+            {
+              "id": "CVE-2023-20861",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2023-20863",
+              "status": "Fixed"
+            },
+            {
+              "id": "CVE-2024-38808",
+              "status": "Fixed"
+            }
+          ]
+        }
+      ],
+      "pkg:maven/org.springframework/spring-expression@5.3.19": []
+    },
+    "remediation_report": {
+      "impact_summary": {
+        "sboms_with_recommendations": 2,
+        "addressable_packages": 2
+      },
+      "sboms": {
+        "sbom_5_3_17.cdx.json": {
+          "addressable_packages": 0,
+          "vulnerability_count": 0
+        },
+        "sbom_5_3_18.cdx.json": {
+          "addressable_packages": 1,
+          "vulnerability_count": 3
+        },
+        "sbom_5_3_18_rhlw_00010.cdx.json": {
+          "addressable_packages": 1,
+          "vulnerability_count": 3
+        },
+        "sbom_5_3_19.cdx.json": {
+          "addressable_packages": 0,
+          "vulnerability_count": 0
+        }
+      },
+      "packages": [
+        {
+          "purl": "pkg:maven/org.springframework/spring-expression@5.3.18",
+          "recommended_purl": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
+          "advisory_id": "RHLW-2026-25544e781d50b856",
+          "vulnerabilities": [
+            "CVE-2023-20861",
+            "CVE-2023-20863",
+            "CVE-2024-38808"
+          ],
+          "found_in": [
+            "sbom_5_3_18.cdx.json"
+          ],
+          "applied": false
+        },
+        {
+          "purl": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
+          "recommended_purl": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
+          "advisory_id": "RHLW-2026-25544e781d50b856",
+          "vulnerabilities": [
+            "CVE-2023-20861",
+            "CVE-2023-20863",
+            "CVE-2024-38808"
+          ],
+          "found_in": [
+            "sbom_5_3_18_rhlw_00010.cdx.json"
+          ],
+          "applied": true
+        }
+      ]
+    }
+  }
+}

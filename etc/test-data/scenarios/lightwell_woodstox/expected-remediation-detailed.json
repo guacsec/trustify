@@ -1,0 +1,421 @@
+{
+  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = distinct CVEs of its recommended rows when recommended rows exist, otherwise distinct CVEs of its applied rows when applied rows exist, otherwise []; unremediated_cves = its affected CVEs not in its recommended rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "policy": "remediation-only",
+  "advisories": [
+    "advisories/CVE-2022-40152.cve.json",
+    "advisories/GHSA-3f7h-mf4q-vrm4.json",
+    "advisories/RHLW-2026-36d9ed0bb47c794f.json",
+    "advisories/RHLW-2026-403d1e66c95ef9bb.json",
+    "advisories/RHLW-2026-dd8ed0b211be109b.json"
+  ],
+  "inputs": {
+    "lightwell_advisories": [
+      {
+        "id": "RHLW-2026-dd8ed0b211be109b",
+        "file": "advisories/RHLW-2026-dd8ed0b211be109b.json",
+        "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core",
+        "backport_base_version": "5.0.3",
+        "remediated_version": "5.0.3.rhlw-00001",
+        "cves": ["CVE-2022-40152"]
+      },
+      {
+        "id": "RHLW-2026-403d1e66c95ef9bb",
+        "file": "advisories/RHLW-2026-403d1e66c95ef9bb.json",
+        "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core",
+        "backport_base_version": "6.0.3",
+        "remediated_version": "6.0.3.rhlw-00001",
+        "cves": ["CVE-2022-40152"]
+      },
+      {
+        "id": "RHLW-2026-36d9ed0bb47c794f",
+        "file": "advisories/RHLW-2026-36d9ed0bb47c794f.json",
+        "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core",
+        "backport_base_version": "6.2.2",
+        "remediated_version": "6.2.2.rhlw-00004",
+        "cves": ["CVE-2022-40152"]
+      }
+    ],
+    "upstream": [
+      {
+        "cve": "CVE-2022-40152",
+        "package": "pkg:maven/com.fasterxml.woodstox/woodstox-core",
+        "affected_ranges": ["[6.0.0, 6.4.0)","[0, 5.4.0)"],
+        "fixed_in": ["5.4.0","6.4.0"],
+        "files": ["advisories/CVE-2022-40152.cve.json","advisories/GHSA-3f7h-mf4q-vrm4.json"]
+      }
+    ],
+    "note": "Input data read from the advisory files, kept so the JSON is self-contained. Not an expectation."
+  },
+  "version_order": {
+    "pkg:maven/com.fasterxml.woodstox/woodstox-core": {
+      "scheme": "maven",
+      "ascending": ["5.0.2","5.0.3","5.0.3.rhlw-00001","6.0.2","6.0.3","6.0.3.rhlw-00001","6.1.0","6.2.2","6.2.2.rhlw-00004","6.4.0"]
+    }
+  },
+  "sboms": {
+    "sbom_5_0_2.cdx.json": {
+      "sbom_list": {"medium":1},
+      "vulnerabilities_tab": {
+        "donut": {"medium":1},
+        "rows": [
+          {
+            "id": "CVE-2022-40152",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "CVE-2022-40152",
+            "sources": ["GHSA-3f7h-mf4q-vrm4"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"woodstox-core-5_0_2":{"upstream":["5.4.0","6.4.0"]}}
+          }
+        ]
+      },
+      "components": {
+        "woodstox-core-5_0_2": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"5.0.2"}
+      }
+    },
+    "sbom_5_0_3.cdx.json": {
+      "sbom_list": {"medium":1},
+      "vulnerabilities_tab": {
+        "donut": {"medium":1},
+        "rows": [
+          {
+            "id": "CVE-2022-40152",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "CVE-2022-40152",
+            "sources": ["GHSA-3f7h-mf4q-vrm4"],
+            "lightwell_remediation": ["RHLW-2026-dd8ed0b211be109b"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"woodstox-core-5_0_3":{"vendor":["5.0.3.rhlw-00001"],"upstream":["5.4.0","6.4.0"]}}
+          }
+        ]
+      },
+      "components": {
+        "woodstox-core-5_0_3": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"5.0.3"}
+      }
+    },
+    "sbom_5_0_3_rhlw_00001.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "woodstox-core-5_0_3_rhlw_00001": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"5.0.3.rhlw-00001"}
+      }
+    },
+    "sbom_6_0_2.cdx.json": {
+      "sbom_list": {"medium":1},
+      "vulnerabilities_tab": {
+        "donut": {"medium":1},
+        "rows": [
+          {
+            "id": "CVE-2022-40152",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "CVE-2022-40152",
+            "sources": ["GHSA-3f7h-mf4q-vrm4"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"woodstox-core-6_0_2":{"upstream":["5.4.0","6.4.0"]}}
+          }
+        ]
+      },
+      "components": {
+        "woodstox-core-6_0_2": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"6.0.2"}
+      }
+    },
+    "sbom_6_0_3.cdx.json": {
+      "sbom_list": {"medium":1},
+      "vulnerabilities_tab": {
+        "donut": {"medium":1},
+        "rows": [
+          {
+            "id": "CVE-2022-40152",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "CVE-2022-40152",
+            "sources": ["GHSA-3f7h-mf4q-vrm4"],
+            "lightwell_remediation": ["RHLW-2026-403d1e66c95ef9bb"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"woodstox-core-6_0_3":{"vendor":["6.0.3.rhlw-00001"],"upstream":["5.4.0","6.4.0"]}}
+          }
+        ]
+      },
+      "components": {
+        "woodstox-core-6_0_3": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"6.0.3"}
+      }
+    },
+    "sbom_6_0_3_rhlw_00001.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "woodstox-core-6_0_3_rhlw_00001": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"6.0.3.rhlw-00001"}
+      }
+    },
+    "sbom_6_1_0.cdx.json": {
+      "sbom_list": {"medium":1},
+      "vulnerabilities_tab": {
+        "donut": {"medium":1},
+        "rows": [
+          {
+            "id": "CVE-2022-40152",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "CVE-2022-40152",
+            "sources": ["GHSA-3f7h-mf4q-vrm4"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"woodstox-core-6_1_0":{"upstream":["5.4.0","6.4.0"]}}
+          }
+        ]
+      },
+      "components": {
+        "woodstox-core-6_1_0": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"6.1.0"}
+      }
+    },
+    "sbom_6_2_2.cdx.json": {
+      "sbom_list": {"medium":1},
+      "vulnerabilities_tab": {
+        "donut": {"medium":1},
+        "rows": [
+          {
+            "id": "CVE-2022-40152",
+            "severity": "medium",
+            "score": 6.5,
+            "version": "3.1",
+            "from": "CVE-2022-40152",
+            "sources": ["GHSA-3f7h-mf4q-vrm4"],
+            "lightwell_remediation": ["RHLW-2026-36d9ed0bb47c794f"],
+            "affected_dependencies": 1,
+            "remediations": 1,
+            "fixes": {"woodstox-core-6_2_2":{"vendor":["6.2.2.rhlw-00004"],"upstream":["5.4.0","6.4.0"]}}
+          }
+        ]
+      },
+      "components": {
+        "woodstox-core-6_2_2": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"6.2.2"}
+      }
+    },
+    "sbom_6_2_2_rhlw_00004.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "woodstox-core-6_2_2_rhlw_00004": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"6.2.2.rhlw-00004"}
+      }
+    },
+    "sbom_6_4_0.cdx.json": {
+      "sbom_list": {},
+      "vulnerabilities_tab": {"donut":{},"rows":[]},
+      "components": {
+        "woodstox-core-6_4_0": {"package":"pkg:maven/com.fasterxml.woodstox/woodstox-core","version":"6.4.0"}
+      }
+    }
+  },
+  "packages": {
+    "pkg:maven/com.fasterxml.woodstox/woodstox-core": {
+      "5.0.2": {
+        "purpose": "Below the `5.0.3` base: Not a base: status and fixes from upstream only, no Lightwell build",
+        "vulnerabilities": {"CVE-2022-40152":{"status":"affected","upstream_fixed":["5.4.0","6.4.0"]}},
+        "package_list": {"vulnerabilities":{"medium":1},"remediations":1},
+        "package_details": [{"id":"CVE-2022-40152","severity":"medium","score":6.5,"upstream":["5.4.0","6.4.0"]}],
+        "recommend": []
+      },
+      "5.0.3": {
+        "purpose": "Base: `5.0.3.rhlw-00001`",
+        "vulnerabilities": {
+          "CVE-2022-40152": {"status":"affected","lw_fixed":["5.0.3.rhlw-00001"],"upstream_fixed":["5.4.0","6.4.0"]}
+        },
+        "package_list": {"vulnerabilities":{"medium":1},"remediations":1},
+        "package_details": [{"id":"CVE-2022-40152","severity":"medium","score":6.5,"vendor":["5.0.3.rhlw-00001"],"upstream":["5.4.0","6.4.0"]}],
+        "recommend": [{"version":"5.0.3.rhlw-00001","Fixed":["CVE-2022-40152"]}]
+      },
+      "5.0.3.rhlw-00001": {
+        "purpose": "Build: Applied",
+        "vulnerabilities": {"CVE-2022-40152":{"status":"fixed","display":"Applied"}},
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": [{"version":"5.0.3.rhlw-00001","Fixed":["CVE-2022-40152"]}]
+      },
+      "6.0.2": {
+        "purpose": "Below the `6.0.3` base: Not a base: status and fixes from upstream only, no Lightwell build",
+        "vulnerabilities": {"CVE-2022-40152":{"status":"affected","upstream_fixed":["5.4.0","6.4.0"]}},
+        "package_list": {"vulnerabilities":{"medium":1},"remediations":1},
+        "package_details": [{"id":"CVE-2022-40152","severity":"medium","score":6.5,"upstream":["5.4.0","6.4.0"]}],
+        "recommend": []
+      },
+      "6.0.3": {
+        "purpose": "Base: `6.0.3.rhlw-00001`",
+        "vulnerabilities": {
+          "CVE-2022-40152": {"status":"affected","lw_fixed":["6.0.3.rhlw-00001"],"upstream_fixed":["5.4.0","6.4.0"]}
+        },
+        "package_list": {"vulnerabilities":{"medium":1},"remediations":1},
+        "package_details": [{"id":"CVE-2022-40152","severity":"medium","score":6.5,"vendor":["6.0.3.rhlw-00001"],"upstream":["5.4.0","6.4.0"]}],
+        "recommend": [{"version":"6.0.3.rhlw-00001","Fixed":["CVE-2022-40152"]}]
+      },
+      "6.0.3.rhlw-00001": {
+        "purpose": "Build: Applied",
+        "vulnerabilities": {"CVE-2022-40152":{"status":"fixed","display":"Applied"}},
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": [{"version":"6.0.3.rhlw-00001","Fixed":["CVE-2022-40152"]}]
+      },
+      "6.1.0": {
+        "purpose": "Between bases: Not a base: status and fixes from upstream only, no Lightwell build",
+        "vulnerabilities": {"CVE-2022-40152":{"status":"affected","upstream_fixed":["5.4.0","6.4.0"]}},
+        "package_list": {"vulnerabilities":{"medium":1},"remediations":1},
+        "package_details": [{"id":"CVE-2022-40152","severity":"medium","score":6.5,"upstream":["5.4.0","6.4.0"]}],
+        "recommend": []
+      },
+      "6.2.2": {
+        "purpose": "Base: `6.2.2.rhlw-00004`",
+        "vulnerabilities": {
+          "CVE-2022-40152": {"status":"affected","lw_fixed":["6.2.2.rhlw-00004"],"upstream_fixed":["5.4.0","6.4.0"]}
+        },
+        "package_list": {"vulnerabilities":{"medium":1},"remediations":1},
+        "package_details": [{"id":"CVE-2022-40152","severity":"medium","score":6.5,"vendor":["6.2.2.rhlw-00004"],"upstream":["5.4.0","6.4.0"]}],
+        "recommend": [{"version":"6.2.2.rhlw-00004","Fixed":["CVE-2022-40152"]}]
+      },
+      "6.2.2.rhlw-00004": {
+        "purpose": "Build: Applied",
+        "vulnerabilities": {"CVE-2022-40152":{"status":"fixed","display":"Applied"}},
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": [{"version":"6.2.2.rhlw-00004","Fixed":["CVE-2022-40152"]}]
+      },
+      "6.4.0": {
+        "purpose": "Upstream fixed",
+        "vulnerabilities": {"CVE-2022-40152":{"status":"fixed","display":"Fixed (upstream)"}},
+        "package_list": {"vulnerabilities":{},"remediations":0},
+        "package_details": [],
+        "recommend": []
+      }
+    }
+  },
+  "vulnerabilities": {
+    "CVE-2022-40152": {
+      "scores": {
+        "selected": {"advisory":"CVE-2022-40152","version":"3.1"},
+        "by_advisory": {
+          "CVE-2022-40152": [{"score":6.5,"version":"3.1","severity":"medium"}],
+          "GHSA-3f7h-mf4q-vrm4": [{"score":6.5,"version":"3.1","severity":"medium"}]
+        }
+      },
+      "severity": "medium",
+      "related_advisories": {
+        "upstream": [{"id":"CVE-2022-40152","type":"cve"},{"id":"GHSA-3f7h-mf4q-vrm4","type":"osv"}],
+        "remediation": ["RHLW-2026-36d9ed0bb47c794f","RHLW-2026-403d1e66c95ef9bb","RHLW-2026-dd8ed0b211be109b"]
+      },
+      "related_sboms": [
+        {"sbom":"sbom_5_0_2.cdx.json","status":"affected","components":["woodstox-core-5_0_2"]},
+        {"sbom":"sbom_5_0_3.cdx.json","status":"affected","components":["woodstox-core-5_0_3"]},
+        {"sbom":"sbom_5_0_3_rhlw_00001.cdx.json","status":"fixed","components":["woodstox-core-5_0_3_rhlw_00001"]},
+        {"sbom":"sbom_6_0_2.cdx.json","status":"affected","components":["woodstox-core-6_0_2"]},
+        {"sbom":"sbom_6_0_3.cdx.json","status":"affected","components":["woodstox-core-6_0_3"]},
+        {"sbom":"sbom_6_0_3_rhlw_00001.cdx.json","status":"fixed","components":["woodstox-core-6_0_3_rhlw_00001"]},
+        {"sbom":"sbom_6_1_0.cdx.json","status":"affected","components":["woodstox-core-6_1_0"]},
+        {"sbom":"sbom_6_2_2.cdx.json","status":"affected","components":["woodstox-core-6_2_2"]},
+        {"sbom":"sbom_6_2_2_rhlw_00004.cdx.json","status":"fixed","components":["woodstox-core-6_2_2_rhlw_00004"]}
+      ]
+    }
+  },
+  "remediation_report": {
+    "impact_summary": {"sboms_with_recommendations":3,"addressable_packages":3},
+    "rows": [
+      {
+        "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3",
+        "recommended_purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3.rhlw-00001",
+        "status": "recommended",
+        "advisory_id": "RHLW-2026-dd8ed0b211be109b",
+        "vulnerabilities": ["CVE-2022-40152"],
+        "found_in": ["woodstox-core-5_0_3"]
+      },
+      {
+        "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3",
+        "recommended_purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3.rhlw-00001",
+        "status": "recommended",
+        "advisory_id": "RHLW-2026-403d1e66c95ef9bb",
+        "vulnerabilities": ["CVE-2022-40152"],
+        "found_in": ["woodstox-core-6_0_3"]
+      },
+      {
+        "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2",
+        "recommended_purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2.rhlw-00004",
+        "status": "recommended",
+        "advisory_id": "RHLW-2026-36d9ed0bb47c794f",
+        "vulnerabilities": ["CVE-2022-40152"],
+        "found_in": ["woodstox-core-6_2_2"]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "own-base-only",
+      "title": "Own base only",
+      "text": "`6.1.0` is not offered `6.2.2.rhlw-00004` (a different base), and `5.0.2` is not offered `5.0.3.rhlw-00001`.",
+      "covers": ["6.1.0","5.0.2"],
+      "assertions": [
+        {
+          "kind": "lw_fixed_excludes",
+          "purls": ["pkg:maven/com.fasterxml.woodstox/woodstox-core@6.1.0"],
+          "builds": ["6.2.2.rhlw-00004"],
+          "why": "Different base."
+        },
+        {
+          "kind": "lw_fixed_excludes",
+          "purls": ["pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.2"],
+          "builds": ["5.0.3.rhlw-00001"],
+          "why": "Different base."
+        }
+      ]
+    },
+    {
+      "id": "every-upstream-branch",
+      "title": "Every upstream branch",
+      "text": "`upstream_fixed` is `[5.4.0, 6.4.0]` for every affected version, whichever branch it is on.",
+      "covers": ["5.0.2","5.0.3","6.0.2","6.0.3","6.1.0","6.2.2"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purls": [
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.2",
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3",
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.2",
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3",
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.1.0",
+            "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2"
+          ],
+          "cve": "CVE-2022-40152",
+          "expect": {"status":"affected","upstream_fixed":["5.4.0","6.4.0"]},
+          "why": "Both upstream branches' fixes for every affected version."
+        }
+      ]
+    },
+    {
+      "id": "upstream-fixed",
+      "title": "Upstream fixed",
+      "text": "`6.4.0` → `fixed` (Fixed (upstream)), nothing on any page.",
+      "covers": ["6.4.0"],
+      "assertions": [
+        {
+          "kind": "vuln",
+          "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.4.0",
+          "cve": "CVE-2022-40152",
+          "expect": {"status":"fixed","display":"Fixed (upstream)"},
+          "why": "Fixed upstream."
+        },
+        {"kind":"sbom_total","sbom":"sbom_6_4_0.cdx.json","total":0,"why":"Nothing on any page."},
+        {"kind":"remediations","purl":"pkg:maven/com.fasterxml.woodstox/woodstox-core@6.4.0","count":0,"why":"Nothing to remediate."}
+      ]
+    }
+  ],
+  "notes": [
+    "This rewrite replaces the old `upstream_fixed` fixture values that disagreed with the GHSA data (every branch is listed; `upstream_bug.md` issue 1)."
+  ],
+  "callouts": []
+}

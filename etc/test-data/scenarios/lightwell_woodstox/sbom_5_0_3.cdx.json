@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:5_0_3-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-woodstox-core-5_0_3",
+      "type": "application",
+      "name": "woodstox-core-5_0_3",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "woodstox-core-5_0_3",
+      "type": "library",
+      "name": "woodstox-core",
+      "version": "5.0.3",
+      "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-woodstox-core-5_0_3",
+      "dependsOn": [
+        "woodstox-core-5_0_3"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3_0_0-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-pypdf2-3_0_0",
+      "type": "application",
+      "name": "pypdf2-3_0_0",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pypdf2-3_0_0",
+      "type": "library",
+      "name": "pypdf2",
+      "version": "3.0.0",
+      "purl": "pkg:pypi/pypdf2@3.0.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-pypdf2-3_0_0",
+      "dependsOn": [
+        "pypdf2-3_0_0"
+      ]
+    }
+  ]
+}

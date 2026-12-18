@@ -1,0 +1,32 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:5_6_2-cdx",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "root-httpclient5-5_6_2",
+      "type": "application",
+      "name": "httpclient5-5_6_2",
+      "version": "1"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "httpclient5-5_6_2",
+      "type": "library",
+      "name": "httpclient5",
+      "version": "5.6.2",
+      "purl": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.2"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "root-httpclient5-5_6_2",
+      "dependsOn": [
+        "httpclient5-5_6_2"
+      ]
+    }
+  ]
+}
