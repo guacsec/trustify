@@ -11,7 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use test_context::test_context;
 use trustify_test_context::{TrustifyContext, call::CallService};
 
-use crate::{sbom::model::details::SbomAdvisory, test::caller};
+use crate::{
+    endpoints::Config,
+    sbom::model::details::SbomAdvisory,
+    test::{caller, caller_with},
+};
+use regex::Regex;
+use trustify_common::db::pagination_cache::PaginationCache;
 
 const JACKSON: &str = "scenarios/lightwell_build_collision_jackson_core";
 const HTTPCLIENT5: &str = "scenarios/lightwell_triple_build_httpclient5";
@@ -526,6 +532,134 @@ async fn jackson_lightwell_fixes_stay_with_their_records(
     assert!(
         !related.contains("RHLW-2026-18cc190ee66fb1ed"),
         "{related:?}"
+    );
+
+    Ok(())
+}
+
+/// Which Jackson evidence a recommendation regression ingests.
+#[derive(Clone, Copy, Debug)]
+enum RecommendEvidence {
+    /// Upstream documents and both Lightwell records.
+    Full,
+    /// Upstream documents only: no applicable Lightwell fix exists.
+    UpstreamOnly,
+    /// Lightwell records only: no independent finding exists.
+    LightwellOnly,
+}
+
+/// The `(status, advisory)` assessments of `cve` per target that `POST /api/v3/purl/recommend`
+/// returns for `purl`, with the Lightwell recommendation pattern configured.
+async fn recommended_assessments(
+    ctx: &TrustifyContext,
+    purl: &str,
+    cve: &str,
+) -> anyhow::Result<BTreeMap<String, BTreeSet<(String, String)>>> {
+    let app = caller_with(
+        ctx,
+        Config {
+            recommend_patterns: vec![Regex::new(r"^(.+)[.+-]rhlw[.-][0-9]+$")?],
+            ..Default::default()
+        },
+        PaginationCache::for_test(),
+    )
+    .await?;
+    let response: Value = app
+        .call_and_read_body_json(
+            TestRequest::post()
+                .uri("/api/v3/purl/recommend")
+                .set_json(serde_json::json!({ "purls": [purl] }))
+                .to_request(),
+        )
+        .await;
+    Ok(response["recommendations"][purl]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            let assessments = entry["vulnerabilities"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|vulnerability| vulnerability["id"] == cve)
+                .map(|vulnerability| {
+                    (
+                        vulnerability["status"].as_str().unwrap_or_default().into(),
+                        vulnerability["advisory_id"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .into(),
+                    )
+                })
+                .collect();
+            (
+                entry["package"].as_str().unwrap_or_default().into(),
+                assessments,
+            )
+        })
+        .collect())
+}
+
+/// Verifies `POST /purl/recommend` for jackson-core 2.17.3: the single target stays
+/// 2.17.3.rhlw-00006, and for CVE-2026-18401 the GHSA's `Affected` assessment is kept next to a
+/// `Fixed` assessment credited to the 00005 record, which names the CVE (00006 only carries its
+/// fix forward, so its own record is not credited). Without an applicable Lightwell fix the
+/// GHSA assessment is unchanged, and Lightwell evidence alone adds no assessment of the CVE.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::full(RecommendEvidence::Full)]
+#[case::upstream_only(RecommendEvidence::UpstreamOnly)]
+#[case::lightwell_only(RecommendEvidence::LightwellOnly)]
+#[test_log::test(actix_web::test)]
+async fn jackson_recommendation_credits_the_naming_record(
+    ctx: &TrustifyContext,
+    #[case] evidence: RecommendEvidence,
+) -> anyhow::Result<()> {
+    // Given the selected Jackson evidence and the base and 00006 SBOMs
+    if !matches!(evidence, RecommendEvidence::LightwellOnly) {
+        ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
+        ingest(ctx, JACKSON, &["derived/TRUSTIFY-TEST-2026-68498.osv.json"]).await?;
+    }
+    if !matches!(evidence, RecommendEvidence::UpstreamOnly) {
+        ingest(
+            ctx,
+            JACKSON,
+            &[
+                "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
+                "advisories/RHLW-2026-18cc190ee66fb1ed.json",
+            ],
+        )
+        .await?;
+    }
+    ingest_sbom(ctx, JACKSON, "sbom_2_17_3.cdx.json").await?;
+    ingest_sbom(ctx, JACKSON, "sbom_2_17_3_rhlw_00006.cdx.json").await?;
+
+    // When asking for a recommendation for the base build
+    let recommended = recommended_assessments(
+        ctx,
+        "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3",
+        "CVE-2026-18401",
+    )
+    .await?;
+
+    // Then the single target is 00006, with the expected assessments of CVE-2026-18401
+    let assessment = |status: &str, advisory: &str| (status.to_string(), advisory.to_string());
+    let expected = match evidence {
+        RecommendEvidence::Full => BTreeSet::from([
+            assessment("Affected", "GHSA-72hv-8253-57qq"),
+            assessment("Fixed", "RHLW-2026-7dcb1a44e2edeb0e"),
+        ]),
+        RecommendEvidence::UpstreamOnly => {
+            BTreeSet::from([assessment("Affected", "GHSA-72hv-8253-57qq")])
+        }
+        RecommendEvidence::LightwellOnly => BTreeSet::new(),
+    };
+    assert_eq!(
+        recommended,
+        BTreeMap::from([(
+            "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006".to_string(),
+            expected
+        )])
     );
 
     Ok(())

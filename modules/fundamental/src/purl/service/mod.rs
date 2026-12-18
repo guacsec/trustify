@@ -8,6 +8,7 @@ use std::{
 use crate::{
     Error,
     common::license_filtering::LICENSE,
+    lightwell,
     purl::model::{
         RecommendEntry, RecommendReportImpactSummary, RecommendReportPackage,
         RecommendReportResponse, RecommendReportSbom, VexStatus, VulnerabilityStatus,
@@ -104,6 +105,53 @@ impl StatusInfo {
             &self.upstream
         };
         ids.iter().map(String::as_str)
+    }
+}
+
+/// Add the `Fixed` Lightwell assessments `(CVE, record identifier)` to a recommendation entry,
+/// next to the other sources' assessments, keeping the entry's `(id, status, advisory)` order.
+/// An assessment already present is not repeated.
+fn add_lightwell_assessments(entry: &mut RecommendEntry, fixed: &[(String, String)]) {
+    for (cve, record) in fixed {
+        let present = entry.vulnerabilities.iter().any(|vulnerability| {
+            vulnerability.id == *cve
+                && vulnerability.status == Some(VexStatus::Fixed)
+                && vulnerability.advisory_id.as_deref() == Some(record.as_str())
+        });
+        if present {
+            continue;
+        }
+        let key = (cve.as_str(), "fixed", Some(record.as_str()));
+        let position = entry.vulnerabilities.partition_point(|vulnerability| {
+            (
+                vulnerability.id.as_str(),
+                vex_slug(vulnerability.status.as_ref()),
+                vulnerability.advisory_id.as_deref(),
+            ) <= key
+        });
+        entry.vulnerabilities.insert(
+            position,
+            VulnerabilityStatus {
+                id: cve.clone(),
+                status: Some(VexStatus::Fixed),
+                justification: None,
+                remediations: vec![],
+                advisory_id: Some(record.clone()),
+            },
+        );
+    }
+}
+
+/// The database spelling of a VEX status, the inverse of `VexStatus::from(&str)`.
+fn vex_slug(status: Option<&VexStatus>) -> &str {
+    match status {
+        Some(VexStatus::Affected) => "affected",
+        Some(VexStatus::Fixed) => "fixed",
+        Some(VexStatus::NotAffected) => "not_affected",
+        Some(VexStatus::UnderInvestigation) => "under_investigation",
+        Some(VexStatus::Recommended) => "recommended",
+        Some(VexStatus::Other(slug)) => slug,
+        None => "",
     }
 }
 
@@ -884,13 +932,94 @@ impl PurlService {
         )
         .await?;
 
+        let lightwell_fixed =
+            Self::lightwell_assessments(&winners, &statuses_by_vp, connection).await?;
+
         // Assemble recommendations from per-winner statuses
         for winner in winners {
-            let entry = Self::assemble_recommend_entry(&winner, &statuses_by_vp);
+            let mut entry = Self::assemble_recommend_entry(&winner, &statuses_by_vp);
+            if let Some(fixed) = lightwell_fixed.get(&winner.versioned_purl.id) {
+                add_lightwell_assessments(&mut entry, fixed);
+            }
             recommendations.insert(winner.purl_string, vec![entry]);
         }
 
         Ok(recommendations)
+    }
+
+    /// The Lightwell assessments of each recommended target, by versioned PURL: `(CVE, record
+    /// identifier)` for every CVE that another source assesses as affected on the target and
+    /// that active, applicable Lightwell evidence resolves there (TC-7959). Each fix is credited
+    /// to the record it is attributed to: the record naming the CVE that lists the target, or
+    /// the nearest earlier same-line record naming the CVE whose fix the target carries forward.
+    /// Lightwell evidence alone never adds a CVE.
+    #[instrument(skip_all, err(level = tracing::Level::INFO))]
+    async fn lightwell_assessments<C: ConnectionTrait>(
+        winners: &[Winner<'_>],
+        statuses_by_vp: &HashMap<Uuid, Vec<StatusInfo>>,
+        connection: &C,
+    ) -> Result<HashMap<Uuid, Vec<(String, String)>>, Error> {
+        let evidence =
+            lightwell::Evidence::load(winners.iter().map(|winner| winner.base.id), connection)
+                .await?;
+        let mut credited = HashMap::<Uuid, Vec<(String, Uuid)>>::new();
+        for winner in winners {
+            let base = winner.base.id;
+            if !evidence.covers(base) {
+                continue;
+            }
+            let target = winner.versioned_purl.version.as_str();
+            let findings = statuses_by_vp
+                .get(&winner.versioned_purl.id)
+                .into_iter()
+                .flatten()
+                .filter(|status| {
+                    status.status() == VexStatus::Affected
+                        && !status
+                            .advisory_id
+                            .as_deref()
+                            .is_some_and(lightwell::is_record_key)
+                })
+                .map(|status| status.vuln_id.as_str())
+                .collect::<BTreeSet<_>>();
+            for cve in findings {
+                if evidence.resolve(base, target, cve) != lightwell::Resolution::Resolved {
+                    continue;
+                }
+                for (record, _) in evidence.attribute(base, cve, vec![target.to_string()]) {
+                    credited
+                        .entry(winner.versioned_purl.id)
+                        .or_default()
+                        .push((cve.to_string(), record));
+                }
+            }
+        }
+
+        let record_ids = credited
+            .values()
+            .flatten()
+            .map(|(_, record)| *record)
+            .collect::<HashSet<_>>();
+        if record_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let identifiers = advisory::Entity::find()
+            .filter(advisory::Column::Id.is_in(record_ids))
+            .all(connection)
+            .await?
+            .into_iter()
+            .map(|record| (record.id, record.identifier))
+            .collect::<HashMap<_, _>>();
+        Ok(credited
+            .into_iter()
+            .map(|(target, fixes)| {
+                let fixes = fixes
+                    .into_iter()
+                    .filter_map(|(cve, record)| Some((cve, identifiers.get(&record)?.clone())))
+                    .collect();
+                (target, fixes)
+            })
+            .collect())
     }
 
     /// Batch-loads statuses keyed by each winner's versioned PURL ID.
