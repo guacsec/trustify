@@ -13,8 +13,10 @@ cpe = { workspace = true }
 cvss = { workspace = true }
 csaf-rs = { workspace = true }
 deepsize = { workspace = true }
+regex = { workspace = true }
 schemars = { workspace = true }
 sea-orm = { workspace = true, features = ["sqlx-postgres", "runtime-tokio-rustls", "macros", "with-json", "postgres-array"] }
+semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true, features = ["derive"] }

@@ -10,7 +10,7 @@
 //! (`pkg:rpm/suse/openssl-3@`), see [`super::any_version`].
 
 use super::{RangeRule, exact_of, low};
-use crate::extractor::purl::{Candidates, stated_scheme};
+use crate::extractor::purl::{Boundary, Candidates, stated_scheme};
 use sea_orm::sea_query::{Expr, ExprTrait, SimpleExpr};
 use trustify_entity::status;
 
@@ -38,6 +38,7 @@ impl RangeRule for SuseRecommendedBefore {
 
     fn candidates(&self) -> Candidates {
         Candidates {
+            boundary: Some(Boundary::Before),
             condition: recommended(),
             status: Expr::val("affected"),
             scheme: stated_scheme(),
@@ -64,6 +65,7 @@ impl RangeRule for SuseRecommended {
 
     fn candidates(&self) -> Candidates {
         Candidates {
+            boundary: Some(Boundary::From),
             condition: recommended(),
             status: Expr::val("fixed"),
             scheme: stated_scheme(),

@@ -7,7 +7,7 @@ use sea_query::{Expr, ExprTrait, OnConflict, PgFunc};
 use std::collections::{BTreeMap, BTreeSet};
 use tracing::instrument;
 use trustify_common::{cpe::Cpe, db::chunk::EntityChunkedIter};
-use trustify_entity::{cpe_status, status, version_range};
+use trustify_entity::{cpe_status, status};
 use uuid::Uuid;
 
 /// Input data for creating a CPE status entry
@@ -116,11 +116,7 @@ impl CpeStatusCreator {
 
         // 3. Batch insert version ranges
         for batch in version_ranges.into_values().chunked() {
-            version_range::Entity::insert_many(batch)
-                .on_conflict(OnConflict::new().do_nothing().to_owned())
-                .try_insert()
-                .exec_without_returning(connection)
-                .await?;
+            crate::graph::version_keys::insert_ranges(batch, connection).await?;
         }
 
         // 4. Batch insert cpe_statuses

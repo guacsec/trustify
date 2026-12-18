@@ -13,7 +13,7 @@
 
 use super::{Enabled, RangeRule, exact_of, exact_status, low};
 use crate::{
-    extractor::purl::{Candidates, stated_scheme},
+    extractor::purl::{Boundary, Candidates, stated_scheme},
     model::{AssertionOrigin, EnabledBy},
 };
 use sea_orm::sea_query::{Expr, ExprTrait, SimpleExpr};
@@ -69,6 +69,7 @@ fn unbounded() -> SimpleExpr {
 /// From the stated version on: `[X, unbounded)`.
 fn from(condition: SimpleExpr, status: &str) -> Candidates {
     Candidates {
+        boundary: Some(Boundary::From),
         condition,
         status: Expr::val(status),
         scheme: stated_scheme(),
@@ -82,6 +83,11 @@ fn from(condition: SimpleExpr, status: &str) -> Candidates {
 /// Up to the stated version: `(unbounded, X)`, or `(unbounded, X]` if inclusive.
 fn up_to(condition: SimpleExpr, status: &str, inclusive: bool) -> Candidates {
     Candidates {
+        boundary: Some(if inclusive {
+            Boundary::Through
+        } else {
+            Boundary::Before
+        }),
         condition,
         status: Expr::val(status),
         scheme: stated_scheme(),

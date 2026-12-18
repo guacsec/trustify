@@ -829,6 +829,266 @@ async fn default_status(ctx: &TrustifyContext) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::npm_semver("npm", "semver", "semver", true)]
+#[case::cargo_semver("cargo", "semver", "semver", true)]
+#[case::pypi_semver("pypi", "semver", "semver", true)]
+#[case::gem_semver("gem", "semver", "semver", true)]
+#[case::maven_semver("maven", "semver", "semver", true)]
+#[case::npm_custom("npm", "custom", "npm", false)]
+#[test_log::test(actix_web::test)]
+async fn cve_zero_start(
+    ctx: &TrustifyContext,
+    #[case] package_type: &str,
+    #[case] declared_scheme: &str,
+    #[case] projected_scheme: &str,
+    #[case] indexed: bool,
+) -> anyhow::Result<()> {
+    let prefix = match package_type {
+        "maven" => "pkg:maven/org.example".to_string(),
+        _ => format!("pkg:{package_type}"),
+    };
+    let package = format!("{prefix}/zero-start-fixture");
+    let mut advisory: serde_json::Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes(
+            "scenarios/S25_cve_package_url/cve/CVE-2026-2950.json",
+        )
+        .await?,
+    )?;
+    advisory["containers"]["cna"]["affected"] = json!([{
+        "vendor": "example", "product": "zero-start-fixture", "packageURL": package,
+        "defaultStatus": "unaffected",
+        "versions": [{
+            "version": "0", "lessThan": "1.0.0",
+            "status": "affected", "versionType": declared_scheme,
+        }]
+    }, {
+        "vendor": "example", "product": "zero-exact-fixture",
+        "packageURL": format!("{prefix}/zero-exact-fixture"),
+        "versions": [{"version": "0", "status": "affected", "versionType": "semver"}]
+    }]);
+    let advisory_id = Uuid::parse_str(&ctx.ingest_json(advisory).await?.id)?;
+    let row = ctx
+        .db
+        .query_one_raw(sql(
+            "SELECT p.scheme, p.lower_key, p.affected_range IS NOT NULL AS indexed,
+                lower_inf(p.affected_range) AS unbounded, r.low_version
+         FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         JOIN version_range r ON r.id = s.version_range_id
+         WHERE s.advisory_id = $1 AND r.low_version = '0' AND r.high_version = '1.0.0'",
+            [advisory_id.into()],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("no zero-start projection"))?;
+    assert_eq!(row.try_get::<String>("", "scheme")?, projected_scheme);
+    assert_eq!(
+        row.try_get::<Vec<String>>("", "lower_key")?,
+        Vec::<String>::new()
+    );
+    assert_eq!(row.try_get::<bool>("", "indexed")?, indexed);
+    assert_eq!(
+        row.try_get::<Option<bool>>("", "unbounded")?,
+        indexed.then_some(true)
+    );
+    assert_eq!(row.try_get::<String>("", "low_version")?, "0");
+    let exact = ctx
+        .db
+        .query_one_raw(sql(
+            "SELECT p.lower_key IS NULL AND p.affected_range IS NULL AS unprojected
+         FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         JOIN version_range r ON r.id = s.version_range_id
+         WHERE s.advisory_id = $1 AND r.low_version = '0' AND r.high_version = '0'",
+            [advisory_id.into()],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("no exact-zero assertion"))?;
+    assert!(exact.try_get::<bool>("", "unprojected")?);
+
+    let sbom = json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "metadata": {"component": {"type": "application", "name": "root", "bom-ref": "root"}},
+        "components": [
+            {"type": "library", "name": "zero-start-fixture", "bom-ref": "prerelease",
+             "purl": format!("{package}@0.0.0-alpha")},
+            {"type": "library", "name": "zero-start-fixture", "bom-ref": "boundary",
+             "purl": format!("{package}@1.0.0")},
+        ],
+    });
+    let sbom_id = Uuid::parse_str(&ctx.ingest_json(sbom).await?.id)?;
+    extract_for_sbom(ctx, sbom_id).await?;
+    let evidence = load_evidence(ctx, sbom_id).await?;
+    let matched = evidence
+        .iter()
+        .map(|row| (row.0.as_str(), row.3))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        matched,
+        [
+            ("boundary", AssertionStatus::NotAffected),
+            ("prerelease", AssertionStatus::Affected),
+        ]
+    );
+
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    assert_eq!(load_evidence(ctx, sbom_id).await?, evidence);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::git_sha1(
+    "git",
+    "0123456789ABCDEF0123456789ABCDEF01234567",
+    "0123456789abcdef0123456789abcdef01234567"
+)]
+#[case::git_sha256(
+    "git",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)]
+#[case::generic_exact(
+    "generic",
+    "0123456789abcdef0123456789abcdef01234567",
+    "0123456789abcdef0123456789abcdef01234567"
+)]
+#[test_log::test(actix_web::test)]
+async fn commit_hash_matches_an_exact_claim(
+    ctx: &TrustifyContext,
+    #[case] scheme: &str,
+    #[case] stated_hash: &str,
+    #[case] observed_hash: &str,
+) -> anyhow::Result<()> {
+    let package = "pkg:golang/example.org/hash-fixture";
+    let mut advisory: serde_json::Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes(
+            "scenarios/S25_cve_package_url/cve/CVE-2026-2950.json",
+        )
+        .await?,
+    )?;
+    advisory["containers"]["cna"]["affected"] = json!([{
+        "vendor": "example", "product": "hash-fixture", "packageURL": package,
+        "defaultStatus": "unaffected",
+        "versions": [
+            {"version": stated_hash, "status": "affected", "versionType": scheme},
+            {"version": "1.0.0", "lessThan": "2.0.0", "status": "affected", "versionType": "semver"}
+        ],
+    }]);
+    let advisory_id = Uuid::parse_str(&ctx.ingest_json(advisory).await?.id)?;
+    let other_hash = format!("f{}", &observed_hash[1..]);
+    let sbom = ctx
+        .ingest_json(json!({
+            "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+            "metadata": {"component": {"type": "application", "name": "root", "bom-ref": "root"}},
+            "components": [
+                {"type": "library", "name": "hash-fixture", "bom-ref": "exact",
+                 "purl": format!("{package}@{observed_hash}")},
+                {"type": "library", "name": "hash-fixture", "bom-ref": "other-hash",
+                 "purl": format!("{package}@{other_hash}")},
+                {"type": "library", "name": "hash-fixture", "bom-ref": "ordered",
+                 "purl": format!("{package}@v1.5.0")}
+            ]
+        }))
+        .await?;
+    let sbom_id = Uuid::parse_str(&sbom.id)?;
+    extract_for_sbom(ctx, sbom_id).await?;
+    let evidence = load_evidence(ctx, sbom_id).await?;
+    let actual = evidence
+        .iter()
+        .map(|row| (row.0.as_str(), row.3))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        actual,
+        [
+            ("exact", AssertionStatus::Affected),
+            ("ordered", AssertionStatus::Affected)
+        ],
+    );
+    let exact = evidence[0].5.as_ref().expect("exact claim evidence");
+    assert_eq!(exact.ranges.len(), 1);
+    assert_eq!(exact.ranges[0].scheme, scheme);
+
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    assert_eq!(load_evidence(ctx, sbom_id).await?, evidence);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn cve_abbreviated_semver_lower_bound(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let package = "pkg:maven/org.example/short-bound-fixture";
+    let mut advisory: serde_json::Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes(
+            "scenarios/S25_cve_package_url/cve/CVE-2026-2950.json",
+        )
+        .await?,
+    )?;
+    advisory["containers"]["cna"]["affected"] = json!([{
+        "vendor": "example", "product": "short-bound-fixture", "packageURL": package,
+        "defaultStatus": "unaffected",
+        "versions": [{
+            "version": "2.2", "lessThan": "2.15.0",
+            "status": "affected", "versionType": "semver",
+        }]
+    }]);
+    let advisory_id = Uuid::parse_str(&ctx.ingest_json(advisory).await?.id)?;
+    let row = ctx
+        .db
+        .query_one_raw(sql(
+            "SELECT r.low_version, p.affected_range IS NOT NULL AS indexed
+         FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         JOIN version_range r ON r.id = s.version_range_id
+         WHERE s.advisory_id = $1 AND r.version_scheme_id = 'semver'",
+            [advisory_id.into()],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("no SemVer projection"))?;
+    assert_eq!(row.try_get::<String>("", "low_version")?, "2.2");
+    assert!(row.try_get::<bool>("", "indexed")?);
+
+    let sbom = json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "metadata": {"component": {"type": "application", "name": "root", "bom-ref": "root"}},
+        "components": [
+            {"type": "library", "name": "short-bound-fixture", "bom-ref": "before",
+             "purl": format!("{package}@2.2.0-alpha")},
+            {"type": "library", "name": "short-bound-fixture", "bom-ref": "at",
+             "purl": format!("{package}@2.2.0")},
+            {"type": "library", "name": "short-bound-fixture", "bom-ref": "after",
+             "purl": format!("{package}@2.2.1-alpha")},
+        ],
+    });
+    let sbom_id = Uuid::parse_str(&ctx.ingest_json(sbom).await?.id)?;
+    extract_for_sbom(ctx, sbom_id).await?;
+    let evidence = load_evidence(ctx, sbom_id).await?;
+    assert_eq!(
+        evidence
+            .iter()
+            .map(|row| (row.0.as_str(), row.3))
+            .collect::<Vec<_>>(),
+        [
+            ("after", AssertionStatus::Affected),
+            ("at", AssertionStatus::Affected),
+            ("before", AssertionStatus::NotAffected),
+        ],
+    );
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    assert_eq!(load_evidence(ctx, sbom_id).await?, evidence);
+    Ok(())
+}
+
 /// A non-RPM package is matched by version range only, and reported as plain evidence.
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
@@ -881,6 +1141,601 @@ async fn plain_match(ctx: &TrustifyContext) -> anyhow::Result<()> {
             }),
         )]
     );
+
+    Ok(())
+}
+
+/// The second hyphen is significant in SemVer prerelease identifiers. Its presence in the
+/// exclusive upper bound distinguishes the ordered matcher from the historical SQL matcher.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::sbom_against_advisory(true, &["before"])]
+#[case::advisory_against_sbom(false, &["before"])]
+#[test_log::test(actix_web::test)]
+async fn newly_ingested_ordered_range(
+    ctx: &TrustifyContext,
+    #[case] sbom_driven: bool,
+    #[case] shared_only_affected: &[&str],
+) -> anyhow::Result<()> {
+    let sbom = json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "metadata": {"component": {"type": "application", "name": "root", "bom-ref": "root"}},
+        "components": [
+            {"type": "library", "name": "ordered-fixture", "bom-ref": "before",
+             "purl": "pkg:cargo/ordered-fixture@1.0.0-alpha"},
+            {"type": "library", "name": "ordered-fixture", "bom-ref": "boundary",
+             "purl": "pkg:cargo/ordered-fixture@1.0.0-alpha-beta"}
+        ]
+    });
+    let advisory = ordered_range_advisory(json!([
+        {"introduced": "0"}, {"fixed": "1.0.0-alpha-beta"}
+    ]));
+    let sbom = serde_json::to_vec(&sbom)?;
+    let advisory = serde_json::to_vec(&advisory)?;
+    let (sbom_id, advisory_id) = if sbom_driven {
+        let advisory = ctx.ingest_read(advisory.as_slice()).await?;
+        let sbom = ctx.ingest_read(sbom.as_slice()).await?;
+        (Uuid::parse_str(&sbom.id)?, Uuid::parse_str(&advisory.id)?)
+    } else {
+        let sbom = ctx.ingest_read(sbom.as_slice()).await?;
+        let advisory = ctx.ingest_read(advisory.as_slice()).await?;
+        (Uuid::parse_str(&sbom.id)?, Uuid::parse_str(&advisory.id)?)
+    };
+    let stored = ctx.db.query_all_raw(sql(
+        "SELECT p.scheme FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         JOIN status t ON t.id = s.status_id
+         WHERE s.advisory_id = $1 AND t.slug = 'affected' AND p.affected_range IS NOT NULL",
+        [advisory_id.into()],
+    )).await?;
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].try_get::<String>("", "scheme")?, "semver");
+
+    ctx.db
+        .execute_unprepared(
+            "CREATE OR REPLACE FUNCTION public.version_matches(version_p text, range_p public.version_range)
+             RETURNS boolean LANGUAGE plpgsql AS $$
+             BEGIN RAISE EXCEPTION 'correlation must match using version keys'; END;
+             $$",
+        )
+        .await?;
+
+    if sbom_driven {
+        extract_for_sbom(ctx, sbom_id).await?;
+    } else {
+        extract_for_advisory(ctx, advisory_id).await?;
+    }
+    let affected = load_evidence(ctx, sbom_id)
+        .await?
+        .into_iter()
+        .filter_map(|row| (row.3 == AssertionStatus::Affected).then_some(row.0))
+        .collect::<Vec<_>>();
+    assert_eq!(affected, ["before"]);
+
+    // Keep the shared range key and remove the assertion-specific key.
+    ctx.db
+        .execute_raw(sql(
+            "DELETE FROM purl_ordered_range p USING purl_status s
+         WHERE s.id = p.purl_status_id AND s.advisory_id = $1",
+            [advisory_id.into()],
+        ))
+        .await?;
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    if sbom_driven {
+        extract_for_sbom(ctx, sbom_id).await?;
+    } else {
+        extract_for_advisory(ctx, advisory_id).await?;
+    }
+    let affected = load_evidence(ctx, sbom_id)
+        .await?
+        .into_iter()
+        .filter_map(|row| (row.3 == AssertionStatus::Affected).then_some(row.0))
+        .collect::<Vec<_>>();
+    assert_eq!(affected, shared_only_affected);
+
+    Ok(())
+}
+
+fn ordered_range_advisory(events: serde_json::Value) -> serde_json::Value {
+    json!({
+        "schema_version": "1.7.3",
+        "id": "GHSA-ordered-range",
+        "modified": "2025-01-01T00:00:00Z",
+        "aliases": ["CVE-2099-1111"],
+        "affected": [{
+            "package": {
+                "ecosystem": "crates.io",
+                "name": "ordered-fixture",
+                "purl": "pkg:cargo/ordered-fixture"
+            },
+            "ranges": [{
+                "type": "SEMVER",
+                "events": events
+            }]
+        }]
+    })
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn sbom_match_query_uses_ordered_range_index(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let events = (1..=1024)
+        .flat_map(|minor| {
+            [
+                json!({"introduced": format!("1.{minor}.1")}),
+                json!({"fixed": format!("1.{minor}.3")}),
+            ]
+        })
+        .collect::<Vec<_>>();
+    let advisory = serde_json::to_vec(&ordered_range_advisory(json!(events)))?;
+    let ingest_started = std::time::Instant::now();
+    ctx.ingest_read(advisory.as_slice()).await?;
+    eprintln!("Ordered advisory ingest in {:?}", ingest_started.elapsed());
+
+    let purl = "pkg:cargo/ordered-fixture@1.800.2".parse::<Purl>()?;
+    let version = purl.effective_version();
+    let tx = ctx.db.begin().await?;
+    tx.execute_unprepared("ANALYZE purl_ordered_range").await?;
+    let rules = rules(&tx).await?;
+    let sources = sources(&rules).collect::<Vec<_>>();
+    let (query, params) = purl_status_matches(
+        &Scope::Versions(
+            vec![InputVersion {
+                id: purl.version_uuid(),
+                package: purl.package_uuid(),
+                keys: ordered::keys("cargo", &version),
+                version,
+            }],
+            Grouping::BeforeRules,
+        ),
+        &sources,
+        true,
+    )
+    .ok_or_else(|| anyhow::anyhow!("no match statement"))?
+    .build(PostgresQueryBuilder);
+
+    let explain = format!("EXPLAIN (ANALYZE, BUFFERS) {query}");
+    let plan = tx
+        .query_all_raw(sql(&explain, params.0.clone()))
+        .await?
+        .into_iter()
+        .map(|row| row.try_get_by_index::<String>(0))
+        .collect::<Result<Vec<_>, _>>()?
+        .join("\n");
+    assert!(
+        plan.contains("purl_ordered_range_lookup_idx") && plan.contains("Index Cond:"),
+        "{plan}"
+    );
+    let matched = tx.query_all_raw(sql(&query, params.0.clone())).await?;
+    assert_eq!(matched.len(), 1);
+    assert_eq!(
+        matched[0].try_get::<String>("", "range_low_version")?,
+        "1.800.1"
+    );
+    assert_eq!(
+        matched[0].try_get::<String>("", "range_high_version")?,
+        "1.800.3"
+    );
+
+    tx.execute_unprepared("DELETE FROM purl_ordered_range")
+        .await?;
+    tx.execute_unprepared("ANALYZE purl_ordered_range").await?;
+    let legacy_plan = tx.query_all_raw(sql(&explain, params.0)).await?;
+    let measurement = legacy_plan
+        .last()
+        .ok_or_else(|| anyhow::anyhow!("no execution time"))?
+        .try_get_by_index::<String>(0)?;
+    eprintln!(
+        "Indexed data: {} | Legacy data: {measurement}",
+        plan.lines().last().unwrap_or_default()
+    );
+
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::generic_exact("PyPI", "fixture", "pkg:pypi/fixture", "1.0", "1.0.0", false)]
+#[case::maven_vendor_exact(
+    "Maven",
+    "org.example:fixture",
+    "pkg:maven/org.example/fixture",
+    "0.1.0.GA.Final-redhat-00010",
+    "0.1.0.GA.Final-redhat-00011",
+    true
+)]
+#[test_log::test(actix_web::test)]
+async fn newly_ingested_exact_version(
+    ctx: &TrustifyContext,
+    #[case] ecosystem: &str,
+    #[case] package: &str,
+    #[case] purl: &str,
+    #[case] version: &str,
+    #[case] other_version: &str,
+    #[case] use_range: bool,
+) -> anyhow::Result<()> {
+    let sbom = json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "metadata": {"component": {"type": "application", "name": "root", "bom-ref": "root"}},
+        "components": [
+            {"type": "library", "name": "fixture", "bom-ref": "matching",
+             "purl": format!("{purl}@{version}")},
+            {"type": "library", "name": "fixture", "bom-ref": "other",
+             "purl": format!("{purl}@{other_version}")}
+        ]
+    });
+    let mut affected = json!({"package": {"ecosystem": ecosystem, "name": package, "purl": purl}});
+    if use_range {
+        affected["ranges"] = json!([{
+            "type": "ECOSYSTEM",
+            "events": [{"introduced": version}, {"last_affected": version}]
+        }]);
+    } else {
+        affected["versions"] = json!([version]);
+    }
+    let advisory = json!({
+        "schema_version": "1.7.3", "id": "GHSA-exact-fixture",
+        "modified": "2025-01-01T00:00:00Z", "aliases": ["CVE-2099-1112"],
+        "affected": [affected]
+    });
+    let sbom_id = Uuid::parse_str(&ctx.ingest_json(sbom).await?.id)?;
+    let advisory_id = Uuid::parse_str(&ctx.ingest_json(advisory).await?.id)?;
+    let row = ctx.db.query_one_raw(sql(
+        "SELECT p.scheme FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         WHERE s.advisory_id = $1 AND p.exact_version = $2 AND p.affected_range IS NULL",
+        [advisory_id.into(), version.into()],
+    )).await?.ok_or_else(|| anyhow::anyhow!("no exact projection"))?;
+    assert_eq!(
+        row.try_get::<String>("", "scheme")?,
+        if use_range { "maven" } else { "generic" }
+    );
+
+    assert_eq!(extract_for_sbom(ctx, sbom_id).await?, 1);
+    let from_sbom = load_evidence(ctx, sbom_id).await?;
+    assert_eq!(from_sbom.len(), 1);
+    assert_eq!(from_sbom[0].0, "matching");
+
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    assert_eq!(extract_for_advisory(ctx, advisory_id).await?, 1);
+    assert_eq!(load_evidence(ctx, sbom_id).await?, from_sbom);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::maven_vendor_bound(
+    "product_version_range", "vers:maven/>=2.11.0|<2.11.0.redhat-00002", "",
+    "maven", &["base", "first", "first-hyphen"]
+)]
+#[case::maven_vendor_alias_bound(
+    "product_version_range", "vers:maven/>=2.11.0.Final|<2.11.0.Final-redhat-00002", "",
+    "maven", &["base", "first", "first-hyphen"]
+)]
+#[case::maven_vendor_input(
+    "product_version_range", "vers:maven/>=2.11.0|<2.11.1", "",
+    "maven", &["base", "first", "first-hyphen", "second"]
+)]
+#[case::rpm_range(
+    "product_version_range", "vers:rpm/>=2.11.0|<2.11.0.redhat-00002", "",
+    "rpm", &["base", "first", "first-hyphen"]
+)]
+#[case::rpm_purl_qualifier(
+    "product_version", "Red Hat builds", "?vers=vers%3Arpm%2F%3E%3D2.11.0%7C%3C2.11.0.redhat-00002",
+    "rpm", &["base", "first", "first-hyphen"]
+)]
+#[case::redhat_exact(
+    "product_version", "First Red Hat build", "@2.11.0.redhat-00001",
+    "rpm", &["first", "first-hyphen"]
+)]
+#[test_log::test(actix_web::test)]
+async fn redhat_maven_build_range(
+    ctx: &TrustifyContext,
+    #[case] branch: &str,
+    #[case] label: &str,
+    #[case] suffix: &str,
+    #[case] scheme: &str,
+    #[case] expected: &[&str],
+) -> anyhow::Result<()> {
+    let mut advisory: serde_json::Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes("csaf/ranges/vers-and-vls.json").await?,
+    )?;
+    advisory["document"]["publisher"]["namespace"] = json!("https://www.redhat.com/");
+    advisory["product_tree"] = json!({
+        "branches": [{
+            "category": "vendor", "name": "Red Hat",
+            "branches": [{
+                "category": "product_name", "name": "Maven fixture",
+                "branches": [{
+                    "category": branch, "name": label,
+                    "product": {
+                        "name": "Maven fixture build", "product_id": "MAVEN-FIXTURE",
+                        "product_identification_helper": {
+                            "purl": format!("pkg:maven/org.example/routing-fixture{suffix}")
+                        }
+                    }
+                }]
+            }]
+        }]
+    });
+    advisory["vulnerabilities"] = json!([{
+        "cve": "CVE-2099-1113", "product_status": {"known_affected": ["MAVEN-FIXTURE"]}
+    }]);
+    let advisory_id = Uuid::parse_str(&ctx.ingest_json(advisory).await?.id)?;
+    let versions = [
+        ("base", "2.11.0"),
+        ("first", "2.11.0.redhat-00001"),
+        ("first-hyphen", "2.11.0-redhat-00001"),
+        ("second", "2.11.0.redhat-00002"),
+        ("next", "2.11.1"),
+    ];
+    let components = versions
+        .iter()
+        .map(|(node, version)| {
+            json!({
+                "type": "library", "name": "routing-fixture", "bom-ref": node,
+                "purl": format!("pkg:maven/org.example/routing-fixture@{version}"),
+            })
+        })
+        .collect::<Vec<_>>();
+    let sbom = json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "metadata": {"component": {"type": "application", "name": "root", "bom-ref": "root"}},
+        "components": components,
+    });
+    let sbom_id = Uuid::parse_str(&ctx.ingest_json(sbom).await?.id)?;
+    let row = ctx.db.query_one_raw(sql(
+        "SELECT p.scheme FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         WHERE s.advisory_id = $1 AND p.affected_range IS NOT NULL",
+        [advisory_id.into()],
+    )).await?.ok_or_else(|| anyhow::anyhow!("no ordered projection"))?;
+    assert_eq!(row.try_get::<String>("", "scheme")?, scheme);
+
+    let query = ctx.db.begin().await?;
+    let first = vec![IdentifierRef {
+        kind: IdentifierKind::Purl,
+        value: "pkg:maven/org.example/routing-fixture@2.11.0.redhat-00001".into(),
+    }];
+    let next = vec![IdentifierRef {
+        kind: IdentifierKind::Purl,
+        value: "pkg:maven/org.example/routing-fixture@2.11.1".into(),
+    }];
+    assert_eq!(
+        PurlExtractor
+            .match_identifiers(&[first], &query)
+            .await?
+            .len(),
+        1,
+    );
+    assert!(
+        PurlExtractor
+            .match_identifiers(&[next], &query)
+            .await?
+            .is_empty()
+    );
+    query.rollback().await?;
+
+    extract_for_sbom(ctx, sbom_id).await?;
+    let from_sbom = load_evidence(ctx, sbom_id).await?;
+    assert_eq!(
+        from_sbom
+            .iter()
+            .map(|row| row.0.as_str())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    assert_eq!(load_evidence(ctx, sbom_id).await?, from_sbom);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::service_pack(
+    "6.0.23.SP2-acme-2",
+    "6.0.23.SP2-acme-1",
+    "6.0.23-sp2-acme-02",
+    "6.0.23.SP2-acme-10"
+)]
+#[case::platform("32.0.1-jre", "31.0.1.jre-acme-10", "32.0.1.jre", "32.0.1.jre-acme-1")]
+#[case::vendor_separator(
+    "2.12.6.1-acme-3",
+    "2.12.6.1.acme-2",
+    "2.12.6.1.acme-3",
+    "2.19.2.acme-3"
+)]
+#[test_log::test(actix_web::test)]
+async fn maven_first_fixed_vendor_build(
+    ctx: &TrustifyContext,
+    #[case] fix: &str,
+    #[case] below: &str,
+    #[case] at: &str,
+    #[case] above: &str,
+) -> anyhow::Result<()> {
+    let fix_rule = "purl_fixed_as_first_fixed";
+    let purl = "pkg:maven/org.example/fixed-fixture";
+    let platform = "cpe:/a:example:platform:1";
+    let mut advisory: serde_json::Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes("csaf/ranges/vers-and-vls.json").await?,
+    )?;
+    advisory["document"]["publisher"]["namespace"] = json!("https://www.redhat.com/");
+    advisory["product_tree"] = json!({
+        "branches": [{
+            "category": "product_version_range", "name": format!("vers:maven/{fix}"),
+            "product": {
+                "name": "Fixed build", "product_id": "MAVEN-FIXTURE",
+                "product_identification_helper": {"purl": purl}
+            }
+        }, {
+            "category": "product_version", "name": "Platform 1",
+            "product": {
+                "name": "Platform 1", "product_id": "PLATFORM",
+                "product_identification_helper": {"cpe": platform}
+            }
+        }],
+        "relationships": [{
+            "category": "installed_on",
+            "product_reference": "MAVEN-FIXTURE",
+            "relates_to_product_reference": "PLATFORM",
+            "full_product_name": {"name": "Fixed build on Platform 1", "product_id": "FIX-ON-PLATFORM"}
+        }]
+    });
+    advisory["vulnerabilities"] = json!([{
+        "cve": "CVE-2099-1114", "product_status": {"fixed": ["FIX-ON-PLATFORM"]}
+    }]);
+    let advisory_id = Uuid::parse_str(&ctx.ingest_json(advisory).await?.id)?;
+    let boundary = ctx.db.query_one_raw(sql(
+        "SELECT p.boundary_key FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         WHERE s.advisory_id = $1 AND p.scheme = 'maven' AND p.boundary_key IS NOT NULL",
+        [advisory_id.into()],
+    )).await?;
+    assert!(boundary.is_some(), "no indexed boundary for {fix}");
+
+    let tx = ctx.db.begin().await?;
+    let at_boundary = vec![IdentifierRef {
+        kind: IdentifierKind::Purl,
+        value: format!("{purl}@{at}").into(),
+    }];
+    let matches = PurlExtractor.match_identifiers(&[at_boundary], &tx).await?;
+    assert!(matches.iter().any(|hit| {
+        hit.assertion.extractor == fix_rule && hit.assertion.status == AssertionStatus::Fixed
+    }));
+    assert!(
+        !matches
+            .iter()
+            .any(|hit| hit.assertion.extractor == FIXED_AS_FIRST_FIXED_BEFORE)
+    );
+    tx.rollback().await?;
+
+    let components = [("below", below), ("at", at), ("above", above)].map(|(node, version)| json!({
+        "type": "library", "name": "fixed-fixture", "bom-ref": node, "purl": format!("{purl}@{version}")
+    }));
+    let sbom = json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "metadata": {"component": {
+            "type": "application", "name": "platform", "bom-ref": "root", "cpe": platform
+        }},
+        "components": components,
+        "dependencies": [{"ref": "root", "dependsOn": ["below", "at", "above"]}],
+    });
+    let sbom_id = Uuid::parse_str(&ctx.ingest_json(sbom).await?.id)?;
+    extract_for_sbom(ctx, sbom_id).await?;
+    let from_sbom = load_evidence(ctx, sbom_id).await?;
+    assert_eq!(
+        from_sbom
+            .iter()
+            .filter(|row| row.2 == fix_rule || row.2 == FIXED_AS_FIRST_FIXED_BEFORE)
+            .map(|row| (row.0.as_str(), row.2.as_str(), row.3))
+            .collect::<Vec<_>>(),
+        [
+            ("above", fix_rule, AssertionStatus::Fixed),
+            ("at", fix_rule, AssertionStatus::Fixed),
+            (
+                "below",
+                FIXED_AS_FIRST_FIXED_BEFORE,
+                AssertionStatus::Affected
+            ),
+        ],
+    );
+
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::SbomId.eq(sbom_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    assert_eq!(load_evidence(ctx, sbom_id).await?, from_sbom);
+    Ok(())
+}
+
+/// Exercise SBOM-driven evidence extraction with the full Satellite inventory. The advisory
+/// covers three urllib3 nodes, with a fourth node at the exclusive upper bound.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::indexed_ranges(true)]
+#[case::legacy_ranges(false)]
+#[test_log::test(actix_web::test)]
+async fn satellite_sbom_range_extraction(
+    ctx: &TrustifyContext,
+    #[case] indexed: bool,
+) -> anyhow::Result<()> {
+    use sea_orm::PaginatorTrait;
+
+    let sbom = ctx
+        .ingest_document("spdx/SATELLITE-6.15-RHEL-8.json")
+        .await?;
+    let sbom_id = Uuid::parse_str(&sbom.id)?;
+    let advisory = ctx
+        .ingest_document("scenarios/S6_positive_baseline_osv_urllib3/osv/GHSA-g4mx-q9vg-27p4.json")
+        .await?;
+    let advisory_id = Uuid::parse_str(&advisory.id)?;
+    assert_eq!(
+        sbom_node_purl_ref::Entity::find()
+            .filter(sbom_node_purl_ref::Column::SbomId.eq(sbom_id))
+            .count(&ctx.db)
+            .await?,
+        2083,
+    );
+    let projected = ctx.db.query_all_raw(sql(
+        "SELECT p.purl_status_id FROM purl_ordered_range p JOIN purl_status s ON s.id = p.purl_status_id
+         WHERE s.advisory_id = $1 AND p.scheme = 'python' AND p.affected_range IS NOT NULL",
+        [advisory_id.into()],
+    )).await?;
+    assert!(!projected.is_empty());
+    if !indexed {
+        ctx.db
+            .execute_raw(sql(
+                "DELETE FROM purl_ordered_range p USING purl_status s
+             WHERE p.purl_status_id = s.id AND s.advisory_id = $1",
+                [advisory_id.into()],
+            ))
+            .await?;
+    }
+
+    let started = std::time::Instant::now();
+    extract_for_sbom(ctx, sbom_id).await?;
+    eprintln!(
+        "Satellite PURL evidence extraction (indexed={indexed}): {:?}",
+        started.elapsed()
+    );
+
+    let affected = load_evidence(ctx, sbom_id)
+        .await?
+        .into_iter()
+        .filter_map(|(node, vulnerability, _, status, _, value)| {
+            (status == AssertionStatus::Affected).then_some((node, vulnerability, value))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        affected
+            .iter()
+            .map(|(node, _, _)| node.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "SPDXRef-6df9d1fd-8679-4617-8a2a-1ec4cd470efb", // urllib3 1.26.8
+            "SPDXRef-82b9e68a-8d5e-4cc0-81b6-f9ceaabd598c", // urllib3 1.26.7
+            "SPDXRef-d34adfdd-7d7c-41ca-9acd-ba60865153f2", // urllib3 1.26.11
+        ],
+    );
+    assert!(affected.iter().all(|(_, vulnerability, value)| {
+        vulnerability == "CVE-2023-45803"
+            && value.as_ref().is_some_and(|value| {
+                value.ranges.iter().any(|range| {
+                    range.scheme == "python"
+                        && range
+                            .high
+                            .as_ref()
+                            .is_some_and(|bound| bound.version == "1.26.18" && !bound.inclusive)
+                })
+            })
+    }));
 
     Ok(())
 }
@@ -1789,7 +2644,12 @@ async fn batches_match_like_a_single_batch(ctx: &TrustifyContext) -> anyhow::Res
         match_batched(
             components,
             batch_size,
-            Cursor { fetch, grouping },
+            Cursor {
+                fetch,
+                grouping,
+                benchmark: None,
+                explain_plan: false,
+            },
             &mut matches,
             &tx,
         )
@@ -1979,7 +2839,8 @@ async fn advisory_rows<'a>(
     sources: &[(Source<'a>, Candidates)],
     tx: &DatabaseTransaction,
 ) -> anyhow::Result<Vec<(NodeRef, Source<'a>, PurlStatusRow)>> {
-    let (query, values) = purl_status_matches(&Scope::Advisory(advisory_id), sources)
+    let staged = ordered::stage_advisory_keys(advisory_id, tx).await?;
+    let (query, values) = purl_status_matches(&Scope::Advisory(advisory_id, staged), sources, true)
         .ok_or_else(|| anyhow::anyhow!("no statement"))?
         .build(PostgresQueryBuilder);
     let stated = load_stated(
@@ -2003,7 +2864,7 @@ async fn advisory_rows<'a>(
         let source = source_of(sources, row.matched.source)?;
         Ok(row
             .matched
-            .into_rows(&stated, Arc::new(row.sbom_qualifiers))
+            .into_rows(source, &stated, Arc::new(row.sbom_qualifiers))
             .into_iter()
             .map(|status| (node.clone(), source, status))
             .collect::<Vec<_>>())

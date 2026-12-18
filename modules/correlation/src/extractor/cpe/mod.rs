@@ -7,7 +7,8 @@
 //! have a concrete version, which must equal the advisory's version, or, if that is ANY, be in the
 //! assertion's version range (if any).
 //!
-//! The matching runs in the database (see `MATCH_CONDITION`), returning only actual matches.
+//! The matching runs in the database. Unevaluable listed ranges can suppress unsafe defaults
+//! without producing evidence of their own.
 //!
 //! A default status (CVE `defaultStatus`) is the status of all versions no other assertion of the
 //! advisory lists for the CPE. It is only used for a node if no listed assertion of the same
@@ -27,13 +28,14 @@ use sea_orm::{
 };
 use serde_json::json;
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     str::FromStr,
 };
 use tracing::{Instrument, info_span, instrument};
 use trustify_common::cpe::Cpe;
 use trustify_entity::{
-    correlation_evidence::AssertionStatus, cpe, query::ForNodes, sbom_node_cpe_ref, version_range,
+    correlation_evidence::AssertionStatus, cpe, query::ForNodes, sbom_node_cpe_ref,
+    version_key::range::query_keys, version_range,
 };
 use uuid::Uuid;
 
@@ -90,10 +92,21 @@ const MATCH_CONDITION: &str = r#"
     AND cpe_attribute_matches(ac.target_hw, sc.target_hw)
     AND cpe_attribute_matches(ac.other, sc.other)
     AND sc.version IS NOT NULL AND sc.version <> '*'
-    AND CASE
+"#;
+
+const RANGE_CHECK: &str = r#"
+    CASE
         WHEN ac.version IS NULL THEN false
         WHEN ac.version <> '*' THEN cpe_attribute_matches(ac.version, sc.version)
-        WHEN a.version_range_id IS NOT NULL THEN version_matches(sc.version, vr)
+        WHEN a.version_range_id IS NOT NULL THEN CASE vk.state
+            WHEN 'all' THEN true
+            WHEN 'empty' THEN false
+            WHEN 'exact' THEN ik.exact_value = ANY(vk.exact_versions)
+            WHEN 'interval' THEN CASE WHEN ik.order_key IS NOT NULL AND
+                  (vk.maven_domain = ik.maven_domain OR vk.maven_domain = 1 OR ik.maven_domain = 1)
+                 THEN coalesce(vk.affected_range, public.version_key_range(vk.lower_key, vk.upper_key, vk.bounds))
+                      @> ik.order_key END
+        END
         ELSE true
     END
 "#;
@@ -109,6 +122,7 @@ const ASSERTION_COLUMNS: &str = r#"
     a.assertion_context_id,
     a.is_default,
     a.source_provider,
+    result.range_matches,
     CASE
         WHEN ac.version <> '*' THEN 'exact'
         WHEN a.version_range_id IS NOT NULL THEN 'range'
@@ -128,6 +142,7 @@ struct AssertionRow {
     assertion_context_id: Option<Uuid>,
     source_provider: Option<serde_json::Value>,
     is_default: bool,
+    range_matches: Option<bool>,
     version_check: String,
 }
 
@@ -146,28 +161,35 @@ impl AssertionRow {
     }
 }
 
-/// Drop the default assertions of a target for which a listed assertion of the same subject
-/// matches.
+/// Drop defaults shadowed by a listed match and suppress `not_affected` defaults when a listed
+/// range of the same subject could not be evaluated.
 fn without_shadowed_defaults<K: Ord + Clone, R>(
     rows: Vec<R>,
     key: impl Fn(&R) -> (K, &AssertionRow),
 ) -> Vec<R> {
-    let listed = rows
-        .iter()
-        .map(&key)
-        .filter(|(_, row)| !row.is_default)
-        .map(|(target, row)| {
-            let (advisory, vulnerability, cpe, provider) = row.subject();
-            (target, advisory, vulnerability.to_string(), cpe, provider)
-        })
-        .collect::<BTreeSet<_>>();
+    let subject = |target, row: &AssertionRow| {
+        let (advisory, vulnerability, cpe, provider) = row.subject();
+        (target, advisory, vulnerability.to_string(), cpe, provider)
+    };
+    let mut listed = BTreeMap::<_, bool>::new();
+    for (target, row) in rows.iter().map(&key).filter(|(_, row)| !row.is_default) {
+        *listed.entry(subject(target, row)).or_default() |= row.range_matches.is_some();
+    }
 
     rows.into_iter()
         .filter(|r| {
             let (target, row) = key(r);
-            let (advisory, vulnerability, cpe, provider) = row.subject();
-            !row.is_default
-                || !listed.contains(&(target, advisory, vulnerability.to_string(), cpe, provider))
+            if row.range_matches.is_none() {
+                return false;
+            }
+            if !row.is_default {
+                return true;
+            }
+            match listed.get(&subject(target, row)) {
+                Some(true) => false,
+                Some(false) => row.status != "not_affected",
+                None => true,
+            }
         })
         .collect()
 }
@@ -278,6 +300,8 @@ impl Extractor for CpeExtractor {
                 "part": c.part,
                 "vendor": c.vendor,
                 "product": c.product,
+                "version_keys": c.version.as_deref().filter(|version| *version != "*")
+                    .map_or_else(|| serde_json::Value::Array(Vec::new()), |version| query_keys(None, version)),
                 "version": c.version,
                 "update": c.update,
                 "edition": c.edition,
@@ -300,7 +324,7 @@ impl Extractor for CpeExtractor {
                 r#"
 WITH sc AS (
     SELECT * FROM jsonb_to_recordset($1) AS t(
-        i int8, part text, vendor text, product text, version text, "update" text, edition text,
+        i int8, part text, vendor text, product text, version text, version_keys jsonb, "update" text, edition text,
         language text, sw_edition text, target_sw text, target_hw text, other text
     )
 )
@@ -309,7 +333,12 @@ FROM sc
 JOIN cpe ac ON lower(ac.product) = lower(sc.product)
 JOIN advisory_vulnerability_cpe a ON a.cpe_id = ac.id
 LEFT JOIN version_range vr ON vr.id = a.version_range_id
-WHERE {MATCH_CONDITION}
+LEFT JOIN version_range_key vk ON vk.version_range_id = vr.id
+LEFT JOIN jsonb_to_recordset(sc.version_keys) AS ik(
+    scheme text, maven_domain smallint, order_key text[], exact_value text
+) ON ik.scheme = vr.version_scheme_id
+CROSS JOIN LATERAL (SELECT {RANGE_CHECK} AS range_matches) result
+WHERE {MATCH_CONDITION} AND result.range_matches IS NOT FALSE
 "#
             ),
             [serde_json::Value::from(sbom_cpes).into()],
@@ -349,20 +378,54 @@ WHERE {MATCH_CONDITION}
         advisory_id: Uuid,
         tx: &DatabaseTransaction,
     ) -> Result<Vec<NodeMatch>, Error> {
+        let comparison_versions = tx
+            .query_all_raw(trustify_common::db::sql(
+                "SELECT DISTINCT sc.version
+             FROM advisory_vulnerability_cpe a JOIN cpe ac ON ac.id = a.cpe_id
+             JOIN cpe sc ON lower(sc.product) = lower(ac.product)
+             JOIN version_range_key vk ON vk.version_range_id = a.version_range_id
+             WHERE a.advisory_id = $1 AND ac.version = '*' AND vk.state IN ('interval', 'exact')
+               AND sc.version IS NOT NULL AND sc.version <> '*'
+               AND EXISTS (SELECT 1 FROM sbom_node_cpe_ref r WHERE r.cpe_id = sc.id)",
+                [advisory_id.into()],
+            ))
+            .await?
+            .into_iter()
+            .map(|row| row.try_get::<String>("", "version"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let version_keys = crate::compute::on_worker(move || {
+            Ok(serde_json::Value::Array(
+                comparison_versions
+                    .into_iter()
+                    .map(|version| json!({"version": version, "keys": query_keys(None, &version)}))
+                    .collect(),
+            ))
+        })
+        .await?;
         let rows = NodeRow::find_by_statement(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
                 r#"
+WITH observed_keys AS (
+    SELECT v.version, k.*
+    FROM jsonb_to_recordset($2::jsonb) AS v(version text, keys jsonb)
+    CROSS JOIN LATERAL jsonb_to_recordset(v.keys) AS k(
+        scheme text, maven_domain smallint, order_key text[], exact_value text
+    )
+)
 SELECT DISTINCT r.sbom_id, r.node_id, {ASSERTION_COLUMNS}
 FROM advisory_vulnerability_cpe a
 JOIN cpe ac ON ac.id = a.cpe_id
 JOIN cpe sc ON lower(sc.product) = lower(ac.product)
 JOIN sbom_node_cpe_ref r ON r.cpe_id = sc.id
 LEFT JOIN version_range vr ON vr.id = a.version_range_id
-WHERE a.advisory_id = $1 AND {MATCH_CONDITION}
+LEFT JOIN version_range_key vk ON vk.version_range_id = vr.id
+LEFT JOIN observed_keys ik ON ik.version = sc.version AND ik.scheme = vr.version_scheme_id
+CROSS JOIN LATERAL (SELECT {RANGE_CHECK} AS range_matches) result
+WHERE a.advisory_id = $1 AND {MATCH_CONDITION} AND result.range_matches IS NOT FALSE
 "#
             ),
-            [advisory_id.into()],
+            [advisory_id.into(), version_keys.into()],
         ))
         .all(tx)
         .instrument(info_span!("matching cpes"))
@@ -621,8 +684,6 @@ mod test {
         const WAGO_RANGE: &str =
             "cpe:2.3:o:wago:wago_os_linux:*:*:*:*:*:*:*:* semver: >= 1.0.0, < 4.10.0";
         const WAGO_FIXED: &str = "cpe:2.3:o:wago:wago_os_linux:4.10.0:*:*:*:*:*:*:*";
-        const WAGO_HARDENED_RANGE: &str =
-            "cpe:2.3:o:wago:wago_os_linux_hardened:*:*:*:*:*:*:*:* semver: >= 1.0.0, < 4.10.0 (70)";
         const MDP_ARM32: &str = "cpe:2.3:a:beckhoff:MDP.dll:1.7.0.0:*:*:*:*:*:arm32:*";
         const MDP_X86: &str = "cpe:2.3:a:beckhoff:MDP.dll:1.7.0.0:*:*:*:*:*:x86:*";
 
@@ -664,14 +725,6 @@ mod test {
                 vec![VersionCheck::Exact.factor(), not_confirmed.clone()],
                 WAGO_FIXED,
             ),
-            (
-                "wago-os-hardened",
-                WAGO_CVES,
-                AssertionStatus::Affected,
-                0.49,
-                vec![VersionCheck::Range.factor(), not_confirmed.clone()],
-                WAGO_HARDENED_RANGE,
-            ),
         ] {
             for vuln in vulns {
                 result.push((
@@ -699,6 +752,12 @@ mod test {
 
         extract_for_sbom(ctx, sbom_id).await?;
 
+        let invalid = ctx.db.query_one_raw(trustify_common::db::sql(
+            "SELECT count(*) AS ranges FROM version_range_key k JOIN version_range r ON r.id=k.version_range_id
+             WHERE r.high_version='4.10.0 (70)' AND k.state='unevaluable'",
+            [],
+        )).await?.expect("range count");
+        assert!(invalid.try_get::<i64>("", "ranges")? > 0);
         assert_eq!(evidence(ctx, sbom_id).await?, expected());
 
         Ok(())
@@ -1130,6 +1189,20 @@ mod test {
                     }
                     .insert(&ctx.db)
                     .await?;
+                    use trustify_entity::{
+                        version_key::{VersionKey, encode},
+                        version_scheme::VersionScheme,
+                    };
+                    let tokens = |version| match encode(VersionScheme::Semver, version).unwrap() {
+                        VersionKey::Ordered(key) => key.tokens().to_vec(),
+                        VersionKey::EqualityOnly(_) => panic!("expected an ordered SemVer key"),
+                    };
+                    ctx.db.execute_raw(trustify_common::db::sql(
+                        "INSERT INTO version_range_key
+                             (version_range_id,scheme,maven_domain,lower_key,upper_key,bounds,affected_range,state)
+                         VALUES ($1,'semver',0,$2,$3,'[)',version_key_range($2,$3,'[)'),'interval')",
+                        [id.into(), tokens(low).into(), tokens(high).into()],
+                    )).await?;
                     Some(id)
                 }
                 None => None,

@@ -213,7 +213,7 @@ impl<'g> CveLoader<'g> {
             StatementCreator::new(advisory_id, vulnerability_id.to_string(), warnings);
         for (product, provider) in affected {
             statements.set_provider(provider);
-            statements.add_product(product, tx).await?;
+            statements.add_product(product);
         }
         for (configuration, provider) in applicability {
             statements.set_provider(provider.clone());
@@ -948,48 +948,6 @@ mod test {
             ]
         );
 
-        Ok(())
-    }
-
-    /// Versions are sorted by the scheme's comparison, unless it can't compare them.
-    #[test_context(TrustifyContext)]
-    #[test(tokio::test)]
-    async fn sort_versions(ctx: &TrustifyContext) -> anyhow::Result<()> {
-        use super::super::statement::sort_versions;
-
-        let versions = |v: &[&str]| v.iter().map(|v| v.to_string()).collect::<Vec<_>>();
-        let tx = ctx.db.begin().await?;
-
-        assert_eq!(
-            sort_versions(
-                &versions(&["1.10.0", "1.2.0", "1.9.1"]),
-                VersionScheme::Semver,
-                &tx
-            )
-            .await?,
-            Some(versions(&["1.2.0", "1.9.1", "1.10.0"]))
-        );
-        // equal versions have no order
-        assert_eq!(
-            sort_versions(&versions(&["1.0.0", "1.0.0"]), VersionScheme::Semver, &tx).await?,
-            None
-        );
-        // a generic scheme can't compare
-        assert_eq!(
-            sort_versions(&versions(&["b", "a"]), VersionScheme::Generic, &tx).await?,
-            None
-        );
-        // not a semantic version: no order, and the transaction stays usable
-        assert_eq!(
-            sort_versions(&versions(&["FP3", "11.0.1"]), VersionScheme::Semver, &tx).await?,
-            None
-        );
-        assert_eq!(
-            sort_versions(&versions(&["2", "1"]), VersionScheme::Rpm, &tx).await?,
-            Some(versions(&["1", "2"]))
-        );
-
-        tx.commit().await?;
         Ok(())
     }
 }

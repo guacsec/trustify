@@ -34,7 +34,7 @@ use crate::{
     },
 };
 use cve::common::Product;
-use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
+use sea_orm::ConnectionTrait;
 use std::{collections::HashSet, str::FromStr};
 use trustify_common::cpe::{Component, Cpe};
 use trustify_entity::{correlation_evidence::AssertionStatus, version_scheme::VersionScheme};
@@ -76,18 +76,12 @@ impl<'w> StatementCreator<'w> {
     }
 
     /// Add the statements of an `affected` entry.
-    pub async fn add_product<C: ConnectionTrait + TransactionTrait>(
-        &mut self,
-        product: &Product,
-        connection: &C,
-    ) -> Result<(), DbErr> {
-        let listed = listed_statements(product, self.warnings, connection).await?;
+    pub fn add_product(&mut self, product: &Product) {
+        let listed = listed_statements(product, self.warnings);
         let default = default_statement(product);
 
         self.add_package(product, &listed, default.as_ref());
         self.add_product_cpes(product, &listed, default.as_ref());
-
-        Ok(())
     }
 
     /// The statements of the entry's package, if it names one.

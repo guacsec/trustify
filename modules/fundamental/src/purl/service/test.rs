@@ -543,7 +543,7 @@ fn recommendation_status_query_filters_winner_packages() {
     assert!(
         statement
             .sql
-            .contains(r#"version_matches("recommend_winner"."column2", "version_range".*)"#),
+            .contains(r#"observed.versioned_purl_id = "recommend_winner"."column3""#),
         "{}",
         statement.sql
     );

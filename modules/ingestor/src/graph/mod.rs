@@ -9,6 +9,7 @@ pub mod organization;
 pub mod product;
 pub mod purl;
 pub mod sbom;
+pub mod version_keys;
 pub mod vulnerability;
 
 use db_context::DbContext;
