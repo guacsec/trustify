@@ -1,6 +1,7 @@
 //! Durable default verdict snapshots. Reads never run the resolver.
 use super::{
     CorrelationService, class, freshness,
+    metrics::{WorkType, record_processed},
     pagination::{self, EvidenceGroup},
     processing,
     resolution::ProviderSnapshot,
@@ -443,6 +444,7 @@ pub async fn run_step(db: &db::ReadWrite, config: &WorkerConfig) -> Result<bool,
     )
     .await;
     reads.rollback().await?;
+    let succeeded = result.is_ok();
     match result {
         Ok(()) => {
             work.commit().await?;
@@ -456,6 +458,7 @@ pub async fn run_step(db: &db::ReadWrite, config: &WorkerConfig) -> Result<bool,
     let committed = tx.commit().await;
     progress.finish().await;
     committed?;
+    record_processed(WorkType::Verdict, succeeded);
     Ok(true)
 }
 

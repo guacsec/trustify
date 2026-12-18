@@ -41,6 +41,7 @@ pub mod confidence;
 pub mod detail;
 pub mod extraction;
 pub mod freshness;
+mod metrics;
 pub mod option;
 mod pagination;
 pub mod processing;

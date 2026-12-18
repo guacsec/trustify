@@ -52,6 +52,22 @@ We still have access to the [Prometheus expression browser](http://localhost:909
 
 To view Trustify's metrics in the Prometheus expression browser, use the following PromQL query: `{job="trustify"}`, then click the Execute button.
 
+### Correlation throughput
+
+The correlation workers count the items they process in the `correlation_processed` counter, with these attributes:
+
+| Attribute | Values                                                                                                                         |
+|-----------|--------------------------------------------------------------------------------------------------------------------------------|
+| `type`    | `sbom` (SBOMs extracted by refresh jobs), `advisory` (advisory changes extracted), `verdict` (SBOMs whose verdicts were computed) |
+| `outcome` | `success`, `failure` (failed items are retried, and counted for each attempt)                                                  |
+
+Each instance running a correlation worker (`trustd api` or `trustd worker`) reports its own counts. For the throughput
+per minute of all instances, by type, use:
+
+```promql
+sum by (type) (rate(correlation_processed_total{outcome="success"}[5m])) * 60
+```
+
 ## Choosing the OTLP protocol
 
 Trustify exports over OTLP/gRPC by default, to `OTEL_EXPORTER_OTLP_ENDPOINT` (default `http://localhost:4317`).

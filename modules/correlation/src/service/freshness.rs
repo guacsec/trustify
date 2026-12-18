@@ -6,7 +6,11 @@ use crate::{
     error::Error,
     extractor::{ExtractionProgress, Extractors},
     model::*,
-    service::{processing, tuning::WorkerConfig},
+    service::{
+        metrics::{WorkType, record_processed},
+        processing,
+        tuning::WorkerConfig,
+    },
 };
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, FromQueryResult,
@@ -684,6 +688,7 @@ pub async fn run_step(
     // last, as concurrent workers wait for each other's update of the job row until they commit
     tx.execute_raw(sql("UPDATE correlation_refresh_job SET status = 'running', processed = processed + $2, failed = failed + $3 WHERE id = $1", vec![job.id.into(), i64::from(error.is_none()).into(), i64::from(error.is_some()).into()])).await?;
     tx.commit().await?;
+    record_processed(WorkType::Sbom, error.is_none());
     Ok(true)
 }
 
