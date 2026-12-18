@@ -119,7 +119,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|

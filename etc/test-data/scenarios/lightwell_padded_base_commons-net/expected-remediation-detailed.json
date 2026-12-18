@@ -414,7 +414,7 @@
     }
   },
   "remediation_report": {
-    "impact_summary": {"sboms_with_recommendations":7,"addressable_packages":7},
+    "impact_summary": {"sboms_with_recommendations":4,"addressable_packages":4},
     "rows": [
       {
         "package": "pkg:maven/commons-net/commons-net",
@@ -427,30 +427,12 @@
       },
       {
         "package": "pkg:maven/commons-net/commons-net",
-        "version": "2.0.0.rhlw-00001",
-        "recommended": "2.0.0.rhlw-00001",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-93c3daf552b9d6bc",
-        "vulnerabilities": ["CVE-2021-37533"],
-        "found_in": ["sbom_2_0_0_rhlw_00001.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/commons-net/commons-net",
         "version": "3.6",
         "recommended": "3.6.0.rhlw-00001",
         "status": "recommended",
         "advisory_id": "RHLW-2026-e16a7a7e33d1bd95",
         "vulnerabilities": ["CVE-2021-37533"],
         "found_in": ["sbom_3_6.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/commons-net/commons-net",
-        "version": "3.6.0.rhlw-00001",
-        "recommended": "3.6.0.rhlw-00001",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-e16a7a7e33d1bd95",
-        "vulnerabilities": ["CVE-2021-37533"],
-        "found_in": ["sbom_3_6_0_rhlw_00001.cdx.json"]
       },
       {
         "package": "pkg:maven/commons-net/commons-net",
@@ -469,15 +451,6 @@
         "advisory_id": "RHLW-2026-d10068b21671906a",
         "vulnerabilities": ["CVE-2021-37533"],
         "found_in": ["sbom_3_8_0.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/commons-net/commons-net",
-        "version": "3.8.0.rhlw-00001",
-        "recommended": "3.8.0.rhlw-00001",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-d10068b21671906a",
-        "vulnerabilities": ["CVE-2021-37533"],
-        "found_in": ["sbom_3_8_0_rhlw_00001.cdx.json"]
       }
     ]
   },

@@ -80,10 +80,8 @@
       "pypdf2-3_0_1_rhlw_1": {
         "purl": "pkg:pypi/pypdf2@3.0.1+rhlw.1",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2023-36464"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

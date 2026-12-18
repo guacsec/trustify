@@ -153,12 +153,8 @@
       "spring-expression-5_3_18_rhlw_00010": {
         "purl": "pkg:maven/org.springframework/spring-expression@5.3.18.rhlw-00010",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2023-20861",
-            "CVE-2023-20863",
-            "CVE-2024-38808"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2026-41852"
           ]

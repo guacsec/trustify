@@ -169,18 +169,8 @@
     }
   },
   "remediation_report": {
-    "impact_summary": {"sboms_with_recommendations":1,"addressable_packages":1},
-    "rows": [
-      {
-        "package": "pkg:maven/ch.qos.logback/logback-classic",
-        "version": "1.5.16.rhlw-00003",
-        "recommended": "1.5.16.rhlw-00003",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-4f8afe0cda7c5f03",
-        "vulnerabilities": ["CVE-2026-104721","CVE-2026-19880"],
-        "found_in": ["sbom_1_5_16_rhlw_00003.cdx.json"]
-      }
-    ]
+    "impact_summary": {"sboms_with_recommendations":0,"addressable_packages":0},
+    "rows": []
   },
   "cases": [
     {

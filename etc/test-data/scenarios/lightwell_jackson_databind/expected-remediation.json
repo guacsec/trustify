@@ -814,10 +814,8 @@
       "jackson-databind-2_13_4_2_rhlw_00004": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2-rhlw-00004",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-91776"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2026-19032",
             "CVE-2026-50193",

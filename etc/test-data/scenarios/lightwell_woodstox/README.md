@@ -61,13 +61,13 @@ Version ordering for `maven/com.fasterxml.woodstox/woodstox-core` (Maven): `5.0.
 |---|---|---|---|
 | `5.0.2` | — | `none` | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: []` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
 | `5.0.3` | `5.0.3` | `5.0.3.rhlw-00001` fixes CVE-2022-40152 (`recommended`) | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [5.0.3.rhlw-00001]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
-| `5.0.3.rhlw-00001` | `5.0.3` | `Applied` (`applied`) | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
+| `5.0.3.rhlw-00001` | `5.0.3` | `none` | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
 | `6.0.2` | — | `none` | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: []` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
 | `6.0.3` | `6.0.3` | `6.0.3.rhlw-00001` fixes CVE-2022-40152 (`recommended`) | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.0.3.rhlw-00001]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
-| `6.0.3.rhlw-00001` | `6.0.3` | `Applied` (`applied`) | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
+| `6.0.3.rhlw-00001` | `6.0.3` | `none` | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
 | `6.1.0` | — | `none` | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: []` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
 | `6.2.2` | `6.2.2` | `6.2.2.rhlw-00004` fixes CVE-2022-40152 (`recommended`) | <ul><li>`CVE-2022-40152` `affected` → `lw_fixed: [6.2.2.rhlw-00004]` + `upstream_fixed: [5.4.0, 6.4.0]`</li></ul> |
-| `6.2.2.rhlw-00004` | `6.2.2` | `Applied` (`applied`) | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
+| `6.2.2.rhlw-00004` | `6.2.2` | `none` | <ul><li>`CVE-2022-40152` `fixed` (Applied)</li></ul> |
 | `6.4.0` | — | `none` | <ul><li>`CVE-2022-40152` `fixed` (Fixed (upstream))</li></ul> |
 
 ## Expected — UI pages
@@ -163,29 +163,26 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **6** SBOMs with recommendations, **6** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_5_0_2.cdx.json` | 0 | 0 |
 | `sbom_5_0_3.cdx.json` | 1 | 1 |
-| `sbom_5_0_3_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_5_0_3_rhlw_00001.cdx.json` | 0 | 0 |
 | `sbom_6_0_2.cdx.json` | 0 | 0 |
 | `sbom_6_0_3.cdx.json` | 1 | 1 |
-| `sbom_6_0_3_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_6_0_3_rhlw_00001.cdx.json` | 0 | 0 |
 | `sbom_6_1_0.cdx.json` | 0 | 0 |
 | `sbom_6_2_2.cdx.json` | 1 | 1 |
-| `sbom_6_2_2_rhlw_00004.cdx.json` | 1 | 1 |
+| `sbom_6_2_2_rhlw_00004.cdx.json` | 0 | 0 |
 | `sbom_6_4_0.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `5.0.3` | `5.0.3.rhlw-00001` | `RHLW-2026-dd8ed0b211be109b` | CVE-2022-40152 | `sbom_5_0_3.cdx.json` |
-| `5.0.3.rhlw-00001` | Applied | `RHLW-2026-dd8ed0b211be109b` | CVE-2022-40152 | `sbom_5_0_3_rhlw_00001.cdx.json` |
 | `6.0.3` | `6.0.3.rhlw-00001` | `RHLW-2026-403d1e66c95ef9bb` | CVE-2022-40152 | `sbom_6_0_3.cdx.json` |
-| `6.0.3.rhlw-00001` | Applied | `RHLW-2026-403d1e66c95ef9bb` | CVE-2022-40152 | `sbom_6_0_3_rhlw_00001.cdx.json` |
 | `6.2.2` | `6.2.2.rhlw-00004` | `RHLW-2026-36d9ed0bb47c794f` | CVE-2022-40152 | `sbom_6_2_2.cdx.json` |
-| `6.2.2.rhlw-00004` | Applied | `RHLW-2026-36d9ed0bb47c794f` | CVE-2022-40152 | `sbom_6_2_2_rhlw_00004.cdx.json` |
 
 ## Cases
 

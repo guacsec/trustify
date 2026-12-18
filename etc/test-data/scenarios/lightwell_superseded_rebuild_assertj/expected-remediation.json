@@ -68,10 +68,8 @@
       "assertj-core-3_24_2_rhlw_00001": {
         "purl": "pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-24400"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {
@@ -88,10 +86,8 @@
       "assertj-core-3_24_2_rhlw_00002": {
         "purl": "pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00002",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-24400"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

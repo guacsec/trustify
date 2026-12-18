@@ -94,12 +94,8 @@
       "guava-19_0_0_rhlw_00001": {
         "purl": "pkg:maven/com.google.guava/guava@19.0.0.rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2018-10237",
-            "CVE-2023-2976",
-            "CVE-2026-102554"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2020-8908"
           ]
@@ -199,11 +195,8 @@
       "guava-28_2_0_jre_rhlw_00001": {
         "purl": "pkg:maven/com.google.guava/guava@28.2.0.jre-rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2023-2976",
-            "CVE-2026-102554"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2020-8908"
           ]
@@ -300,10 +293,8 @@
       "guava-30_1_1_android_rhlw_00001": {
         "purl": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2023-2976"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2020-8908",
             "CVE-2026-102554"
@@ -343,10 +334,8 @@
       "guava-30_1_1_android_rhlw_00002": {
         "purl": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2023-2976"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2020-8908",
             "CVE-2026-102554"
@@ -574,10 +563,8 @@
       "guava-33_2_1_jre_rhlw_00001": {
         "purl": "pkg:maven/com.google.guava/guava@33.2.1.jre-rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-102554"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

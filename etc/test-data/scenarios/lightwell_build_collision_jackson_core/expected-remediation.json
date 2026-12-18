@@ -250,14 +250,8 @@
       "jackson-core-2.17.3-rhlw-00006": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-18401",
-            "CVE-2026-68494",
-            "CVE-2026-68498",
-            "CVE-2026-89407",
-            "CVE-2026-89425"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

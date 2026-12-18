@@ -323,7 +323,7 @@
     }
   },
   "remediation_report": {
-    "impact_summary": {"sboms_with_recommendations":4,"addressable_packages":4},
+    "impact_summary": {"sboms_with_recommendations":2,"addressable_packages":2},
     "rows": [
       {
         "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
@@ -346,56 +346,11 @@
       {
         "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
         "version": "5.6.1.rhlw-00012",
-        "recommended": "5.6.1.rhlw-00012",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-8118b2499151de91",
-        "vulnerabilities": ["CVE-2026-64607"],
-        "found_in": ["sbom_5_6_1_rhlw_00012.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
-        "version": "5.6.1.rhlw-00012",
         "recommended": "5.6.1.rhlw-00026",
         "status": "recommended",
         "advisory_id": "RHLW-2026-639f255bd180ae78",
         "vulnerabilities": ["CVE-2026-71290"],
         "found_in": ["sbom_5_6_1_rhlw_00012.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
-        "version": "5.6.1.rhlw-00026",
-        "recommended": "5.6.1.rhlw-00026",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-8118b2499151de91",
-        "vulnerabilities": ["CVE-2026-64607"],
-        "found_in": ["sbom_5_6_1_rhlw_00026.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
-        "version": "5.6.1.rhlw-00026",
-        "recommended": "5.6.1.rhlw-00026",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-639f255bd180ae78",
-        "vulnerabilities": ["CVE-2026-71290"],
-        "found_in": ["sbom_5_6_1_rhlw_00026.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
-        "version": "5.6.1.rhlw-00027",
-        "recommended": "5.6.1.rhlw-00027",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-8118b2499151de91",
-        "vulnerabilities": ["CVE-2026-64607"],
-        "found_in": ["sbom_5_6_1_rhlw_00027.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
-        "version": "5.6.1.rhlw-00027",
-        "recommended": "5.6.1.rhlw-00027",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-639f255bd180ae78",
-        "vulnerabilities": ["CVE-2026-71290"],
-        "found_in": ["sbom_5_6_1_rhlw_00027.cdx.json"]
       }
     ]
   },

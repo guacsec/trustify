@@ -1222,7 +1222,7 @@
     }
   },
   "remediation_report": {
-    "impact_summary": {"sboms_with_recommendations":7,"addressable_packages":7},
+    "impact_summary": {"sboms_with_recommendations":4,"addressable_packages":4},
     "rows": [
       {
         "package": "pkg:maven/org.apache.zookeeper/zookeeper",
@@ -1235,15 +1235,6 @@
       },
       {
         "package": "pkg:maven/org.apache.zookeeper/zookeeper",
-        "version": "3.5.9.rhlw-00001",
-        "recommended": "3.5.9.rhlw-00001",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-1716354e811dcc0a",
-        "vulnerabilities": ["CVE-2023-44981"],
-        "found_in": ["sbom_3_5_9_rhlw_00001.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.zookeeper/zookeeper",
         "version": "3.8.3",
         "recommended": "3.8.3.rhlw-00003",
         "status": "recommended",
@@ -1263,38 +1254,11 @@
       {
         "package": "pkg:maven/org.apache.zookeeper/zookeeper",
         "version": "3.8.3.rhlw-00003",
-        "recommended": "3.8.3.rhlw-00003",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-67695bc80de4b2e2",
-        "vulnerabilities": ["CVE-2026-24281"],
-        "found_in": ["sbom_3_8_3_rhlw_00003.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.zookeeper/zookeeper",
-        "version": "3.8.3.rhlw-00003",
         "recommended": "3.8.3.rhlw-00015",
         "status": "recommended",
         "advisory_id": "RHLW-2026-19f4511248f79d69",
         "vulnerabilities": ["CVE-2024-23944","CVE-2026-24308","CVE-2026-59739","CVE-2026-59969","CVE-2026-79993","CVE-2026-84439","CVE-2026-84501"],
         "found_in": ["sbom_3_8_3_rhlw_00003.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.zookeeper/zookeeper",
-        "version": "3.8.3.rhlw-00015",
-        "recommended": "3.8.3.rhlw-00015",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-19f4511248f79d69",
-        "vulnerabilities": ["CVE-2024-23944","CVE-2026-24308","CVE-2026-59739","CVE-2026-59969","CVE-2026-79993","CVE-2026-84439","CVE-2026-84501"],
-        "found_in": ["sbom_3_8_3_rhlw_00015.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.zookeeper/zookeeper",
-        "version": "3.8.3.rhlw-00015",
-        "recommended": "3.8.3.rhlw-00015",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-67695bc80de4b2e2",
-        "vulnerabilities": ["CVE-2026-24281"],
-        "found_in": ["sbom_3_8_3_rhlw_00015.cdx.json"]
       },
       {
         "package": "pkg:maven/org.apache.zookeeper/zookeeper",
@@ -1304,15 +1268,6 @@
         "advisory_id": "RHLW-2026-29290bdc0b7d8664",
         "vulnerabilities": ["CVE-2026-59739","CVE-2026-59969","CVE-2026-79993","CVE-2026-84439","CVE-2026-84501"],
         "found_in": ["sbom_3_9_5.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.apache.zookeeper/zookeeper",
-        "version": "3.9.5.rhlw-00008",
-        "recommended": "3.9.5.rhlw-00008",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-29290bdc0b7d8664",
-        "vulnerabilities": ["CVE-2026-59739","CVE-2026-59969","CVE-2026-79993","CVE-2026-84439","CVE-2026-84501"],
-        "found_in": ["sbom_3_9_5_rhlw_00008.cdx.json"]
       }
     ]
   },

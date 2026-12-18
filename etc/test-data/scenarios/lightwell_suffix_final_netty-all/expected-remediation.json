@@ -115,10 +115,8 @@
       "netty-all-4_1_13_final_rhlw_00001": {
         "purl": "pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2019-16869"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {
@@ -250,10 +248,8 @@
       "netty-all-4_1_31_final_rhlw_00001": {
         "purl": "pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2019-16869"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

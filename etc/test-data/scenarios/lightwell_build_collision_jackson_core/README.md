@@ -66,7 +66,7 @@ Version ordering for `maven/com.fasterxml.jackson.core/jackson-core` (Maven): `2
 | `2.17.2` | — | `none` | <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-68498` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
 | `2.17.3` | `2.17.3` | `2.17.3.rhlw-00005` fixes CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425<br>`2.17.3.rhlw-00006` fixes CVE-2026-68498 (`recommended`) | <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-68498` `affected` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: [2.17.3.rhlw-00005, 2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
 | `2.17.3.rhlw-00005` | `2.17.3` | `2.17.3.rhlw-00006` fixes CVE-2026-68498 (`recommended`) | <ul><li>`CVE-2026-18401` `fixed` (Applied)</li><li>`CVE-2026-68494` `fixed` (Applied)</li><li>`CVE-2026-68498` `affected` → `lw_fixed: [2.17.3.rhlw-00006]` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `fixed` (Applied)</li><li>`CVE-2026-89425` `fixed` (Applied)</li></ul> |
-| `2.17.3.rhlw-00006` | `2.17.3` | `Applied` (`applied`) | <ul><li>`CVE-2026-18401` `fixed` (Applied)</li><li>`CVE-2026-68494` `fixed` (Applied)</li><li>`CVE-2026-68498` `fixed` (Applied)</li><li>`CVE-2026-89407` `fixed` (Applied)</li><li>`CVE-2026-89425` `fixed` (Applied)</li></ul> |
+| `2.17.3.rhlw-00006` | `2.17.3` | `none` | <ul><li>`CVE-2026-18401` `fixed` (Applied)</li><li>`CVE-2026-68494` `fixed` (Applied)</li><li>`CVE-2026-68498` `fixed` (Applied)</li><li>`CVE-2026-89407` `fixed` (Applied)</li><li>`CVE-2026-89425` `fixed` (Applied)</li></ul> |
 | `2.18.0` | — | `none` | <ul><li>`CVE-2026-18401` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.6, 2.21.1]`</li><li>`CVE-2026-68494` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.8, 2.21.4]`</li><li>`CVE-2026-68498` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.10, 2.21.6, 2.22.2]`</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
 | `2.18.10` | — | `none` | <ul><li>`CVE-2026-18401` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68494` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68498` `fixed` (Fixed (upstream))</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
 | `2.22.2` | — | `none` | <ul><li>`CVE-2026-18401` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68494` `fixed` (Fixed (upstream))</li><li>`CVE-2026-68498` `fixed` (Fixed (upstream))</li><li>`CVE-2026-89407` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li><li>`CVE-2026-89425` `affected` → `lw_fixed: []` + `upstream_fixed: [2.18.11, 2.21.7, 2.22.3]`</li></ul> |
@@ -181,14 +181,14 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_2_17_2.cdx.json` | 0 | 0 |
 | `sbom_2_17_3.cdx.json` | 1 | 5 |
-| `sbom_2_17_3_rhlw_00005.cdx.json` | 1 | 5 |
-| `sbom_2_17_3_rhlw_00006.cdx.json` | 1 | 5 |
+| `sbom_2_17_3_rhlw_00005.cdx.json` | 1 | 1 |
+| `sbom_2_17_3_rhlw_00006.cdx.json` | 0 | 0 |
 | `sbom_2_18_0.cdx.json` | 0 | 0 |
 | `sbom_2_18_10.cdx.json` | 0 | 0 |
 | `sbom_2_22_2.cdx.json` | 0 | 0 |
@@ -197,16 +197,13 @@ Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Ea
 |---|---|---|---|---|
 | `2.17.3` | `2.17.3.rhlw-00005` | `RHLW-2026-7dcb1a44e2edeb0e` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 | `sbom_2_17_3.cdx.json` |
 | `2.17.3` | `2.17.3.rhlw-00006` | `RHLW-2026-18cc190ee66fb1ed` | CVE-2026-68498 | `sbom_2_17_3.cdx.json` |
-| `2.17.3.rhlw-00005` | Applied | `RHLW-2026-7dcb1a44e2edeb0e` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 | `sbom_2_17_3_rhlw_00005.cdx.json` |
 | `2.17.3.rhlw-00005` | `2.17.3.rhlw-00006` | `RHLW-2026-18cc190ee66fb1ed` | CVE-2026-68498 | `sbom_2_17_3_rhlw_00005.cdx.json` |
-| `2.17.3.rhlw-00006` | Applied | `RHLW-2026-7dcb1a44e2edeb0e` | CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 | `sbom_2_17_3_rhlw_00006.cdx.json` |
-| `2.17.3.rhlw-00006` | Applied | `RHLW-2026-18cc190ee66fb1ed` | CVE-2026-68498 | `sbom_2_17_3_rhlw_00006.cdx.json` |
 
 ## Cases
 
 - **C-1 — Cross-build report (the reported bug):** `2.17.3` → report rows `2.17.3.rhlw-00005` for CVE-2026-18401, CVE-2026-68494, CVE-2026-89407, CVE-2026-89425 and `2.17.3.rhlw-00006` for CVE-2026-68498. A report that shows only `00006` with one CVE, or only `00006` with all five, is wrong.
 - **C-2 — Installed build is offered the next fix:** `2.17.3.rhlw-00005` → the four CVEs it carries are `fixed` (Applied); CVE-2026-68498 is `affected` with `lw_fixed: [2.17.3.rhlw-00006]`; report `recommended` `00006`.
-- **C-3 — Cumulative top build:** `2.17.3.rhlw-00006` carries the CVEs of both advisories on `2.17.3`, so all five are Applied and the report is `applied`.
+- **C-3 — Cumulative top build:** `2.17.3.rhlw-00006` carries the CVEs of both advisories on `2.17.3`, so all five are Applied and the report is `none` (no rows).
 - **C-4 — Not a base:** `2.17.2`, `2.18.0`, `2.18.10`, `2.22.2` get no Lightwell build even though both advisories use `introduced: "0"` ranges. Status and fixes come from upstream only.
 - **C-5 — Upstream fixed:** `2.18.10` is past the upstream fix for CVE-2026-18401, CVE-2026-68494 and CVE-2026-68498, so those are `fixed` (Fixed (upstream)) and do not count on any page.
 

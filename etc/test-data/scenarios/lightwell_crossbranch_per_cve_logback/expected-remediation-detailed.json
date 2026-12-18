@@ -623,7 +623,7 @@
     }
   },
   "remediation_report": {
-    "impact_summary": {"sboms_with_recommendations":6,"addressable_packages":6},
+    "impact_summary": {"sboms_with_recommendations":3,"addressable_packages":3},
     "rows": [
       {
         "package": "pkg:maven/ch.qos.logback/logback-core",
@@ -636,15 +636,6 @@
       },
       {
         "package": "pkg:maven/ch.qos.logback/logback-core",
-        "version": "1.5.9.rhlw-00031",
-        "recommended": "1.5.9.rhlw-00031",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-07e5370d09e5a6f8",
-        "vulnerabilities": ["CVE-2024-12798","CVE-2024-12801","CVE-2026-10532"],
-        "found_in": ["sbom_1_5_9_rhlw_00031.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/ch.qos.logback/logback-core",
         "version": "1.5.16",
         "recommended": "1.5.16.rhlw-00002",
         "status": "recommended",
@@ -654,30 +645,12 @@
       },
       {
         "package": "pkg:maven/ch.qos.logback/logback-core",
-        "version": "1.5.16.rhlw-00002",
-        "recommended": "1.5.16.rhlw-00002",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-666a4e7d1066f856",
-        "vulnerabilities": ["CVE-2026-10532"],
-        "found_in": ["sbom_1_5_16_rhlw_00002.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/ch.qos.logback/logback-core",
         "version": "1.5.18",
         "recommended": "1.5.18.rhlw-00003",
         "status": "recommended",
         "advisory_id": "RHLW-2026-730f8211b080b586",
         "vulnerabilities": ["CVE-2026-1225"],
         "found_in": ["sbom_1_5_18.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/ch.qos.logback/logback-core",
-        "version": "1.5.18.rhlw-00003",
-        "recommended": "1.5.18.rhlw-00003",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-730f8211b080b586",
-        "vulnerabilities": ["CVE-2026-1225"],
-        "found_in": ["sbom_1_5_18_rhlw_00003.cdx.json"]
       }
     ]
   },

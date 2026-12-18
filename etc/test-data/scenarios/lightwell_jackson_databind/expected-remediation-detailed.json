@@ -1934,7 +1934,7 @@
     }
   },
   "remediation_report": {
-    "impact_summary": {"sboms_with_recommendations":7,"addressable_packages":7},
+    "impact_summary": {"sboms_with_recommendations":6,"addressable_packages":6},
     "rows": [
       {
         "package": "pkg:maven/com.fasterxml.jackson.core/jackson-databind",
@@ -1974,29 +1974,11 @@
       },
       {
         "package": "pkg:maven/com.fasterxml.jackson.core/jackson-databind",
-        "version": "2.13.4.2-rhlw-00004",
-        "recommended": "2.13.4.2-rhlw-00004",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-bcaf0a0ae0978229",
-        "vulnerabilities": ["CVE-2026-91776"],
-        "found_in": ["sbom_2_13_4_2_rhlw_00004.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/com.fasterxml.jackson.core/jackson-databind",
         "version": "2.17.3",
         "recommended": "2.17.3.rhlw-00013",
         "status": "recommended",
         "advisory_id": "RHLW-2026-09128b29f89dc8ed",
-        "vulnerabilities": [
-          "CVE-2026-19032",
-          "CVE-2026-54512",
-          "CVE-2026-54513",
-          "CVE-2026-54514",
-          "CVE-2026-54515",
-          "CVE-2026-59888",
-          "CVE-2026-77310",
-          "CVE-2026-83557"
-        ],
+        "vulnerabilities": ["CVE-2026-19032","CVE-2026-54512","CVE-2026-54513","CVE-2026-54514","CVE-2026-54515","CVE-2026-59888","CVE-2026-77310","CVE-2026-83557"],
         "found_in": ["sbom_2_17_3.cdx.json"]
       },
       {

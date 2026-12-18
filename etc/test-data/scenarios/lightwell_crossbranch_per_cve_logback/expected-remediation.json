@@ -135,12 +135,8 @@
       "logback-core-1_5_9_rhlw_00031": {
         "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.9.rhlw-00031",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2024-12798",
-            "CVE-2024-12801",
-            "CVE-2026-10532"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2026-1225"
           ]
@@ -234,10 +230,8 @@
       "logback-core-1_5_16_rhlw_00002": {
         "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00002",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-10532"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2026-1225"
           ]
@@ -372,10 +366,8 @@
       "logback-core-1_5_18_rhlw_00003": {
         "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.18.rhlw-00003",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-1225"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": [
             "CVE-2026-10532"
           ]
