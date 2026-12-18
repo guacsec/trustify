@@ -1,33 +1,11 @@
 use anyhow::{Context, ensure};
-use openid::{
-    Claims, Client, CompactJson, Config, Discovered, error::Error, jwks_insecure,
-    jwks_with_max_size,
-};
+use openid::{Claims, Client, CompactJson, Config, Discovered};
 use reqwest::{ClientBuilder, redirect::Policy};
 use url::Url;
 
-// Match openid's limit for provider metadata.
-const MAX_DISCOVERY_BYTES: usize = 1024 * 1024;
-
-fn is_rfc8414_client_error(issuer: &Url, error: &reqwest::Error) -> bool {
-    let path = issuer.path().trim_matches('/');
-    if path.is_empty()
-        || !error
-            .status()
-            .is_some_and(|status| status.is_client_error())
-    {
-        return false;
-    }
-    let mut rfc8414 = issuer.clone();
-    rfc8414.set_path(&format!("/.well-known/openid-configuration/{path}"));
-    error.url() == Some(&rfc8414)
-}
-
 /// Discovers an OIDC issuer, fetches its signing keys, and builds an OpenID client.
 ///
-/// HTTPS discovery uses the library's flow and also tries issuer-relative discovery
-/// if the RFC 8414 discovery URL returns an HTTP 4xx. The compatibility request and
-/// its signing-key request require HTTPS and disable redirects. Set `allow_http`
+/// HTTPS issuers use the library's discovery flow over HTTPS. Set `allow_http`
 /// only for trusted HTTP issuers. For those issuers, the discovery document must
 /// report the configured issuer exactly, the signing keys must share its origin,
 /// and the HTTP client disables redirect following.
@@ -37,33 +15,25 @@ fn is_rfc8414_client_error(issuer: &Url, error: &reqwest::Error) -> bool {
 /// Returns an error if the issuer violates the transport policy, discovery
 /// metadata is invalid, or the signing keys cannot be fetched.
 pub(crate) async fn discover<C: Claims + CompactJson>(
-    new_builder: impl Fn() -> anyhow::Result<ClientBuilder>,
+    builder: ClientBuilder,
     client_id: String,
     client_secret: Option<String>,
     issuer: Url,
     allow_http: bool,
 ) -> anyhow::Result<Client<Discovered, C>> {
-    let https = issuer.scheme() == "https";
-    if https {
-        match Client::discover_with_client(
-            new_builder()?.https_only(true).build()?,
-            client_id.clone(),
-            client_secret.clone(),
+    if issuer.scheme() == "https" {
+        return Ok(Client::discover_with_client(
+            builder.https_only(true).build()?,
+            client_id,
+            client_secret,
             None,
-            issuer.clone(),
+            issuer,
         )
-        .await
-        {
-            Ok(client) => return Ok(client),
-            // openid falls back only on 404. See the upstream issue.
-            // https://github.com/kilork/openid/issues/118
-            Err(Error::Http(error)) if is_rfc8414_client_error(&issuer, &error) => {}
-            Err(error) => return Err(error.into()),
-        }
+        .await?);
     }
 
     ensure!(
-        https || (allow_http && issuer.scheme() == "http"),
+        allow_http && issuer.scheme() == "http",
         "OIDC issuer must use HTTPS unless HTTP is explicitly enabled: {issuer}"
     );
 
@@ -74,17 +44,15 @@ pub(crate) async fn discover<C: Claims + CompactJson>(
         .pop_if_empty()
         .extend([".well-known", "openid-configuration"]);
 
-    let mut builder = new_builder()?.redirect(Policy::none());
-    if https {
-        builder = builder.https_only(true);
-    }
-    let http = builder.build()?;
+    let http = builder.redirect(Policy::none()).build()?;
     let mut response = http.get(discovery_url).send().await?;
     ensure!(
         response.status().is_success(),
         "OIDC discovery returned HTTP {}",
         response.status()
     );
+    // Match openid's limit for provider metadata.
+    const MAX_DISCOVERY_BYTES: usize = 1024 * 1024;
     let mut metadata = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         ensure!(
@@ -99,20 +67,12 @@ pub(crate) async fn discover<C: Claims + CompactJson>(
         config.issuer == issuer,
         "OIDC discovery issuer did not match {issuer}"
     );
-    let keys = if https {
-        ensure!(
-            config.authorization_endpoint.scheme() == "https"
-                && config.token_endpoint.scheme() == "https",
-            "OIDC authorization and token endpoints must use HTTPS"
-        );
-        jwks_with_max_size(&http, config.jwks_uri.clone(), MAX_DISCOVERY_BYTES).await?
-    } else {
-        ensure!(
-            config.jwks_uri.origin() == issuer.origin(),
-            "OIDC signing keys must use the same origin as the HTTP issuer"
-        );
-        jwks_insecure(&http, config.jwks_uri.clone()).await?
-    };
+    ensure!(
+        config.jwks_uri.origin() == issuer.origin(),
+        "OIDC signing keys must use the same origin as the HTTP issuer"
+    );
+
+    let keys = openid::jwks_insecure(&http, config.jwks_uri.clone()).await?;
     let mut client = Client::new(
         config.into(),
         client_id,
@@ -121,9 +81,7 @@ pub(crate) async fn discover<C: Claims + CompactJson>(
         http,
         Some(keys),
     );
-    if !https {
-        client.allow_insecure_endpoints();
-    }
+    client.allow_insecure_endpoints();
     Ok(client)
 }
 
@@ -206,7 +164,6 @@ mod tests {
                             };
                             let jwks = match realm.as_str() {
                                 "http-keys" => format!("http://{host}:{}/keys", addr.port()),
-                                "redirect-keys" => format!("{base}/redirect-keys"),
                                 _ => format!("{base}/keys"),
                             };
                             HttpResponse::Ok().json(json!({
@@ -223,14 +180,6 @@ mod tests {
                     "/keys",
                     web::get().to(|| async { HttpResponse::Ok().json(json!({"keys": []})) }),
                 )
-                .route(
-                    "/redirect-keys",
-                    web::get().to(|| async {
-                        HttpResponse::TemporaryRedirect()
-                            .append_header(("Location", "/keys"))
-                            .finish()
-                    }),
-                )
         })
         .workers(1)
         .listen_openssl(listener, tls)?
@@ -244,25 +193,10 @@ mod tests {
                 .no_proxy()
                 .resolve(host, addr)
         };
-        let issuer = Url::parse(&format!("{base}/example"))?;
-        let rfc8414 = Client::<Discovered, StandardClaims>::discover_with_client(
-            builder().build()?,
-            "test-client".into(),
-            None,
-            None,
-            issuer.clone(),
-        )
-        .await
-        .err();
-        assert!(
-            matches!(&rfc8414, Some(openid::error::Error::Http(error)) if error.status() == Some(reqwest::StatusCode::BAD_REQUEST)),
-            "expected HTTP 400 from the RFC 8414 path, got {rfc8414:?}"
-        );
-
         for realm in ["example", "forbidden", "not-found"] {
             let issuer = Url::parse(&format!("{base}/{realm}"))?;
             let client = discover::<StandardClaims>(
-                || Ok(builder()),
+                builder(),
                 "test-client".into(),
                 None,
                 issuer.clone(),
@@ -272,16 +206,11 @@ mod tests {
             assert_eq!(client.config().issuer, issuer);
         }
 
-        for realm in ["wrong-issuer", "http-keys", "redirect-keys", "server-error"] {
+        for realm in ["wrong-issuer", "http-keys", "server-error"] {
             let issuer = Url::parse(&format!("{base}/{realm}"))?;
-            let result = discover::<StandardClaims>(
-                || Ok(builder()),
-                "test-client".into(),
-                None,
-                issuer,
-                false,
-            )
-            .await;
+            let result =
+                discover::<StandardClaims>(builder(), "test-client".into(), None, issuer, false)
+                    .await;
             assert!(result.is_err(), "expected discovery to fail for {realm}");
         }
 
@@ -352,7 +281,7 @@ mod tests {
         ] {
             let issuer = Url::parse(&format!("{base}/{realm}"))?;
             let result = discover::<StandardClaims>(
-                || Ok(ClientBuilder::new()),
+                ClientBuilder::new(),
                 "test-client".into(),
                 None,
                 issuer,
@@ -373,7 +302,7 @@ mod tests {
         }
 
         let result = discover::<StandardClaims>(
-            || Ok(ClientBuilder::new()),
+            ClientBuilder::new(),
             "test-client".into(),
             None,
             Url::parse(&format!("{base}/redirect"))?,

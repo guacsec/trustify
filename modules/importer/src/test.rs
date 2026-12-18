@@ -672,3 +672,36 @@ async fn list_paginated(ctx: TrustifyContext) {
         ["b"]
     );
 }
+
+#[test_context(TrustifyContext, skip_teardown)]
+#[test(actix_web::test)]
+async fn unsupported_content_type(ctx: TrustifyContext) {
+    let app = app(&ctx).await;
+
+    for content_type in [None, Some("text/plain")] {
+        for (method, uri, body) in [
+            (
+                actix::TestRequest::post as fn() -> actix::TestRequest,
+                "/api/v3/importer/foo",
+                "{}",
+            ),
+            (actix::TestRequest::put, "/api/v3/importer/foo", "{}"),
+            (
+                actix::TestRequest::put,
+                "/api/v3/importer/foo/enabled",
+                "true",
+            ),
+        ] {
+            let mut req = method().uri(uri).set_payload(body);
+            if let Some(content_type) = content_type {
+                req = req.insert_header((header::CONTENT_TYPE, content_type));
+            }
+            let resp = actix::call_service(&app, req.to_request()).await;
+            assert_eq!(
+                resp.status(),
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "expected 415 for {uri} with content-type {content_type:?}"
+            );
+        }
+    }
+}

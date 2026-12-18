@@ -3022,6 +3022,8 @@ paths:
           description: Created a new importer configuration
         '409':
           description: An importer with that name already exists
+        '415':
+          description: The request is missing a supported JSON Content-Type
     delete:
       tags:
       - importer
@@ -3100,7 +3102,7 @@ paths:
           - 'null'
       requestBody:
         content:
-          text/plain:
+          application/json:
             schema:
               type: boolean
         required: true
@@ -3111,6 +3113,8 @@ paths:
           description: The importer could not be found
         '412':
           description: The provided if-match header did not match the stored revision
+        '415':
+          description: The request is missing a supported JSON Content-Type
   /api/v3/importer/{name}/force:
     post:
       tags:

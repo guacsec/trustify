@@ -505,7 +505,7 @@ spec:
     httpsPort: 8543
     tlsSecret: keycloak-letsencrypt-tls
   hostname:
-    hostname: https://sso<Replace with$APP_DOAMIN> # APP_DOMAIN value --> 1
+    hostname: https://sso<Replace with$APP_DOMAIN> # APP_DOMAIN value --> 1
     strict: false
     backchannelDynamic: true
   transaction:
