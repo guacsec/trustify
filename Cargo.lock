@@ -10320,6 +10320,7 @@ dependencies = [
  "async-trait",
  "bytesize",
  "futures-util",
+ "opentelemetry",
  "rstest",
  "sea-orm",
  "serde",
