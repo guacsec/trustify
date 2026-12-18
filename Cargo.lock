@@ -2330,7 +2330,7 @@ dependencies = [
  "symspell",
  "thiserror 2.0.21",
  "vers-like-specifier",
- "vers-rs",
+ "vers-rs 0.2.0",
 ]
 
 [[package]]
@@ -4292,6 +4292,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5014,6 +5023,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzma-rust2"
+version = "0.26.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77b1ef24c57b441d91c7f70c72848ba55b1cf17838843d0a4ea75a9115284221"
+dependencies = [
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "mac_address"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5503,6 +5521,26 @@ name = "openid"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4de5fcf3e6e45c731d30ea7a528a17a5f52f7a4bb78e07dda50b847e15fac448"
+dependencies = [
+ "base64 0.22.1",
+ "biscuit",
+ "chrono",
+ "getrandom 0.4.4",
+ "hmac-sha256",
+ "mime",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+ "validator",
+]
+
+[[package]]
+name = "openid"
+version = "0.27.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "330abbb43015946eee75301649f80cd9cdf45977522a1733f9abb4099ba5e9a1"
 dependencies = [
  "base64 0.22.1",
  "biscuit",
@@ -9393,7 +9431,7 @@ dependencies = [
  "futures-util",
  "jsonpath-rust",
  "log",
- "openid",
+ "openid 0.27.2",
  "reqwest 0.13.5",
  "rstest",
  "schemars 1.2.3",
@@ -9452,11 +9490,11 @@ dependencies = [
  "hide",
  "human-date-parser",
  "isx",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "jiff 1.1.1",
  "lenient_semver",
  "log",
- "lzma-rust2",
+ "lzma-rust2 0.26.1",
  "moka",
  "native-tls",
  "opentelemetry",
@@ -9690,7 +9728,7 @@ dependencies = [
  "futures-util",
  "hex",
  "isx",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "jsonpath-rust",
  "lenient_semver",
  "log",
@@ -9855,7 +9893,7 @@ dependencies = [
  "utoipa",
  "utoipa-actix-web",
  "uuid",
- "vers-rs",
+ "vers-rs 0.3.0",
  "wiremock",
  "zip",
 ]
@@ -10489,6 +10527,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "vers-rs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d47e74e62ea6565b2d8aeb2d9f7f0ab35745c6034b62f39e1d415ca38a5102a"
+dependencies = [
+ "debversion",
+ "derive_more 2.1.1",
+ "pct-str",
+ "semver",
+ "serde",
+ "serde_json",
+ "strum 0.28.0",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10548,8 +10602,8 @@ dependencies = [
  "indicatif-log-bridge",
  "jiff 1.1.1",
  "log",
- "lzma-rust2",
- "openid",
+ "lzma-rust2 0.25.0",
+ "openid 0.25.0",
  "pem",
  "reqwest 0.13.5",
  "sequoia-openpgp",
@@ -11275,7 +11329,7 @@ dependencies = [
  "hmac 0.13.0",
  "indexmap 2.15.0",
  "libc",
- "lzma-rust2",
+ "lzma-rust2 0.25.0",
  "memchr",
  "nix",
  "pbkdf2",
