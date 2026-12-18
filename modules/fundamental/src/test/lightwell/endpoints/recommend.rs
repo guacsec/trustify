@@ -13,12 +13,14 @@ use crate::test::lightwell::{
     setup::{caller_with_patterns, ingest_scenario},
 };
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct RecommendResponse {
     #[serde(default)]
     items: Vec<RecommendItem>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct RecommendItem {
     #[serde(default)]
@@ -38,11 +40,10 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "recommend",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result {
-        if !evidence.has_failures() {
+    if let Err(e) = &result 
+        && !evidence.has_failures() {
             evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
         }
-    }
     evidence.finish(result)
 }
 
@@ -154,11 +155,9 @@ async fn check_scenario(
                     if let crate::test::lightwell::fixture::Assertion::NeverOffered {
                         build, ..
                     } = assertion
-                    {
-                        if p.contains(build) {
+                        && p.contains(build) {
                             evidence.mismatch(&loc, "recommend.never_offered", "absent", p);
                         }
-                    }
                 }
             }
         }

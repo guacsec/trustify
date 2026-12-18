@@ -13,6 +13,7 @@ use crate::test::lightwell::{
     setup::{caller_with_patterns, ingest_scenario},
 };
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct PurlDetailsResponse {
     #[serde(default)]
@@ -23,6 +24,7 @@ struct PurlDetailsResponse {
     vulnerabilities: Vec<PurlVuln>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct PurlVuln {
     #[serde(rename = "cve")]
@@ -44,10 +46,10 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "purl_details",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result {
-        if !evidence.has_failures() {
+    if let Err(e) = &result 
+        && !evidence.has_failures() {
             evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
-        }
+        
     }
     evidence.finish(result)
 }

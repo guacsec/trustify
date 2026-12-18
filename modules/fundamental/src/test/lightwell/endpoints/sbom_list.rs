@@ -26,6 +26,7 @@ struct SbomItem {
 }
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 struct AdvisorySummary {
     #[serde(default)]
     critical: u64,
@@ -46,10 +47,8 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "sbom_list",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result {
-        if !evidence.has_failures() {
-            evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
-        }
+    if let Err(e) = &result && !evidence.has_failures() {
+        evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
     }
     evidence.finish(result)
 }
@@ -122,31 +121,31 @@ async fn check_scenario(
             evidence.check_equal(&loc, "sbom_list.items_len", &1usize, &resp.items.len());
 
             // Compare backend-returned severity counts vs pages.sbom_list[file] where fixture defines it
-            if let Some(expected) = inputs.compact.pages.sbom_list.get(file) {
-                if let Some(item) = resp.items.first() {
-                    if let Some(adv) = &item.advisories {
-                        evidence.check_equal(
-                            &loc,
-                            "sbom_list.critical",
-                            &expected.critical,
-                            &adv.critical,
-                        );
-                        evidence.check_equal(&loc, "sbom_list.high", &expected.high, &adv.high);
-                        evidence.check_equal(
-                            &loc,
-                            "sbom_list.medium",
-                            &expected.medium,
-                            &adv.medium,
-                        );
-                        evidence.check_equal(&loc, "sbom_list.low", &expected.low, &adv.low);
-                        // Do not reconstruct aggregate from advisory endpoint per §2 — compare returned aggregate directly
-                    } else if expected.total > 0 {
-                        loc.clone()
-                            .message
-                            .clone()
-                            .push_str("missing advisories summary");
-                        evidence.mismatch(&loc, "sbom_list.advisories", "present", "absent");
-                    }
+            if let Some(expected) = inputs.compact.pages.sbom_list.get(file)
+                && let Some(item) = resp.items.first()
+            {
+                if let Some(adv) = &item.advisories {
+                    evidence.check_equal(
+                        &loc,
+                        "sbom_list.critical",
+                        &expected.critical,
+                        &adv.critical,
+                    );
+                    evidence.check_equal(&loc, "sbom_list.high", &expected.high, &adv.high);
+                    evidence.check_equal(
+                        &loc,
+                        "sbom_list.medium",
+                        &expected.medium,
+                        &adv.medium,
+                    );
+                    evidence.check_equal(&loc, "sbom_list.low", &expected.low, &adv.low);
+                    // Do not reconstruct aggregate from advisory endpoint per §2 — compare returned aggregate directly
+                } else if expected.total > 0 {
+                    loc.clone()
+                        .message
+                        .clone()
+                        .push_str("missing advisories summary");
+                    evidence.mismatch(&loc, "sbom_list.advisories", "present", "absent");
                 }
             }
 

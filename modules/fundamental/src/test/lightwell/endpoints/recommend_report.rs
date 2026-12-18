@@ -12,6 +12,7 @@ use crate::test::lightwell::{
 };
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 struct ReportResponse {
     #[serde(default)]
     impact_summary: Option<serde_json::Value>,
@@ -30,10 +31,8 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "recommend_report",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result {
-        if !evidence.has_failures() {
-            evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
-        }
+    if let Err(e) = &result && !evidence.has_failures() {
+        evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
     }
     evidence.finish(result)
 }
@@ -107,7 +106,7 @@ async fn check_scenario(
             // Compare via JSON value equality — ensures no lenient mode per §5
             if let Some(reason) = compare::report_rows_equal(
                 &[serde_json::to_value(expected_summary).unwrap()],
-                &[actual.clone()],
+                std::slice::from_ref(actual),
             ) {
                 // impact_summary is not rows, but we still enforce exactness — use direct comparison
                 let _ = reason;
