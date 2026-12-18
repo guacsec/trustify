@@ -252,6 +252,8 @@ pub(crate) struct UpstreamRow {
 /// One active Lightwell record's fixed version for one package.
 #[derive(Clone, Debug)]
 struct Record {
+    /// The Lightwell advisory this record is.
+    advisory_id: Uuid,
     /// The exact base version.
     base: String,
     /// The exact fixed version.
@@ -449,6 +451,7 @@ impl Evidence {
                 continue;
             }
             records.entry(base_purl_id).or_default().push(Record {
+                advisory_id,
                 base: (*base).clone(),
                 fix_version: (*fix).clone(),
                 naming: naming.map(|(prefix, revision)| (prefix.to_string(), revision)),
@@ -536,6 +539,58 @@ impl Evidence {
             }
         }
         Resolution::Remaining { fixes }
+    }
+
+    /// Attribute each remaining fix of `cve` on a package to the Lightwell record that supplies
+    /// it, keeping the given order.
+    ///
+    /// A fix belongs to the record that names `cve` and lists that fix. A later same-line build
+    /// that only carries an earlier fix forward is attributed to the nearest earlier record on
+    /// its line that names `cve`. Only records that name `cve` receive fixes, so carry-forward
+    /// never creates a new CVE reference. Ties go to the lowest advisory ID.
+    pub(crate) fn attribute(
+        &self,
+        base_purl_id: Uuid,
+        cve: &str,
+        fixes: Vec<String>,
+    ) -> Vec<(Uuid, String)> {
+        let naming_cve = self
+            .records
+            .get(&base_purl_id)
+            .into_iter()
+            .flatten()
+            .filter(|record| record.cves.contains(cve))
+            .collect::<Vec<_>>();
+        fixes
+            .into_iter()
+            .filter_map(|fix| {
+                let explicit = naming_cve
+                    .iter()
+                    .filter(|record| record.fix_version == fix)
+                    .map(|record| record.advisory_id)
+                    .min();
+                let carried = || {
+                    let (prefix, revision) = naming(&fix)?;
+                    naming_cve
+                        .iter()
+                        .filter_map(|record| match &record.naming {
+                            Some((own, own_revision))
+                                if own == prefix && *own_revision <= revision =>
+                            {
+                                Some((*own_revision, std::cmp::Reverse(record.advisory_id)))
+                            }
+                            _ => None,
+                        })
+                        .max()
+                        .map(|(_, std::cmp::Reverse(advisory_id))| advisory_id)
+                };
+                let Some(advisory_id) = explicit.or_else(carried) else {
+                    tracing::debug!("No Lightwell record names {cve} for fix {fix}");
+                    return None;
+                };
+                Some((advisory_id, fix))
+            })
+            .collect()
     }
 
     /// The `(base PURL, version, CVE)` findings resolved by the evidence, for the given installed

@@ -428,3 +428,43 @@ fn base_fixes_are_unique_and_ordered(#[case] ids: [u128; 5]) {
         remaining(&["4.2.0.alpha", "4.2.0.beta", "4.2.0.rhlw-00002"])
     );
 }
+
+/// Verifies fix attribution: each fix goes to the record that lists it and names the CVE; a
+/// carried-forward build goes to the nearest earlier same-line record naming the CVE, never to its
+/// own record when that record does not name the CVE; revision-less fixes stay with their record.
+#[test]
+fn fixes_are_attributed_to_records_naming_the_cve() {
+    // Given the Jackson records (00005 names CVE-A, 00006 only CVE-B), a later 00009 that names
+    // CVE-A again, and a revision-less fix naming CVE-A
+    let evidence = evidence(vec![
+        record(5, "2.17.3", "2.17.3.rhlw-00005", &["CVE-A"]),
+        record(6, "2.17.3", "2.17.3.rhlw-00006", &["CVE-B"]),
+        record(7, "2.17.3", "2.17.3.rhlw-00007", &["CVE-B"]),
+        record(9, "2.17.3", "2.17.3.rhlw-00009", &["CVE-A"]),
+        record(10, "2.17.3", "2.17.3-sp1", &["CVE-A"]),
+    ]);
+    let Resolution::Remaining { fixes } = evidence.resolve(PKG, "2.17.3", "CVE-A") else {
+        panic!("2.17.3 stays affected");
+    };
+
+    // When attributing the remaining fixes of CVE-A
+    let attributed = evidence.attribute(PKG, "CVE-A", fixes);
+
+    // Then 00006 and 00007 carry 00005's fix, 00009 and the revision-less fix are their own
+    let id = Uuid::from_u128;
+    assert_eq!(
+        attributed,
+        vec![
+            (id(10), "2.17.3-sp1".to_string()),
+            (id(5), "2.17.3.rhlw-00005".to_string()),
+            (id(5), "2.17.3.rhlw-00006".to_string()),
+            (id(5), "2.17.3.rhlw-00007".to_string()),
+            (id(9), "2.17.3.rhlw-00009".to_string()),
+        ]
+    );
+    // And no record receives a fix for a CVE it does not name
+    assert_eq!(
+        evidence.attribute(PKG, "CVE-C", vec!["2.17.3.rhlw-00006".into()]),
+        vec![]
+    );
+}
