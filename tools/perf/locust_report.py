@@ -735,13 +735,14 @@ def build_report(prefix, baseline=None, title=None, target=None,
 TS_IN_PATH = re.compile(r"(\d{4})-?(\d{2})-?(\d{2})[T_ -]?(\d{2})[-:.]?(\d{2})[-:.]?(\d{2})")
 
 
-def discover_runs(paths: list[str]) -> list[dict]:
+def discover_runs(paths: list[str], *, flat: bool = False) -> list[dict]:
     """Find every <prefix>_stats.csv under the given dirs (or prefixes)."""
     found: dict[str, dict] = {}
     for raw in paths:
         root = Path(raw)
         if root.is_dir():
-            candidates = [(c, root) for c in [*root.rglob("*_stats.csv"), *root.rglob("*_stats.csv.gz")]]
+            glob = root.glob if flat else root.rglob
+            candidates = [(c, root) for pattern in ("*_stats.csv", "*_stats.csv.gz") for c in glob(pattern)]
         else:  # a prefix like runs/2026-09-22/results
             c = csv_path(Path(f"{root}_stats.csv"))
             candidates = [(c, c.parent.parent)] if c else []
@@ -1108,7 +1109,7 @@ def cmd_index(args):
     version = script_hash()
     cache = load_cache(out, version) if not args.force else {"version": version, "summaries": {}, "reports": {}}
 
-    found = discover_runs(args.paths)
+    found = discover_runs(args.paths, flat=args.flat)
     if not found:
         print("warning: no <prefix>_stats.csv files found; writing an empty index", file=sys.stderr)
 
@@ -1208,6 +1209,8 @@ def main():
     ip = sub.add_parser("index", help="many runs -> index.html dashboard + one report per run")
     ip.add_argument("paths", nargs="+",
                     help="directories searched recursively for *_stats.csv, and/or run prefixes")
+    ip.add_argument("--flat", action="store_true",
+                    help="only include CSVs directly in each input directory, ignoring subdirectories")
     ip.add_argument("-o", "--output", default="site", help="output directory (default: site)")
     ip.add_argument("--title", default="Locust load test dashboard")
     ip.add_argument("--target", help="host under test, shown in the header")
