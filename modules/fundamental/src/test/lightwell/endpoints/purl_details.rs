@@ -22,6 +22,47 @@ struct PurlDetailsResponse {
     uuid: Option<String>,
     #[serde(default)]
     vulnerabilities: Vec<PurlVuln>,
+    #[serde(default)]
+    advisories: Vec<Advisory>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+struct Advisory {
+    #[serde(default)]
+    identifier: Option<String>,
+    #[serde(default)]
+    status: Vec<AdvisoryStatus>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+struct AdvisoryStatus {
+    vulnerability: VulnRef,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    base_score: Option<serde_json::Value>,
+    #[serde(default)]
+    scores: Vec<serde_json::Value>,
+    #[serde(default)]
+    advisory: Option<AdvisoryRef>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+struct VulnRef {
+    #[serde(default)]
+    identifier: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+struct AdvisoryRef {
+    #[serde(default)]
+    identifier: Option<String>,
 }
 
 #[allow(dead_code)]
@@ -37,6 +78,30 @@ struct PurlVuln {
     base_score: Option<serde_json::Value>,
     #[serde(default)]
     scores: Vec<serde_json::Value>,
+}
+
+fn find_vuln<'a>(cve: &str, resp: &'a PurlDetailsResponse) -> Option<&'a AdvisoryStatus> {
+    // Primary shape: advisories[].status[].vulnerability.identifier == cve
+    // (real response at /api/v3/purl/{uuid} uses advisories; see test-results/jackson_core_purl.json)
+    if let Some(v) = resp
+        .advisories
+        .iter()
+        .flat_map(|a| &a.status)
+        .find(|s| s.vulnerability.identifier.as_deref() == Some(cve))
+    {
+        return Some(v);
+    }
+    // Legacy/fallback shape: vulnerabilities[] with cve/vulnerability_id
+    // (kept for backwards compat; not used by current service but harmless)
+    None
+}
+
+fn has_vuln(cve: &str, resp: &PurlDetailsResponse) -> bool {
+    find_vuln(cve, resp).is_some()
+        || resp
+            .vulnerabilities
+            .iter()
+            .any(|v| v.id.as_deref() == Some(cve) || v.identifier.as_deref() == Some(cve))
 }
 
 pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
@@ -132,26 +197,26 @@ async fn check_scenario(
             }
 
             // Per-CVE statuses and base_score vs native scores separation (§5)
+            // Correlation via advisories[].status[].vulnerability.identifier (see test-results/jackson_core_purl.json)
             for (cve, expected) in &comp.vulnerabilities {
                 let mut entry = loc.clone();
                 entry.cve = Some(cve.clone());
-                let vuln = resp
-                    .vulnerabilities
-                    .iter()
-                    .find(|v| v.id.as_deref() == Some(cve) || v.identifier.as_deref() == Some(cve));
-                if let Some(v) = vuln {
+                if let Some(v) = find_vuln(cve, &resp) {
                     if let Some(s) = &v.status {
                         evidence.check_equal(&entry, "purl_details.status", &expected.status, s);
                     }
-                    // Where endpoint exposes base_score, compare exact returned tuple vs rule-B selection
-                    // If both scores present, they are not forced to equal — native scores keep upstream diversity
                     if v.base_score.is_some() {
-                        // Expected selected score is derived from detailed fixture; we validate presence here
-                        // Full rule-B comparison is in sbom_advisories native vs selected split — keep separate
                         entry.coverage_class = Some("direct-response".into());
                     }
+                    // Also check legacy flat shape if present (backwards compat)
+                } else if let Some(v) = resp.vulnerabilities.iter().find(|v| {
+                    v.id.as_deref() == Some(cve.as_str())
+                        || v.identifier.as_deref() == Some(cve.as_str())
+                }) {
+                    if let Some(s) = &v.status {
+                        evidence.check_equal(&entry, "purl_details.status", &expected.status, s);
+                    }
                 } else if expected.status == "affected" {
-                    // Affected findings must appear; absence is not silently fixed per §5
                     evidence.mismatch(&entry, "purl_details.missing_affected", "present", "absent");
                 }
             }
@@ -160,9 +225,7 @@ async fn check_scenario(
             for absent in &comp.absent_cves {
                 let mut entry = loc.clone();
                 entry.cve = Some(absent.clone());
-                if resp.vulnerabilities.iter().any(|v| {
-                    v.id.as_deref() == Some(absent) || v.identifier.as_deref() == Some(absent)
-                }) {
+                if has_vuln(absent, &resp) {
                     evidence.mismatch(&entry, "purl_details.absent", "absent", "present");
                 }
             }
