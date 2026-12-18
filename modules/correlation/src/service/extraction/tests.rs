@@ -1,5 +1,7 @@
 use super::*;
-use crate::extractor::{Extractor, NodeIdentifier, NodeMatch, worker::run_extraction_workers};
+use crate::extractor::{
+    AdvisoryMatches, Extractor, NodeIdentifier, worker::run_extraction_workers,
+};
 use std::num::NonZeroUsize;
 use test_context::test_context;
 use test_log::test;
@@ -170,11 +172,12 @@ impl Extractor for FailingExtractor {
         Ok(vec![])
     }
 
-    async fn match_advisory(
-        &self,
+    async fn match_advisory_configured<'a>(
+        &'a self,
         _: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
+        tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
         // This mutation must roll back with the failed extraction.
         tx.execute_unprepared("UPDATE correlation_extraction_state SET completed_revision = 99")
             .await?;
@@ -270,6 +273,60 @@ async fn claims_are_exclusive_and_deleted_documents_do_not_block_the_queue(
     Ok(())
 }
 
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn busy_sbom_defers_advisory_without_counting_a_failure(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let sbom = ctx
+        .ingest_document(
+            "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json",
+        )
+        .await?;
+    let sbom = Uuid::parse_str(&sbom.id)?;
+    let advisory = ctx
+        .ingest_document("scenarios/S5_positive_baseline_openssl_el8/vex/CVE-2023-0215.json.xz")
+        .await?;
+    let advisory = Uuid::parse_str(&advisory.id)?;
+    let refresh = ctx.db.begin().await?;
+    freshness::lock_sboms(&refresh, vec![sbom]).await?;
+
+    let db = db::ReadWrite::new(ctx.db.clone());
+    let config = WorkerConfig::default();
+    let extractors =
+        Extractors::default().with_advisory_config(config.advisory_match, config.advisory_write);
+    assert!(
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            run_step(&db, &extractors, &config)
+        )
+        .await??
+    );
+    let pending = status(ctx).await?;
+    assert_eq!(pending.pending_advisories, 1);
+    assert_eq!(pending.failed, 0);
+    assert!(pending.current.is_empty());
+    assert!(!run_step(&db, &extractors, &config).await?);
+    let count = async || -> anyhow::Result<i64> {
+        Ok(db
+            .query_one_raw(db::sql(
+                "SELECT count(*) FROM correlation_evidence WHERE advisory_id = $1 AND sbom_id = $2",
+                [advisory.into(), sbom.into()],
+            ))
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("missing evidence count"))?
+            .try_get_by_index(0)?)
+    };
+    assert_eq!(count().await?, 0);
+    refresh.rollback().await?;
+    db.execute_unprepared("UPDATE correlation_extraction_queue SET retry_at = clock_timestamp()")
+        .await?;
+    assert!(run_step(&db, &extractors, &config).await?);
+    assert_eq!(status(ctx).await?, ExtractionLag::default());
+    assert!(count().await? > 0);
+    Ok(())
+}
+
 struct PausedExtractor(std::sync::Arc<tokio::sync::Barrier>);
 
 #[async_trait::async_trait]
@@ -287,14 +344,15 @@ impl Extractor for PausedExtractor {
         Ok(vec![])
     }
 
-    async fn match_advisory(
-        &self,
+    async fn match_advisory_configured<'a>(
+        &'a self,
         _: Uuid,
-        _: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
+        _: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
         self.0.wait().await;
         self.0.wait().await;
-        Ok(vec![])
+        Ok(Box::pin(futures_util::stream::empty()))
     }
 }
 

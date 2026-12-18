@@ -31,6 +31,7 @@
 //! a correlation option of the advisory's publisher (e.g. versionless PURLs meaning all versions),
 //! which its evidence then records (`enabled_by`).
 
+mod advisory_matches;
 pub mod ecosystem;
 pub mod rule;
 
@@ -42,8 +43,8 @@ use self::{
     rule::{RangeRule, rules},
 };
 use super::{
-    Assertion, CollectMatches, ComponentMatch, Extractor, MatchPart, MatchSink, NodeIdentifier,
-    NodeMatch, NodeRef,
+    AdvisoryMatches, Assertion, CollectMatches, ComponentMatch, Extractor, MatchPart, MatchSink,
+    NodeIdentifier, NodeRef,
 };
 use crate::{
     compute::on_worker,
@@ -53,6 +54,7 @@ use crate::{
         IdentifierRef, MatchedRange, MatchedValue, combine,
     },
 };
+#[cfg(test)]
 use futures_util::TryStreamExt;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait, FromQueryResult,
@@ -220,13 +222,13 @@ struct Stated {
     is_default: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, FromQueryResult)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, serde::Deserialize, FromQueryResult)]
 struct PackageKey {
     base_purl_id: Uuid,
     qualified_purl_id: Option<Uuid>,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Serialize, serde::Deserialize)]
 struct PackageRow {
     #[sea_orm(nested)]
     key: PackageKey,
@@ -265,7 +267,7 @@ impl From<PackageRow> for Package {
 }
 
 /// The columns of [`Stated`], as loaded.
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Serialize, serde::Deserialize)]
 struct StatedModel {
     source_id: Uuid,
     advisory_id: Uuid,
@@ -313,7 +315,7 @@ type StatedRows = HashMap<Uuid, Arc<Stated>>;
 
 /// Stated rows of one package and range matching a version: their source's candidate status and
 /// range, and the version.
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Serialize, serde::Deserialize)]
 struct MatchRow {
     /// Index of the candidate source, see [`sources`].
     source: i32,
@@ -377,12 +379,15 @@ impl PurlStatusRow {
 
     /// If the qualifiers of the SBOM package are compatible with the ones of the advisory PURL.
     fn qualifiers_match(&self) -> bool {
+        self.qualifiers_match_for(&self.sbom_qualifiers)
+    }
+
+    fn qualifiers_match_for(&self, qualifiers: &qualified_purl::Qualifiers) -> bool {
         let package = &self.stated.package;
-        package.qualifiers.as_ref().is_none_or(|qualifiers| {
-            package
-                .ecosystem
-                .qualifiers_match(&self.sbom_qualifiers.0, qualifiers)
-        })
+        package
+            .qualifiers
+            .as_ref()
+            .is_none_or(|stated| package.ecosystem.qualifiers_match(&qualifiers.0, stated))
     }
 
     /// The package a listed status shadows the default of.
@@ -422,13 +427,14 @@ impl PurlStatusRow {
     }
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Serialize, serde::Deserialize)]
 struct PurlStatusMatch {
     versioned_purl_id: Uuid,
     #[sea_orm(nested)]
     matched: MatchRow,
 }
 
+#[cfg(test)]
 #[derive(FromQueryResult)]
 struct AdvisoryPurlMatch {
     sbom_id: Uuid,
@@ -451,6 +457,19 @@ struct AdvisoryPurlMatch {
 /// type and confidence.
 fn group<'a, K: Ord + Clone>(
     rows: impl IntoIterator<Item = (K, Source<'a>, PurlStatusRow)>,
+) -> impl Iterator<Item = (K, Assertion)> {
+    group_prepared(rows.into_iter().filter_map(|(target, source, row)| {
+        if !row.qualifiers_match() {
+            return None;
+        }
+        let status = map_status(&row.matched.slug)?;
+        let stream = row.stream_match()?;
+        Some((target, source, row, status, stream))
+    }))
+}
+
+fn group_prepared<'a, K: Ord + Clone>(
+    rows: impl IntoIterator<Item = (K, Source<'a>, PurlStatusRow, AssertionStatus, StreamMatch)>,
 ) -> impl Iterator<Item = (K, Assertion)> {
     /// The merged rows of one assertion.
     struct Group {
@@ -478,17 +497,7 @@ fn group<'a, K: Ord + Clone>(
         ),
         Group,
     >::new();
-    let rows = rows
-        .into_iter()
-        .filter_map(|(target, source, row)| {
-            if !row.qualifiers_match() {
-                return None;
-            }
-            let status = map_status(&row.matched.slug)?;
-            let stream = row.stream_match()?;
-            Some((target, source, row, status, stream))
-        })
-        .collect::<Vec<_>>();
+    let rows = rows.into_iter().collect::<Vec<_>>();
     // the vulnerabilities an advisory states something about in a target's own stream
     let own_stream = rows
         .iter()
@@ -726,30 +735,24 @@ impl Extractor for PurlExtractor {
         match_batched(components, BATCH, Cursor::before_rules(), sink, tx).await
     }
 
-    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn match_advisory(
-        &self,
+    async fn match_advisory<'a>(
+        &'a self,
         advisory_id: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
-        let stated = load_stated(purl_status::Column::AdvisoryId.eq(advisory_id), tx).await?;
-        if stated.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let rules = rules(tx).await?;
-        let sources = sources(&rules).collect::<Vec<_>>();
-        load_advisory_purl_matches(advisory_id, &sources, &stated, tx).await
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        self.match_advisory_configured(advisory_id, tx, Default::default())
+            .await
     }
-}
 
-/// The source of a row, by its index in the statement's sources.
-fn source_of<'a>(sources: &[(Source<'a>, Candidates)], index: i32) -> Result<Source<'a>, Error> {
-    usize::try_from(index)
-        .ok()
-        .and_then(|i| sources.get(i))
-        .map(|(source, _)| *source)
-        .ok_or(Error::CandidateSource(index))
+    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        advisory_matches::matching(advisory_id, config, tx).await
+    }
 }
 
 /// Versioned PURLs matched per statement, bounding the rows loaded at once.
@@ -1204,10 +1207,18 @@ enum Scope {
     /// The given versioned PURLs (SBOM direction).
     Versions(Vec<InputVersion>, Grouping),
     /// The versioned PURLs of all SBOM nodes, for the rows of one advisory (advisory direction).
+    AdvisoryRanges(Uuid),
+    /// The joined result used as a reference by the advisory tests.
+    #[cfg(test)]
     Advisory(Uuid),
 }
 
-/// The statement of [`match_batch`] and [`load_advisory_purl_matches`], `None`
+impl Scope {
+    fn is_advisory(&self) -> bool {
+        !matches!(self, Self::Versions(..))
+    }
+}
+/// The statement of [`match_batch`] and [`PurlExtractor::match_advisory`], `None`
 /// without sources.
 ///
 /// 1. `candidate`: evaluate each rule on the stated inputs. During SBOM extraction many rows
@@ -1240,7 +1251,10 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
         })?;
 
     let stated = Alias::new("stated");
-    let group_first = matches!(scope, Scope::Versions(_, Grouping::BeforeRules));
+    let group_first = matches!(
+        scope,
+        Scope::Versions(_, Grouping::BeforeRules) | Scope::AdvisoryRanges(_)
+    );
     let package = purl_status::Column::BasePurlId;
     let range_id = purl_status::Column::VersionRangeId;
     let status_id = purl_status::Column::StatusId;
@@ -1425,7 +1439,7 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
                 versioned_purl::Column::Version,
             )
             .to_owned(),
-        Scope::Advisory(_) => advisory_versions(&candidate),
+        _ => advisory_versions(&candidate),
     };
     // Shadow the persisted versioned_purl table for the matching statement.
     let mut versions_cte = CommonTableExpression::new();
@@ -1434,7 +1448,7 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
         .table_name(versioned_purl::Entity);
     let mut matched_cte = CommonTableExpression::new();
     matched_cte.query(matches).table_name(matched.clone());
-    if matches!(scope, Scope::Advisory(_)) {
+    if scope.is_advisory() {
         // Check for SBOM references once per version, before matching the ranges.
         versions_cte.materialized(true);
         // Keep range checks on the version/range pairs. Inlining this CTE lets PostgreSQL
@@ -1463,6 +1477,10 @@ impl Scope {
                     &inputs.iter().map(|input| input.package).collect::<Vec<_>>(),
                 ))
             }
+            Self::AdvisoryRanges(id) => {
+                Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId)).eq(*id)
+            }
+            #[cfg(test)]
             Self::Advisory(id) => {
                 Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId)).eq(*id)
             }
@@ -1471,7 +1489,7 @@ impl Scope {
 
     /// Select the targets of the matched rows: the versioned PURL, or the SBOM nodes with their
     /// qualifiers.
-    fn targets(&self, rows: &mut SelectStatement, matched: &Alias, with: &mut WithClause) {
+    fn targets(&self, rows: &mut SelectStatement, matched: &Alias, _with: &mut WithClause) {
         match self {
             Self::Versions(..) => {
                 // ordered, as the rows are read per version, see `match_batch`
@@ -1481,9 +1499,13 @@ impl Scope {
                         Order::Asc,
                     );
             }
+            Self::AdvisoryRanges(_) => {
+                rows.column((matched.clone(), Alias::new("versioned_purl_id")));
+            }
+            #[cfg(test)]
             Self::Advisory(_) => {
                 let targets = Alias::new("targets");
-                with.cte(
+                _with.cte(
                     CommonTableExpression::new()
                         .table_name(targets.clone())
                         .query(advisory_targets(matched))
@@ -1497,13 +1519,11 @@ impl Scope {
                     targets.clone(),
                     Expr::col((targets.clone(), version)).equals((matched.clone(), version)),
                 )
-                .columns([sbom.clone(), node.clone()])
+                .columns([sbom, node])
                 .expr_as(
                     Expr::col((targets, qualified_purl::Column::Qualifiers)),
                     Alias::new("sbom_qualifiers"),
-                )
-                .order_by(sbom, Order::Asc)
-                .order_by(node, Order::Asc);
+                );
             }
         }
     }
@@ -1629,9 +1649,10 @@ async fn load_stated(
     condition: SimpleExpr,
     connection: &impl ConnectionTrait,
 ) -> Result<StatedRows, Error> {
-    let models = purl_status::Entity::find()
-        .select_only()
-        .column_as(purl_status::Column::Id, "source_id")
+    // Keep the range matching query on purl_status's covering index. Only
+    // expand matched IDs from the compact, package-ordered projection.
+    let (query, values) = Query::select()
+        .expr_as(Expr::col(purl_status::Column::Id), Alias::new("source_id"))
         .columns([
             purl_status::Column::AdvisoryId,
             purl_status::Column::VulnerabilityId,
@@ -1641,11 +1662,17 @@ async fn load_stated(
             purl_status::Column::SourceProvider,
             purl_status::Column::AssertionContextId,
         ])
-        .filter(condition)
-        .into_model::<StatedModel>()
-        .all(connection)
-        .instrument(info_span!("loading stated purl rows"))
-        .await?;
+        .from_as(Alias::new("purl_status_lookup"), purl_status::Entity)
+        .and_where(condition)
+        .build(PostgresQueryBuilder);
+    let models = StatedModel::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        query,
+        values,
+    ))
+    .all(connection)
+    .instrument(info_span!("loading stated purl rows"))
+    .await?;
     if models.is_empty() {
         return Ok(StatedRows::default());
     }
@@ -1706,73 +1733,4 @@ async fn load_stated(
 /// A single array parameter, as the number of IDs is unbounded.
 fn ids_param(ids: &[Uuid]) -> SimpleExpr {
     SimpleExpr::FunctionCall(PgFunc::any(ids.to_vec()))
-}
-
-/// Match the candidates of all sources of an advisory's PURL-based assertions against the SBOM
-/// nodes, in a single statement.
-///
-/// The rows are read ordered by node and grouped per node, as [`group`] only relates rows of the
-/// same target. This bounds the rows held at once by those of one node: a kernel advisory matches
-/// millions of (row, node) pairs across SBOMs, which collapse into far fewer assertions.
-async fn load_advisory_purl_matches(
-    advisory_id: Uuid,
-    sources: &[(Source<'_>, Candidates)],
-    stated: &StatedRows,
-    tx: &DatabaseTransaction,
-) -> Result<Vec<NodeMatch>, Error> {
-    let Some(query) = purl_status_matches(&Scope::Advisory(advisory_id), sources) else {
-        return Ok(Vec::new());
-    };
-    let (sql, values) = query.build(PostgresQueryBuilder);
-    let span = info_span!(
-        "loading advisory purl matches",
-        rows = field::Empty,
-        largest_node = field::Empty,
-        matches = field::Empty
-    );
-    async {
-        let mut stream = AdvisoryPurlMatch::find_by_statement(Statement::from_sql_and_values(
-            DbBackend::Postgres,
-            sql,
-            values,
-        ))
-        .stream(tx)
-        .await?;
-
-        let mut result = Vec::new();
-        let mut node = None::<NodeRef>;
-        let mut rows = Vec::new();
-        let (mut total, mut largest) = (0_u64, 0_usize);
-        let mut flush = |rows: &mut Vec<_>, result: &mut Vec<NodeMatch>| {
-            largest = largest.max(rows.len());
-            result.extend(group(take(rows)).map(|(node, assertion)| NodeMatch { node, assertion }));
-        };
-        while let Some(row) = stream.try_next().await? {
-            total += 1;
-            let target = NodeRef {
-                sbom_id: row.sbom_id,
-                node_id: row.node_id,
-            };
-            if node.as_ref() != Some(&target) {
-                flush(&mut rows, &mut result);
-                node = Some(target.clone());
-            }
-            let source = source_of(sources, row.matched.source)?;
-            rows.extend(
-                row.matched
-                    .into_rows(stated, Arc::new(row.sbom_qualifiers))
-                    .into_iter()
-                    .map(|status| (target.clone(), source, status)),
-            );
-        }
-        flush(&mut rows, &mut result);
-
-        let span = Span::current();
-        span.record("rows", total);
-        span.record("largest_node", largest);
-        span.record("matches", result.len());
-        Ok(result)
-    }
-    .instrument(span)
-    .await
 }

@@ -597,30 +597,8 @@ async fn verdict_input_revision(db: &impl ConnectionTrait, id: Uuid) -> anyhow::
 async fn failed_jobs_preserve_evidence_and_can_be_retried(
     ctx: &TrustifyContext,
 ) -> anyhow::Result<()> {
-    use sea_orm::{ActiveModelTrait, Set};
-    let id = ingest(ctx).await?;
-    let advisory = Uuid::parse_str(&ctx.ingest_document("csaf/cve-2023-33201.json").await?.id)?;
-    let evidence = correlation_evidence::ActiveModel {
-        id: Set(Uuid::new_v4()),
-        sbom_id: Set(id),
-        node_id: Set("SPDXRef-Package".into()),
-        advisory_id: Set(advisory),
-        vulnerability_id: Set("CVE-2023-33201".into()),
-        status: Set(correlation_evidence::AssertionStatus::Affected),
-        confidence: Set(0.1),
-        extractor: Set("obsolete".into()),
-        matched_value_id: Set(None),
-        created_at: Set(OffsetDateTime::now_utc()),
-        context_set_id: Set(None),
-        confidence_factors_id: Set(trustify_entity::correlation_confidence_factors::store(
-            &ctx.db,
-            serde_json::json!([]),
-        )
-        .await?),
-        source_assertions: Set(serde_json::json!([{"kind": "digest", "id": Uuid::new_v4()}])),
-    }
-    .insert(&ctx.db)
-    .await?;
+    let evidence = seed_verdict_evidence(ctx).await?;
+    let id = evidence.sbom_id;
     let queued = queue(ctx).await?;
     let db = db::ReadWrite::new(ctx.db.clone());
     let failing = Extractors::new(vec![Box::new(FailingExtractor)]);
@@ -700,6 +678,61 @@ async fn extraction_locks_settings_and_document_writes(
     option.rollback().await?;
     first.rollback().await?;
     option_change(ctx).await?;
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_pair_locks_share_sboms_and_exclude_refresh(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let sbom = ingest(ctx).await?;
+    let advisory = Uuid::new_v4();
+    let first = ctx.db.begin().await?;
+    assert_eq!(
+        lock_advisory_sboms(&first, vec![sbom], advisory).await?,
+        [sbom]
+    );
+
+    let second = ctx.db.begin().await?;
+    assert!(matches!(
+        lock_advisory_sboms(&second, vec![sbom], advisory).await,
+        Err(Error::AdvisoryLockBusy)
+    ));
+    assert_eq!(
+        lock_advisory_sboms(&second, vec![sbom], Uuid::new_v4()).await?,
+        [sbom]
+    );
+    let refresh = ctx.db.begin().await?;
+    refresh
+        .execute_unprepared("SET LOCAL lock_timeout = '50ms'")
+        .await?;
+    assert!(lock_sboms(&refresh, vec![sbom]).await.is_err());
+    refresh.rollback().await?;
+    second.rollback().await?;
+    first.rollback().await?;
+
+    let refresh = ctx.db.begin().await?;
+    assert_eq!(lock_sboms(&refresh, vec![sbom]).await?, [sbom]);
+    let advisory_tx = ctx.db.begin().await?;
+    assert!(matches!(
+        lock_advisory_sboms(&advisory_tx, vec![sbom], advisory).await,
+        Err(Error::AdvisoryLockBusy)
+    ));
+    advisory_tx.rollback().await?;
+    refresh.rollback().await?;
+
+    let advisory_tx = ctx.db.begin().await?;
+    assert_eq!(
+        lock_advisory_sboms(&advisory_tx, vec![sbom], advisory).await?,
+        [sbom]
+    );
+    assert!(
+        lock_advisory_sboms(&advisory_tx, vec![Uuid::new_v4()], advisory)
+            .await?
+            .is_empty()
+    );
+    advisory_tx.rollback().await?;
     Ok(())
 }
 
@@ -1164,5 +1197,121 @@ async fn documents_count_packages(ctx: &TrustifyContext) -> anyhow::Result<()> {
     .collect::<Vec<_>>();
     packages.sort();
     assert_eq!(packages, expected);
+    Ok(())
+}
+
+async fn seed_verdict_evidence(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<correlation_evidence::Model> {
+    use sea_orm::{ActiveModelTrait, Set};
+    let id = ingest(ctx).await?;
+    let advisory = Uuid::parse_str(&ctx.ingest_document("csaf/cve-2023-33201.json").await?.id)?;
+    let evidence = correlation_evidence::ActiveModel {
+        id: Set(Uuid::new_v4()),
+        sbom_id: Set(id),
+        node_id: Set("SPDXRef-Package".into()),
+        advisory_id: Set(advisory),
+        vulnerability_id: Set("CVE-2023-33201".into()),
+        status: Set(correlation_evidence::AssertionStatus::Affected),
+        confidence: Set(0.1),
+        extractor: Set("obsolete".into()),
+        matched_value_id: Set(None),
+        created_at: Set(OffsetDateTime::now_utc()),
+        context_set_id: Set(None),
+        confidence_factors_id: Set(trustify_entity::correlation_confidence_factors::store(
+            &ctx.db,
+            serde_json::json!([]),
+        )
+        .await?),
+        source_assertions: Set(serde_json::json!([{"kind": "digest", "id": Uuid::new_v4()}])),
+    }
+    .insert(&ctx.db)
+    .await?;
+    Ok(evidence)
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_writes_wait_for_verdict_state_only_at_publication(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let evidence = seed_verdict_evidence(ctx).await?;
+    let id = evidence.sbom_id;
+    let before = verdict_input_revision(&ctx.db, id).await?;
+    let publisher = ctx.db.begin().await?;
+    publisher
+        .query_one_raw(sql(
+            "SELECT 1 FROM correlation_verdict_state WHERE sbom_id=$1 FOR UPDATE",
+            [id.into()],
+        ))
+        .await?;
+    let writer = ctx.db.begin().await?;
+    writer
+        .execute_unprepared("SET LOCAL lock_timeout='1s'")
+        .await?;
+    let invalidation = DeferredVerdictInvalidation::begin(&writer).await?;
+    for confidence in [0.2, 0.3] {
+        writer
+            .execute_raw(sql(
+                "UPDATE correlation_evidence SET confidence=$1 WHERE id=$2",
+                [confidence.into(), evidence.id.into()],
+            ))
+            .await?;
+    }
+    assert_eq!(verdict_input_revision(&writer, id).await?, before);
+    publisher.commit().await?;
+    invalidation.publish().await?;
+    assert_eq!(verdict_input_revision(&writer, id).await?, before + 1);
+    writer
+        .execute_raw(sql(
+            "DELETE FROM correlation_evidence WHERE id=$1",
+            [evidence.id.into()],
+        ))
+        .await?;
+    assert_eq!(verdict_input_revision(&writer, id).await?, before + 2);
+    writer.rollback().await?;
+    assert_eq!(verdict_input_revision(&ctx.db, id).await?, before);
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn failed_verdict_publication_rolls_back_the_advisory_savepoint(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    let evidence = seed_verdict_evidence(ctx).await?;
+    let id = evidence.sbom_id;
+    let before = verdict_input_revision(&ctx.db, id).await?;
+    let tx = ctx.db.begin().await?;
+    let writer = tx.begin().await?;
+    let invalidation = DeferredVerdictInvalidation::begin(&writer).await?;
+    writer
+        .execute_raw(sql(
+            "DELETE FROM correlation_evidence WHERE id=$1",
+            [evidence.id.into()],
+        ))
+        .await?;
+    // Force publication to fail after the trigger has collected the deleted group.
+    writer
+        .execute_unprepared("DROP TABLE pg_temp.correlation_pending_groups")
+        .await?;
+    assert!(invalidation.publish().await.is_err());
+    writer.rollback().await?;
+    assert_eq!(verdict_input_revision(&tx, id).await?, before);
+    assert!(
+        correlation_evidence::Entity::find_by_id(evidence.id)
+            .one(&tx)
+            .await?
+            .is_some()
+    );
+    let retry = DeferredVerdictInvalidation::begin(&tx).await?;
+    tx.execute_raw(sql(
+        "DELETE FROM correlation_evidence WHERE id=$1",
+        [evidence.id.into()],
+    ))
+    .await?;
+    retry.publish().await?;
+    assert_eq!(verdict_input_revision(&tx, id).await?, before + 1);
+    tx.commit().await?;
     Ok(())
 }

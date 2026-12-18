@@ -10325,6 +10325,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
+ "tempfile",
  "test-context",
  "test-log",
  "thiserror 2.0.21",

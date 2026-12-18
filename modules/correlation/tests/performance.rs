@@ -15,11 +15,15 @@ use std::{
     },
     fs::OpenOptions,
     io::Write,
+    path::PathBuf,
     process::Command,
     time::Instant,
 };
-use test_context::test_context;
-use trustify_common::db::{self, sql};
+use test_context::{AsyncTestContext, test_context};
+use trustify_common::{
+    config,
+    db::{self, sql},
+};
 use trustify_module_correlation::{
     extractor::Extractors,
     service::{extraction, freshness, projection, tuning::WorkerConfig},
@@ -227,11 +231,16 @@ struct TableStorage {
 }
 
 // Only measure tables present on the revision being benchmarked.
-const EVIDENCE_TABLES: [(&str, &str, &str); 5] = [
+const EVIDENCE_TABLES: [(&str, &str, &str); 6] = [
     (
-        "correlation_evidence",
-        "SELECT count(*) FROM correlation_evidence",
-        "VACUUM (FULL, ANALYZE) correlation_evidence",
+        "correlation_evidence_row",
+        "SELECT count(*) FROM correlation_evidence_row",
+        "VACUUM (FULL, ANALYZE) correlation_evidence_row",
+    ),
+    (
+        "correlation_node",
+        "SELECT count(*) FROM correlation_node",
+        "VACUUM (FULL, ANALYZE) correlation_node",
     ),
     (
         "correlation_evidence_context",
@@ -283,7 +292,7 @@ async fn table_storage(ctx: &TrustifyContext) -> anyhow::Result<Vec<TableStorage
     ensure!(
         tables
             .iter()
-            .any(|table| table.table_name == "correlation_evidence"),
+            .any(|table| table.table_name == "correlation_evidence_row"),
         "missing evidence table"
     );
     Ok(tables)
@@ -478,6 +487,7 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
     let connection: &DatabaseConnection = &ctx.db;
     let extractors = Extractors::default()
         .with_match_batch(config.match_batch)
+        .with_advisory_config(config.advisory_match, config.advisory_write)
         .with_detail_connection(connection.clone());
     let wal = "SELECT (pg_current_wal_lsn() - '0/0'::pg_lsn)::bigint";
     let revision = "SELECT revision FROM correlation_verdict_revision";
@@ -541,5 +551,254 @@ async fn correlation_continuous_import(ctx: &TrustifyContext) -> anyhow::Result<
         "advisory_extractions": extractions, "wal_bytes": wal_bytes,
         "verdict_invalidations": invalidations, "verdicts": verdicts,
         "timestamp": time::OffsetDateTime::now_utc().unix_timestamp(),
+    }))
+}
+
+/// Workers divide the advisory queue across overlapping SBOMs.
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "measures committed advisory throughput with overlapping SBOMs"]
+async fn advisory_pair_lock_throughput(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    measure_advisory_throughput(ctx, 2).await
+}
+
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "measures committed advisory throughput with four workers"]
+async fn advisory_four_worker_throughput(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    measure_advisory_throughput(ctx, 4).await
+}
+
+async fn measure_advisory_throughput(ctx: &TrustifyContext, workers: usize) -> anyhow::Result<()> {
+    ensure!(!cfg!(debug_assertions), "run this benchmark with --release");
+    ensure!(
+        env::var_os("EXTERNAL_TEST_DB").is_none(),
+        "benchmark requires isolated embedded PostgreSQL"
+    );
+    let workload = Workload::from_env()?;
+    let documents = Documents::generate(&workload).await?;
+    ingest(ctx, &documents.sboms).await?;
+    // Publication requires current SBOM extraction revisions. Finish the initial
+    // refresh before importing advisories so it cannot overwrite their evidence.
+    extract(ctx).await?;
+    ingest(ctx, &documents.advisories).await?;
+    let pending = "SELECT count(*) FROM correlation_extraction_queue";
+    let advisories = count(ctx, pending).await?;
+    ensure!(
+        advisories >= 2,
+        "benchmark requires at least two queued advisories"
+    );
+
+    let db = db::ReadWrite::new(ctx.db.clone());
+    let config = WorkerConfig {
+        work_mem: Some(bytesize::ByteSize::mib(256)),
+        match_batch: 10_000,
+        ..Default::default()
+    };
+    let connection: &DatabaseConnection = &ctx.db;
+    let extractors = Extractors::default()
+        .with_match_batch(config.match_batch)
+        .with_advisory_config(config.advisory_match, config.advisory_write)
+        .with_detail_connection(connection.clone());
+    let drain = || async {
+        while count(ctx, pending).await? != 0 {
+            if !extraction::run_step(&db, &extractors, &config).await? {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+        anyhow::Ok(())
+    };
+    let deadlock_count =
+        "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
+    let initial_deadlocks = count(ctx, deadlock_count).await?;
+    let wal = "SELECT (pg_current_wal_insert_lsn() - '0/0'::pg_lsn)::bigint";
+    let reads = "SELECT blks_read FROM pg_stat_database WHERE datname=current_database()";
+    let wal_start = count(ctx, wal).await?;
+    let read_start = count(ctx, reads).await?;
+    let start = Instant::now();
+    let drain = tokio::time::timeout(std::time::Duration::from_secs(300), async {
+        futures_util::future::try_join_all((0..workers).map(|_| drain())).await
+    });
+    tokio::pin!(drain);
+    let mut timer = tokio::time::interval(std::time::Duration::from_millis(100));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let (mut lock_wait_samples, mut sbom_guard_wait_samples) = (0_i64, 0_i64);
+    loop {
+        tokio::select! {
+            done = &mut drain => {
+                done??;
+                break;
+            }
+            _ = timer.tick() => {
+                let waits = ctx.db.query_one_raw(sql(
+                    "SELECT count(*) AS waiting, count(*) FILTER (
+                        WHERE query LIKE 'SELECT sbom_id FROM correlation_extraction_state%FOR %'
+                     ) AS sbom_guard
+                     FROM pg_stat_activity
+                     WHERE datname = current_database() AND state = 'active' AND wait_event_type = 'Lock'",
+                    [],
+                )).await?.context("missing lock-wait sample")?;
+                lock_wait_samples += waits.try_get::<i64>("", "waiting")?;
+                sbom_guard_wait_samples += waits.try_get::<i64>("", "sbom_guard")?;
+            }
+        }
+    }
+    let seconds = start.elapsed().as_secs_f64();
+    let wal_bytes = count(ctx, wal).await? - wal_start;
+    let blocks_read = count(ctx, reads).await? - read_start;
+    let deadlocks = count(ctx, deadlock_count).await? - initial_deadlocks;
+    let evidence = count(ctx, "SELECT count(*) FROM correlation_evidence").await?;
+    ensure!(
+        evidence == i64::try_from(workload.verdicts() * 2)?,
+        "unexpected evidence count: {evidence}"
+    );
+    ensure!(deadlocks == 0, "observed {deadlocks} deadlocks");
+    // Check publication outside the measured queue drain. Each pair of advisories
+    // describes the same vulnerability, so each group must produce one verdict.
+    let groups = count(ctx, "SELECT count(*) FROM correlation_verdict_dirty_group").await?;
+    ensure!(
+        groups == i64::try_from(workload.verdicts())?,
+        "unexpected dirty group count: {groups}"
+    );
+    while projection::run_step(&db, &config).await? {}
+    let verdicts = count(ctx, "SELECT count(*) FROM correlation_verdict").await?;
+    ensure!(verdicts == groups, "unexpected verdict count: {verdicts}");
+    write_result(&json!({
+        "scenario": "advisory_pair_lock_throughput",
+        "workload_version": WORKLOAD_VERSION,
+        "workload": workload,
+        "workers": workers,
+        "advisories": advisories,
+        "seconds": seconds,
+        "advisories_per_minute": advisories as f64 * 60.0 / seconds,
+        "lock_wait_samples": lock_wait_samples,
+        "sbom_guard_wait_samples": sbom_guard_wait_samples,
+        "deadlocks": deadlocks,
+        "wal_bytes": wal_bytes,
+        "blocks_read": blocks_read,
+        "evidence": evidence,
+    }))
+}
+
+/// Seed embedded PostgreSQL and save the exact fixture IDs for both builds.
+#[test_context(TrustifyContext)]
+#[test_log::test(tokio::test)]
+#[ignore = "seeds the disposable advisory fan-out benchmark database"]
+async fn seed_advisory_fanout(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ensure!(
+        env::var_os("EXTERNAL_TEST_DB").is_none(),
+        "seed the benchmark in an embedded database"
+    );
+    let snapshot = advisory_fanout_snapshot()?;
+    let workload = Workload::from_env()?;
+    ensure!(workload.advisory_pairs == 1, "fan-out uses one advisory");
+    let documents = Documents::generate(&workload).await?;
+    ingest(ctx, &documents.sboms).await?;
+    ctx.ingest_read(documents.advisories[1].as_slice()).await?;
+    let database = config::Database::from_port(ctx.port)?;
+    let status = Command::new("pg_dump")
+        .args(["--no-owner", "--host", &database.host])
+        .arg("--port")
+        .arg(database.port.to_string())
+        .args(["--username", &database.username, "--dbname", ctx.db.name()])
+        .arg("--file")
+        .arg(&snapshot)
+        .env("PGPASSWORD", &database.password.0)
+        .status()
+        .context("run pg_dump for the advisory fan-out fixture")?;
+    ensure!(
+        status.success(),
+        "pg_dump failed for {}",
+        snapshot.display()
+    );
+    Ok(())
+}
+
+/// Record the checksum on the unchanged revision using the seeded fixture.
+#[test_log::test(tokio::test)]
+#[ignore = "records the advisory fan-out checksum from a trusted baseline build"]
+async fn record_advisory_fanout_baseline() -> anyhow::Result<()> {
+    replay_advisory_snapshot(None).await
+}
+
+/// Replay the same advisory and check evidence IDs against the baseline. Run
+/// the test binary under an OS RSS measurement so fixture ingestion is excluded.
+#[test_log::test(tokio::test)]
+#[ignore = "measures high fan-out advisory extraction in embedded PostgreSQL"]
+async fn replay_advisory_fanout() -> anyhow::Result<()> {
+    let expected = env::var("CORRELATION_BENCH_EXPECTED_EVIDENCE_IDS").context(
+        "set CORRELATION_BENCH_EXPECTED_EVIDENCE_IDS to the baseline evidence_ids checksum",
+    )?;
+    replay_advisory_snapshot(Some(&expected)).await
+}
+
+fn advisory_fanout_snapshot() -> anyhow::Result<PathBuf> {
+    env::var_os("CORRELATION_BENCH_SNAPSHOT")
+        .map(PathBuf::from)
+        .context("set CORRELATION_BENCH_SNAPSHOT to the fixture SQL dump path")
+}
+
+async fn replay_advisory_snapshot(expected_evidence_ids: Option<&str>) -> anyhow::Result<()> {
+    let ctx = TrustifyContext::from_database_dump(advisory_fanout_snapshot()?).await?;
+    let result = measure_advisory_fanout(&ctx, expected_evidence_ids).await;
+    ctx.teardown().await;
+    result
+}
+
+async fn measure_advisory_fanout(
+    ctx: &TrustifyContext,
+    expected_evidence_ids: Option<&str>,
+) -> anyhow::Result<()> {
+    let workload = Workload::from_env()?;
+    let tx = ctx.db.begin().await?;
+    let advisory_id: Uuid = tx
+        .query_one_raw(sql(
+            "SELECT id FROM advisory WHERE identifier = 'BENCH-OSV-00000'",
+            [],
+        ))
+        .await?
+        .context("missing benchmark advisory")?
+        .try_get_by_index(0)?;
+    let config = WorkerConfig {
+        work_mem: Some(bytesize::ByteSize::mib(256)),
+        match_batch: 10_000,
+        ..Default::default()
+    };
+    config.apply(&tx).await?;
+    let start = Instant::now();
+    let evidence = Extractors::default()
+        .with_match_batch(config.match_batch)
+        .extract_for_advisory(advisory_id, &tx)
+        .await?;
+    let elapsed = start.elapsed();
+    let evidence_ids: String = tx
+        .query_one_raw(sql(
+            "SELECT sum(hashtextextended(id::text, 0)::numeric)::text \
+             FROM correlation_evidence WHERE advisory_id = $1",
+            [advisory_id.into()],
+        ))
+        .await?
+        .context("missing benchmark evidence")?
+        .try_get_by_index(0)?;
+    tx.rollback().await?;
+    ensure!(
+        evidence == workload.verdicts(),
+        "expected {} evidence rows, got {evidence}",
+        workload.verdicts()
+    );
+    if let Some(expected) = expected_evidence_ids {
+        ensure!(
+            evidence_ids == expected,
+            "evidence ID checksum differs from baseline: expected {expected}, got {evidence_ids}"
+        );
+    }
+    write_result(&json!({
+        "scenario": "advisory_fanout",
+        "workload": workload,
+        "workers": config.workers.get(),
+        "match_batch": config.match_batch,
+        "seconds": elapsed.as_secs_f64(),
+        "evidence": evidence,
+        "evidence_ids": evidence_ids,
     }))
 }

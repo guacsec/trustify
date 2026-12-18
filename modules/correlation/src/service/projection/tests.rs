@@ -508,7 +508,7 @@ async fn computation_writes_only_changed_verdicts(ctx: &TrustifyContext) -> anyh
         let rows = ctx
             .db
             .query_all_raw(sql(
-                "SELECT node_id, vulnerability_id, xmin::text || ':' || xmax::text AS xmin FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id COLLATE \"C\", vulnerability_id COLLATE \"C\"",
+                "SELECT n.node_id, vulnerability_id, v.xmin::text || ':' || v.xmax::text AS xmin FROM correlation_verdict_row v JOIN correlation_node n ON n.id=v.node_id WHERE v.sbom_id=$1 ORDER BY n.node_id COLLATE \"C\", vulnerability_id COLLATE \"C\"",
                 vec![id.into()],
             ))
             .await?;
@@ -616,7 +616,7 @@ async fn incremental_publication_leaves_unqueued_groups_and_consumes_only_seen_k
     writes.commit().await?;
 
     let queued = EvidenceGroup::find_by_statement(sql(
-        "SELECT node_id, vulnerability_id FROM correlation_verdict_dirty_group WHERE sbom_id=$1",
+        "SELECT n.node_id, vulnerability_id FROM correlation_verdict_dirty_group g JOIN correlation_node n ON n.id=g.node_id WHERE g.sbom_id=$1",
         [id.into()],
     ))
     .all(&ctx.db)
@@ -974,8 +974,9 @@ async fn published_page_scale(ctx: &TrustifyContext) -> anyhow::Result<()> {
     while run_step(&db, &WorkerConfig::default()).await? {}
     for size in [100_i32, 10_000] {
         let tx = ctx.db.begin().await?;
-        tx.execute_raw(sql("INSERT INTO correlation_verdict(sbom_id,node_id,vulnerability_id,status,snapshot,remediation_count) SELECT sbom_id,'scale-'||lpad(n::text,6,'0'),vulnerability_id,status,snapshot,remediation_count FROM (SELECT * FROM correlation_verdict WHERE sbom_id=$1 LIMIT 1) sample CROSS JOIN generate_series(1,$2) n ON CONFLICT DO NOTHING",vec![id.into(),size.into()])).await?;
-        tx.execute_unprepared("ANALYZE correlation_verdict").await?;
+        tx.execute_raw(sql("INSERT INTO correlation_verdict(sbom_id,node_id,vulnerability_id,status,snapshot,remediation_count) SELECT sbom_id,'scale-'||lpad(n::text,6,'0'),vulnerability_id,status,snapshot,remediation_count FROM (SELECT * FROM correlation_verdict WHERE sbom_id=$1 LIMIT 1) sample CROSS JOIN generate_series(1,$2) n WHERE NOT EXISTS (SELECT 1 FROM correlation_verdict v WHERE v.sbom_id=$1 AND v.node_id='scale-'||lpad(n::text,6,'0'))",vec![id.into(),size.into()])).await?;
+        tx.execute_unprepared("ANALYZE correlation_verdict_row; ANALYZE correlation_node")
+            .await?;
         let started = std::time::Instant::now();
         let page = CorrelationService::default()
             .verdict_page(
@@ -990,8 +991,14 @@ async fn published_page_scale(ctx: &TrustifyContext) -> anyhow::Result<()> {
         let elapsed = started.elapsed();
         let plan = tx.query_one_raw(sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT snapshot FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id,vulnerability_id LIMIT 25",vec![id.into()])).await?.unwrap();
         let plan: serde_json::Value = plan.try_get_by_index(0)?;
-        assert!(plan.to_string().contains("correlation_verdict_pkey"));
         println!("{size} verdicts: page read {elapsed:?}; query plan {plan}");
+        // For a tiny relation PostgreSQL can read both tables in a few pages.
+        // At scale, require ordered node access and keyed verdict lookups.
+        if size == 10_000 {
+            let plan = plan.to_string();
+            assert!(plan.contains("correlation_node_sbom_id_node_id_key"));
+            assert!(plan.contains("correlation_verdict_pkey"));
+        }
         tx.commit().await?;
     }
     Ok(())
@@ -1004,7 +1011,7 @@ async fn evidence_versions(
 ) -> anyhow::Result<(i64, Vec<String>)> {
     let rows = db
         .query_all_raw(sql(
-            "SELECT xmin::text AS version FROM correlation_evidence WHERE sbom_id=$1 ORDER BY id",
+            "SELECT xmin::text AS version FROM correlation_evidence_row WHERE sbom_id=$1 ORDER BY id",
             vec![id.into()],
         ))
         .await?

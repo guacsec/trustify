@@ -27,11 +27,10 @@ use sea_orm::{
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tracing::{Instrument, info_span};
 use trustify_common::hashing::normalize_algorithm;
-use trustify_common::purl::Purl;
 use trustify_entity::{
     advisory_vulnerability_product_identifier::ProductIdentifierType, assertion_context,
     assertion_context_identifier, assertion_context_identifier::ContextIdentifierKind,
-    correlation_evidence_context::ContextSource, cpe, qualified_purl, sbom_node_purl_ref,
+    correlation_evidence_context::ContextSource, cpe,
 };
 use uuid::Uuid;
 
@@ -577,7 +576,7 @@ fn ancestors() -> String {
         r#"
 WITH RECURSIVE
 node AS (
-    SELECT DISTINCT * FROM unnest($1::uuid[], $2::text[]) AS n(sbom_id, node_id)
+    SELECT * FROM unnest($1::uuid[], $2::text[]) WITH ORDINALITY AS n(sbom_id, node_id, position)
 ),
 up(sbom_id, node_id, ancestor_id, distance) AS (
     SELECT sbom_id, node_id, node_id, 0 FROM node
@@ -593,8 +592,7 @@ up(sbom_id, node_id, ancestor_id, distance) AS (
 
 #[derive(FromQueryResult)]
 struct NodeCpeRow {
-    sbom_id: Uuid,
-    node_id: String,
+    positions: Vec<i64>,
     source: ContextSource,
     distance: i32,
     #[sea_orm(nested)]
@@ -607,130 +605,149 @@ pub async fn load_node_cpes<C: ConnectionTrait>(
     nodes: impl IntoIterator<Item = NodeRef>,
     connection: &C,
 ) -> Result<BTreeMap<NodeRef, Vec<NodeCpe>>, Error> {
-    let nodes = nodes.into_iter().collect::<BTreeSet<_>>();
-    if nodes.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    let (sboms, node_ids): (Vec<_>, Vec<_>) = nodes
-        .iter()
-        .map(|node| (node.sbom_id, node.node_id.clone()))
-        .unzip();
-
-    // SAFETY: only constants are interpolated, the values are bound.
-    let ancestors = ancestors();
-    let sql = format!(
-        r#"
-{ancestors},
-ancestor_sbom(sbom_id, ancestor_sbom_id, hops) AS (
-    SELECT a.sbom_id, a.ancestor_sbom_id, 1
-    FROM sbom_ancestor a JOIN (SELECT DISTINCT sbom_id FROM node) s ON s.sbom_id = a.sbom_id
-    UNION
-    SELECT anc.sbom_id, a.ancestor_sbom_id, anc.hops + 1
-    FROM ancestor_sbom anc JOIN sbom_ancestor a ON a.sbom_id = anc.ancestor_sbom_id
-    WHERE anc.hops < {MAX_DEPTH}
-),
-found(sbom_id, node_id, source, distance, cpe_id) AS (
-    SELECT up.sbom_id, up.node_id,
-           CASE WHEN up.distance = 0 THEN 'node' ELSE 'ancestor_node' END::correlation_context_source,
-           up.distance, ref.cpe_id
-    FROM up
-    JOIN sbom_node_cpe_ref ref ON ref.sbom_id = up.sbom_id AND ref.node_id = up.ancestor_id
-    UNION ALL
-    SELECT node.sbom_id, node.node_id, 'describing'::correlation_context_source, 0, d.cpe_id
-    FROM node JOIN sbom_describing_cpe d ON d.sbom_id = node.sbom_id
-    UNION ALL
-    SELECT node.sbom_id, node.node_id, 'ancestor_sbom'::correlation_context_source, anc.hops,
-           d.cpe_id
-    FROM node
-    JOIN ancestor_sbom anc ON anc.sbom_id = node.sbom_id
-    JOIN sbom_describing_cpe d ON d.sbom_id = anc.ancestor_sbom_id
-)
-SELECT f.sbom_id, f.node_id, f.source::text AS source, min(f.distance)::int4 AS distance,
-       c.*
-FROM found f JOIN cpe c ON c.id = f.cpe_id
-GROUP BY f.sbom_id, f.node_id, f.source, c.id
-"#
-    );
-
-    let rows = NodeCpeRow::find_by_statement(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        sql,
-        [sboms.into(), node_ids.into()],
-    ))
-    .all(connection)
-    .instrument(info_span!("loading node contexts"))
-    .await?;
-
-    let mut result = BTreeMap::<NodeRef, Vec<NodeCpe>>::new();
-    for row in rows {
-        result
-            .entry(NodeRef {
-                sbom_id: row.sbom_id,
-                node_id: row.node_id,
-            })
-            .or_default()
-            .push(NodeCpe {
-                cpe: row.cpe,
-                source: row.source,
-                distance: u32::try_from(row.distance)?,
-            });
-    }
-
-    for (node, (cpe, source)) in load_rpm_contexts(&nodes, connection).await? {
-        result.entry(node).or_default().push(NodeCpe {
-            cpe,
-            source,
-            distance: 0,
-        });
-    }
-
-    Ok(result)
+    load_node_cpes_cached(nodes, connection, &mut None).await
 }
 
-/// The products of the RPMs among the given nodes, by their PURLs.
-async fn load_rpm_contexts<C: ConnectionTrait>(
-    nodes: &BTreeSet<NodeRef>,
-    connection: &C,
-) -> Result<Vec<(NodeRef, (cpe::Model, ContextSource))>, Error> {
-    let sbom_ids = nodes
-        .iter()
-        .map(|node| node.sbom_id)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    let node_ids = nodes
-        .iter()
-        .map(|node| node.node_id.as_str())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
+#[derive(FromQueryResult)]
+struct SbomCpeRow {
+    sbom_id: Uuid,
+    source: ContextSource,
+    distance: i32,
+    #[sea_orm(nested)]
+    cpe: cpe::Model,
+}
 
-    let mut result = Vec::new();
-    for sbom_chunk in sbom_ids.chunks(CHUNK) {
-        for node_chunk in node_ids.chunks(CHUNK) {
-            // the cross product of SBOMs and nodes is a superset, filtered below
-            let refs = sbom_node_purl_ref::Entity::find()
-                .filter(sbom_node_purl_ref::Column::SbomId.is_in(sbom_chunk.iter().copied()))
-                .filter(sbom_node_purl_ref::Column::NodeId.is_in(node_chunk.iter().copied()))
-                .find_also_related(qualified_purl::Entity)
-                .all(connection)
-                .instrument(info_span!("loading node purls"))
-                .await?;
-            for (purl_ref, qualified) in refs {
-                let node = NodeRef {
-                    sbom_id: purl_ref.sbom_id,
-                    node_id: purl_ref.node_id,
-                };
-                if !nodes.contains(&node) {
-                    continue;
-                }
-                if let Some(context) =
-                    qualified.and_then(|qualified| rpm::rpm_context(&Purl::from(qualified.purl)))
-                {
-                    result.push((node, context));
-                }
+// Advisory batches are in SBOM order. Only the last SBOM can continue into
+// the next batch. Never retain a large product context across flushes.
+async fn load_node_cpes_cached<C: ConnectionTrait>(
+    nodes: impl IntoIterator<Item = NodeRef>,
+    connection: &C,
+    last: &mut Option<(Uuid, Vec<NodeCpe>)>,
+) -> Result<BTreeMap<NodeRef, Vec<NodeCpe>>, Error> {
+    let nodes = nodes
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let Some(end) = nodes.last() else {
+        return Ok(BTreeMap::new());
+    };
+    let mut products = BTreeMap::<Uuid, Vec<NodeCpe>>::from_iter(last.take());
+    let missing = nodes
+        .iter()
+        .map(|n| n.sbom_id)
+        .filter(|id| !products.contains_key(id))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        let query = format!(
+            r#"
+            WITH RECURSIVE ancestors(sbom_id, ancestor_id, distance) AS (
+                SELECT id, id, 0 FROM unnest($1::uuid[]) AS n(id)
+                UNION
+                SELECT a.sbom_id, s.ancestor_sbom_id, a.distance + 1
+                FROM ancestors a JOIN sbom_ancestor s ON s.sbom_id = a.ancestor_id
+                WHERE a.distance < {MAX_DEPTH}
+            )
+            SELECT a.sbom_id, CASE WHEN a.distance=0 THEN 'describing' ELSE 'ancestor_sbom' END AS source,
+                   min(a.distance)::int4 AS distance, c.*
+            FROM ancestors a JOIN sbom_describing_cpe d ON d.sbom_id = a.ancestor_id
+            JOIN cpe c ON c.id=d.cpe_id
+            GROUP BY a.sbom_id, (a.distance=0), c.id"#
+        );
+        let rows = SbomCpeRow::find_by_statement(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            query,
+            [missing.into()],
+        ))
+        .all(connection)
+        .instrument(info_span!("loading SBOM contexts"))
+        .await?;
+        for row in rows {
+            products.entry(row.sbom_id).or_default().push(NodeCpe {
+                cpe: row.cpe,
+                source: row.source,
+                distance: row.distance.try_into()?,
+            });
+        }
+    }
+    let mut result = BTreeMap::<NodeRef, Vec<NodeCpe>>::new();
+    for chunk in nodes.chunks(CHUNK) {
+        let (sboms, ids): (Vec<_>, Vec<_>) =
+            chunk.iter().map(|n| (n.sbom_id, n.node_id.clone())).unzip();
+        let ancestors = ancestors();
+        let query = format!(
+            r#"
+            {ancestors},
+            found AS (
+                SELECT n.position, u.distance = 0 AS direct, min(u.distance)::int4 AS distance, r.cpe_id
+                FROM up u JOIN node n USING (sbom_id, node_id)
+                JOIN sbom_node_cpe_ref r ON r.sbom_id=u.sbom_id AND r.node_id=u.ancestor_id
+                GROUP BY n.position, (u.distance=0), r.cpe_id
+            )
+            SELECT array_agg(f.position) AS positions, CASE WHEN f.direct THEN 'node' ELSE 'ancestor_node' END AS source,
+                   f.distance, c.*
+            FROM found f JOIN cpe c ON c.id=f.cpe_id
+            GROUP BY f.direct, f.distance, c.id"#
+        );
+        let rows = NodeCpeRow::find_by_statement(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            query,
+            [sboms.clone().into(), ids.clone().into()],
+        ))
+        .all(connection)
+        .instrument(info_span!("loading node contexts"))
+        .await?;
+        for row in rows {
+            let item = NodeCpe {
+                cpe: row.cpe,
+                source: row.source,
+                distance: row.distance.try_into()?,
+            };
+            for position in row.positions {
+                let node = &chunk[usize::try_from(position - 1)?];
+                result.entry(node.clone()).or_default().push(item.clone());
             }
         }
+        for node in chunk {
+            if let Some(product) = products.get(&node.sbom_id) {
+                result
+                    .entry(node.clone())
+                    .or_default()
+                    .extend_from_slice(product);
+            }
+        }
+        let rows = connection.query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT n.position, q.purl->>'namespace', q.purl->>'version', q.purl->'qualifiers'->>'distro'
+             FROM unnest($1::uuid[], $2::text[]) WITH ORDINALITY AS n(sbom_id, node_id, position)
+             JOIN sbom_node_purl_ref r USING (sbom_id, node_id)
+             JOIN qualified_purl q ON q.id=r.qualified_purl_id
+             WHERE q.purl->>'ty'='rpm' AND q.purl->>'namespace' IN ('redhat','suse')",
+            [sboms.into(), ids.into()])).instrument(info_span!("loading node purls")).await?;
+        for row in rows {
+            let position: i64 = row.try_get_by_index(0)?;
+            let namespace: String = row.try_get_by_index(1)?;
+            let version: Option<String> = row.try_get_by_index(2)?;
+            let distro: Option<String> = row.try_get_by_index(3)?;
+            if let Some((cpe, source)) =
+                rpm::product_context(&namespace, version.as_deref(), distro.as_deref())
+            {
+                result
+                    .entry(chunk[usize::try_from(position - 1)?].clone())
+                    .or_default()
+                    .push(NodeCpe {
+                        cpe,
+                        source,
+                        distance: 0,
+                    });
+            }
+        }
+    }
+    let contexts = products.remove(&end.sbom_id).unwrap_or_default();
+    if contexts.len() <= CHUNK {
+        *last = Some((end.sbom_id, contexts));
     }
     Ok(result)
 }
@@ -830,6 +847,7 @@ GROUP BY up.sbom_id, up.node_id, i.identifier_type, i.algorithm, i.value
 /// assertions and the CPEs of the nodes as needed.
 #[derive(Default)]
 pub struct Scoper {
+    last_product: Option<(Uuid, Vec<NodeCpe>)>,
     contexts: HashMap<Uuid, AssertionContext>,
     node_cpes: BTreeMap<NodeRef, Vec<NodeCpe>>,
     node_identifiers: BTreeMap<NodeRef, Vec<NodeIdentifier>>,
@@ -864,7 +882,9 @@ impl Scoper {
         self.contexts
             .extend(load_contexts(contexts, connection).await?);
         // nodes without CPEs or identifiers are cached too, as having none
-        let mut cpes = load_node_cpes(nodes.iter().cloned(), connection).await?;
+        let mut cpes =
+            load_node_cpes_cached(nodes.iter().cloned(), connection, &mut self.last_product)
+                .await?;
         let mut identifiers = load_node_identifiers(nodes.iter().cloned(), connection).await?;
         for node in nodes {
             self.node_cpes

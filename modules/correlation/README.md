@@ -256,6 +256,39 @@ Migration `m0002620` stops queuing SBOMs for ingestion extraction and removes th
 events: their unchecked or outdated state already schedules a refresh job. Downgrading
 requeues never-extracted SBOMs.
 
+### Compact node keys and upgrades
+
+Migration `m0002980` assigns a UUIDv7 to each distinct SBOM and node name in the
+derived data. Evidence, published verdicts and dirty groups share that key. The
+`correlation_evidence` and `correlation_verdict` views expose the original node names.
+Evidence IDs still derive from those names. For storage measurements include the
+`correlation_node` dictionary, `correlation_evidence_row`, `correlation_verdict_row`
+and their indexes. Deleting the SBOM removes its dictionary entries.
+
+Schedule a maintenance window for upgrade or downgrade. Stop ingestion and all
+server and worker replicas, take a backup, and check free space for rewriting both
+tables, their indexes, temporary sort files and WAL. Run the normal SeaORM migration
+once. It takes exclusive locks and preserves evidence, context links, published
+snapshots, queue entries and pending verdict revisions. Check the row counts and
+run `ANALYZE` on the rewritten tables before starting the matching server version.
+For rollback, stop replicas again and run the down migration before starting the old
+version. It restores textual node keys from the dictionary. No document reimport
+is required in either direction.
+
+Advisory workers register distinct node names in bounded batches. When workers use
+a separate connection for shared details, a failed extraction may leave unused
+dictionary entries for that SBOM. Retries reuse them. Evidence and pending verdict
+changes still roll back together.
+
+To replay a pre-upgrade database locally, set `CORRELATION_PROFILE_COMPACT_SAMPLE=1`
+along with `CORRELATION_PROFILE_DATABASE`, `CORRELATION_PROFILE_IDS` (comma-separated
+advisory UUIDs) and `CORRELATION_PROFILE_WORKERS`. Run
+`cargo test --release -p trustify-module-correlation --test advisory_replay -- --ignored --nocapture`.
+Each replay builds transaction-local copies of the selected evidence and node keys,
+times extraction, reports a digest over the logical rows, and rolls back. Leave the
+sample variable unset for migrated databases. Compare equivalent samples and use
+the committed performance tests separately to measure new writes and lock waits.
+
 `cargo xtask generate-dump` drains the advisory queue and SBOM refresh jobs after ingestion
 and before writing the database dump. The dump includes correlation evidence and completion metadata. If any
 extraction remains pending or has failed, generation fails before exporting the dump.

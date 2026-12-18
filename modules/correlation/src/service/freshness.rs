@@ -116,17 +116,92 @@ pub async fn lock_revision(tx: &DatabaseTransaction) -> Result<i64, Error> {
     Ok(Revision::from_query_result(&row, "")?.revision)
 }
 
-/// Every ingestion and refresh writer locks the same document metadata in UUID order.
-pub async fn lock_sboms(tx: &DatabaseTransaction, ids: Vec<Uuid>) -> Result<(), Error> {
+/// Lock existing SBOMs and their extraction metadata in UUID order, returning the locked SBOM IDs.
+pub async fn lock_sboms(tx: &DatabaseTransaction, ids: Vec<Uuid>) -> Result<Vec<Uuid>, Error> {
+    lock_sbom_parents_and_state(tx, ids, false).await
+}
+
+/// Shared state locks coordinate advisory writers with SBOM-wide refreshes. The pair lock
+/// keeps two incremental writers of the same evidence and context sets from racing.
+pub(crate) async fn lock_advisory_sboms(
+    tx: &DatabaseTransaction,
+    ids: Vec<Uuid>,
+    advisory: Uuid,
+) -> Result<Vec<Uuid>, Error> {
+    let locked =
+        lock_sbom_parents_and_state(tx, ids, true)
+            .await
+            .map_err(|error| match &error {
+                Error::Database(DbErr::Query(sea_orm::RuntimeErr::SqlxError(err)))
+                | Error::Database(DbErr::Exec(sea_orm::RuntimeErr::SqlxError(err)))
+                    if err
+                        .as_database_error()
+                        .and_then(|err| err.code())
+                        .as_deref()
+                        == Some("55P03") =>
+                {
+                    Error::AdvisoryLockBusy
+                }
+                _ => error,
+            })?;
+    if locked.is_empty() {
+        return Ok(locked);
+    }
+
+    // The single-bigint lock space is separate from the two-integer refresh/worker locks.
+    // A hash collision can only conservatively defer another pair.
+    let pairs = tx
+        .query_one_raw(sql(
+            "SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(
+                 'trustify.correlation.advisory-sbom.v1:' || $1::uuid::text || ':' || sbom_id::text, 0
+             ))) FROM unnest($2::uuid[]) AS sboms(sbom_id)",
+            [advisory.into(), locked.clone().into()],
+        ))
+        .await?
+        .ok_or_else(|| DbErr::Custom("missing advisory pair lock result".into()))?;
+    if !pairs.try_get_by_index::<bool>(0)? {
+        return Err(Error::AdvisoryLockBusy);
+    }
+    Ok(locked)
+}
+
+async fn lock_sbom_parents_and_state(
+    tx: &DatabaseTransaction,
+    ids: Vec<Uuid>,
+    shared: bool,
+) -> Result<Vec<Uuid>, Error> {
     // Lock parents first, matching cascading deletion's order. Otherwise a deletion
     // could hold the parent while waiting for metadata and deadlock an evidence FK insert.
-    tx.query_all_raw(sql(
-        "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE",
-        vec![ids.clone().into()],
-    ))
-    .await?;
-    tx.query_all_raw(sql("SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR UPDATE", vec![ids.into()])).await?;
-    Ok(())
+    let locked = tx
+        .query_all_raw(sql(
+            if shared {
+                "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE NOWAIT"
+            } else {
+                "SELECT sbom_id FROM sbom WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR KEY SHARE"
+            },
+            [ids.into()],
+        ))
+        .await?
+        .into_iter()
+        .map(|row| row.try_get_by_index(0))
+        .collect::<Result<Vec<Uuid>, _>>()?;
+    if !locked.is_empty() {
+        let states = tx.query_all_raw(sql(
+            if shared {
+                "SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR SHARE NOWAIT"
+            } else {
+                "SELECT sbom_id FROM correlation_extraction_state WHERE sbom_id = ANY($1) ORDER BY sbom_id FOR UPDATE"
+            },
+            [locked.clone().into()],
+        ))
+        .await?;
+        if shared && states.len() != locked.len() {
+            return Err(
+                DbErr::Custom("missing SBOM extraction state for advisory lock".into()).into(),
+            );
+        }
+    }
+    Ok(locked)
 }
 
 #[derive(FromQueryResult)]
@@ -203,19 +278,10 @@ async fn replace_evidence(
     let revision = lock_revision(tx).await?;
     lock_sboms(tx, vec![id]).await?;
     // Only this SBOM's evidence and context links are replaced while the triggers are deferred.
-    let previous = tx
-        .query_one_raw(sql(
-            "WITH saved AS MATERIALIZED (\
-                 SELECT coalesce(current_setting('trustify.correlation_defer_refresh_verdict', true), '') AS value\
-             ) SELECT value, set_config('trustify.correlation_defer_refresh_verdict', 'on', true) FROM saved",
-            [],
-        ))
-        .await?
-        .ok_or_else(|| DbErr::Custom("missing refresh verdict setting".into()))?
-        .try_get::<String>("", "value")?;
+    let previous = set_verdict_mode(tx, "on").await?;
     let deleted = tx
         .execute_raw(sql(
-            "DELETE FROM correlation_evidence WHERE sbom_id = $1",
+            "DELETE FROM correlation_evidence_row WHERE sbom_id = $1",
             vec![id.into()],
         ))
         .await?
@@ -806,4 +872,64 @@ async fn finish(tx: &DatabaseTransaction, job: Uuid, finish: Finish) -> Result<(
     ))
     .await?;
     Ok(())
+}
+
+async fn set_verdict_mode(tx: &DatabaseTransaction, mode: &str) -> Result<String, Error> {
+    let previous = tx
+        .query_one_raw(sql(
+            "WITH saved AS MATERIALIZED (\
+                 SELECT coalesce(current_setting('trustify.correlation_defer_refresh_verdict', true), '') AS value\
+             ) SELECT value, set_config('trustify.correlation_defer_refresh_verdict', $1, true) FROM saved",
+            [mode.into()],
+        ))
+        .await?
+        .ok_or_else(|| DbErr::Custom("missing refresh verdict setting".into()))?
+        .try_get::<String>("", "value")?;
+    Ok(previous)
+}
+
+/// Collect changes from statement triggers until all advisory batches are written.
+/// The extraction savepoint owns the temporary table and the local setting on failure.
+pub(crate) struct DeferredVerdictInvalidation<'a> {
+    tx: &'a DatabaseTransaction,
+    previous: String,
+}
+
+impl<'a> DeferredVerdictInvalidation<'a> {
+    pub(crate) async fn begin(tx: &'a DatabaseTransaction) -> Result<Self, Error> {
+        tx.execute_unprepared(
+            r#"CREATE TEMP TABLE correlation_pending_groups (
+                sbom_id uuid NOT NULL,
+                node_id uuid NOT NULL,
+                vulnerability_id text COLLATE "C" NOT NULL,
+                PRIMARY KEY (sbom_id, node_id, vulnerability_id)
+            ) ON COMMIT DROP"#,
+        )
+        .await?;
+        let previous = set_verdict_mode(tx, "groups").await?;
+        Ok(Self { tx, previous })
+    }
+
+    pub(crate) async fn publish(self) -> Result<(), Error> {
+        set_verdict_mode(self.tx, &self.previous).await?;
+        self.tx.execute_unprepared(
+            r#"WITH changed AS (
+                INSERT INTO correlation_verdict_state(sbom_id)
+                SELECT DISTINCT sbom_id FROM pg_temp.correlation_pending_groups ORDER BY sbom_id
+                ON CONFLICT(sbom_id) DO UPDATE SET
+                    input_revision = correlation_verdict_state.input_revision + 1,
+                    queued_at = CASE WHEN correlation_verdict_state.input_revision = correlation_verdict_state.completed_input_revision
+                        THEN clock_timestamp() ELSE correlation_verdict_state.queued_at END,
+                    attempts = 0, retry_at = clock_timestamp()
+                RETURNING sbom_id, input_revision
+            )
+            INSERT INTO correlation_verdict_dirty_group
+            SELECT g.sbom_id, g.node_id, g.vulnerability_id, c.input_revision
+            FROM pg_temp.correlation_pending_groups g JOIN changed c USING (sbom_id)
+            ON CONFLICT (sbom_id, node_id, vulnerability_id)
+            DO UPDATE SET input_revision = excluded.input_revision;
+            DROP TABLE pg_temp.correlation_pending_groups"#,
+        ).await?;
+        Ok(())
+    }
 }

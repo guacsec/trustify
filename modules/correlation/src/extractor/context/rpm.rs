@@ -14,7 +14,8 @@
 //!   its major version.
 
 use crate::extractor::purl::ecosystem::rpm::suse_codestream;
-use trustify_common::{purl::Purl, rpm::Evr};
+use trustify_common::purl::Purl;
+use trustify_common::rpm::Evr;
 use trustify_entity::{correlation_evidence_context::ContextSource, cpe};
 use uuid::Uuid;
 
@@ -28,17 +29,24 @@ pub fn rpm_context(purl: &Purl) -> Option<(cpe::Model, ContextSource)> {
     if purl.ty != "rpm" {
         return None;
     }
-    let vendor = Vendor::of(purl.namespace.as_deref()?)?;
+    product_context(
+        purl.namespace.as_deref()?,
+        purl.version.as_deref(),
+        purl.qualifiers.get("distro").map(String::as_str),
+    )
+}
 
-    if let Some(product) = purl
-        .qualifiers
-        .get("distro")
-        .and_then(|distro| vendor.product_of_distro(distro))
-    {
+pub(super) fn product_context(
+    namespace: &str,
+    version: Option<&str>,
+    distro: Option<&str>,
+) -> Option<(cpe::Model, ContextSource)> {
+    let vendor = Vendor::of(namespace)?;
+    if let Some(product) = distro.and_then(|distro| vendor.product_of_distro(distro)) {
         return Some((product.cpe(vendor), ContextSource::PurlQualifier));
     }
 
-    let release = Evr::parse(purl.version.as_deref()?).release?;
+    let release = Evr::parse(version?).release?;
     let product = vendor.product_of_release(release)?;
     Some((product.cpe(vendor), ContextSource::PurlRelease))
 }

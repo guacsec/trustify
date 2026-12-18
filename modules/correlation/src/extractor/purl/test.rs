@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    extractor::{Extractors, SourceAssertionRef},
+    extractor::{Extractors, NodeMatch, SourceAssertionRef},
     model::{
         ContextSource as ApiContextSource, CorrelationOptionKey, EnabledBy, RangeBound,
         StreamRelation,
@@ -1973,7 +1973,16 @@ async fn sql_streams_agree_with_rust(ctx: &TrustifyContext) -> anyhow::Result<()
     Ok(())
 }
 
-/// The matched rows of an advisory, as [`load_advisory_purl_matches`] reads them.
+/// The source of a row, by its index in the statement's sources.
+fn source_of<'a>(sources: &[(Source<'a>, Candidates)], index: i32) -> Result<Source<'a>, Error> {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| sources.get(i))
+        .map(|(source, _)| *source)
+        .ok_or(Error::CandidateSource(index))
+}
+
+/// The matched rows of an advisory, as [`PurlExtractor::match_advisory`] reads them.
 async fn advisory_rows<'a>(
     advisory_id: Uuid,
     sources: &[(Source<'a>, Candidates)],
@@ -2091,6 +2100,35 @@ pub(crate) async fn assert_independent_of_row_order(
     let interleaved = odd.into_iter().chain(even).map(|(_, row)| row).collect();
 
     let expected = matches(rows);
+    let actual = PurlExtractor
+        .match_advisory(advisory_id, tx)
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(
+        sorted_matches(actual.into_iter().flatten().collect()),
+        expected
+    );
+    let spilled = advisory_matches::matching(
+        advisory_id,
+        crate::service::tuning::AdvisoryMatchConfig {
+            node_bytes: 0,
+            fetch_rows: std::num::NonZeroUsize::MIN,
+            version_cache_bytes: 0,
+            claim_cache_bytes: 0,
+            claim_index_bytes: 0,
+            range_index_bytes: 0,
+            package_index_bytes: 0,
+        },
+        tx,
+    )
+    .await?
+    .try_collect::<Vec<_>>()
+    .await?;
+    assert_eq!(
+        sorted_matches(spilled.into_iter().flatten().collect()),
+        expected
+    );
     assert_eq!(matches(reversed), expected);
     assert_eq!(matches(rotated), expected);
     assert_eq!(matches(interleaved), expected);
@@ -2114,9 +2152,11 @@ async fn versionless_purl_matches_nothing(ctx: &TrustifyContext) -> anyhow::Resu
     let tx = ctx.db.begin().await?;
     let matches = PurlExtractor
         .match_advisory(Uuid::parse_str(&advisory.id)?, &tx)
+        .await?
+        .try_collect::<Vec<_>>()
         .await?;
 
-    assert_eq!(matches, vec![]);
+    assert!(matches.is_empty());
     Ok(())
 }
 
@@ -2214,10 +2254,259 @@ async fn advisory_rows_group_per_node(ctx: &TrustifyContext) -> anyhow::Result<(
             .len()
             > 1
     );
+    let matches = PurlExtractor
+        .match_advisory(advisory_id, &tx)
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
     assert_eq!(
-        sorted_matches(PurlExtractor.match_advisory(advisory_id, &tx).await?),
+        sorted_matches(matches.into_iter().flatten().collect()),
         at_once
     );
+    Ok(())
+}
+
+struct FailAfterAdvisoryWrite;
+
+#[async_trait::async_trait]
+impl Extractor for FailAfterAdvisoryWrite {
+    fn id(&self) -> &'static str {
+        "advisory-test-failure"
+    }
+
+    async fn sbom_identifiers(
+        &self,
+        _: Uuid,
+        _: Option<&[&str]>,
+        _: &DatabaseTransaction,
+    ) -> Result<Vec<NodeIdentifier>, Error> {
+        Ok(Vec::new())
+    }
+
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        use futures_util::StreamExt;
+        use sea_orm::PaginatorTrait;
+
+        let groups = PurlExtractor.match_advisory(advisory_id, tx).await?;
+        Ok(Box::pin(groups.take(2).chain(futures_util::stream::once(
+            async move {
+                let count = correlation_evidence::Entity::find()
+                    .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+                    .count(tx)
+                    .await?;
+                assert!(count > 0, "the first batch should have written evidence");
+                Err(Error::BadRequest("failure after an advisory write".into()))
+            },
+        ))))
+    }
+}
+
+/// A streaming failure rolls back written evidence and leaves the advisory retryable.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_lookup_is_scoped_to_one_extraction(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ctx.ingest_document(S5_SBOM).await?;
+    let advisory = Uuid::parse_str(&ctx.ingest_document(S5_VEX).await?.id)?;
+    let tx = ctx.db.begin().await?;
+    let registry = extractors().with_match_batch(1);
+    let first = registry.extract_for_advisory(advisory, &tx).await?;
+    assert!(first > 0);
+    // A second extraction on this connection must see the first one's writes.
+    let before = correlation_evidence::Entity::find()
+        .order_by_asc(correlation_evidence::Column::Id)
+        .all(&tx)
+        .await?;
+    assert_eq!(registry.extract_for_advisory(advisory, &tx).await?, first);
+    assert_eq!(
+        before,
+        correlation_evidence::Entity::find()
+            .order_by_asc(correlation_evidence::Column::Id)
+            .all(&tx)
+            .await?
+    );
+    let released = tx
+        .query_one_raw(sql(
+            "SELECT to_regclass('pg_temp.advisory_existing_evidence') IS NULL",
+            [],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("missing lookup state"))?;
+    assert!(released.try_get_by_index::<bool>(0)?);
+    tx.rollback().await?;
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_batches_rollback_and_retry(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    use crate::service::{extraction, tuning::WorkerConfig};
+    use sea_orm::PaginatorTrait;
+    use trustify_common::db::ReadWrite;
+
+    for sbom in [
+        S5_SBOM,
+        "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json",
+    ] {
+        ctx.ingest_document(sbom).await?;
+    }
+    let advisory_id = Uuid::parse_str(&ctx.ingest_document(S5_VEX).await?.id)?;
+    let count = correlation_evidence::Entity::find()
+        .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id));
+    let db = ReadWrite::new(ctx.db.clone());
+    let config = WorkerConfig {
+        match_batch: 1,
+        ..Default::default()
+    };
+    let failing = Extractors::new(vec![Box::new(FailAfterAdvisoryWrite)])
+        .with_match_batch(1)
+        .with_advisory_config(config.advisory_match, config.advisory_write);
+    assert!(extraction::run_step(&db, &failing, &config).await?);
+    assert_eq!(count.clone().count(&ctx.db).await?, 0);
+    assert!(!extraction::run_step(&db, &extractors(), &config).await?);
+    ctx.db
+        .execute_unprepared("UPDATE correlation_extraction_queue SET retry_at = clock_timestamp()")
+        .await?;
+    let bounded = extractors().with_advisory_config(
+        Default::default(),
+        crate::service::tuning::AdvisoryWriteConfig {
+            batch_bytes: std::num::NonZeroUsize::MIN,
+        },
+    );
+    assert!(extraction::run_step(&db, &bounded, &config).await?);
+    let mut bounded_ids = count
+        .clone()
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|row| row.id)
+        .collect::<Vec<_>>();
+    bounded_ids.sort_unstable();
+    assert!(!bounded_ids.is_empty());
+    assert!(!extraction::run_step(&db, &bounded, &config).await?);
+
+    correlation_evidence::Entity::delete_many()
+        .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+        .exec(&ctx.db)
+        .await?;
+    extract_for_advisory(ctx, advisory_id).await?;
+    let mut other_ids = count
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|row| row.id)
+        .collect::<Vec<_>>();
+    other_ids.sort_unstable();
+    assert_eq!(bounded_ids, other_ids);
+    Ok(())
+}
+
+struct DeleteSbomBetweenBatches(trustify_common::db::Database);
+
+#[async_trait::async_trait]
+impl Extractor for DeleteSbomBetweenBatches {
+    fn id(&self) -> &'static str {
+        "advisory-test-delete-sbom"
+    }
+
+    async fn sbom_identifiers(
+        &self,
+        _: Uuid,
+        _: Option<&[&str]>,
+        _: &DatabaseTransaction,
+    ) -> Result<Vec<NodeIdentifier>, Error> {
+        Ok(Vec::new())
+    }
+
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        use sea_orm::PaginatorTrait;
+
+        let groups = PurlExtractor.match_advisory(advisory_id, tx).await?;
+        Ok(Box::pin(futures_util::stream::try_unfold(
+            (groups, Vec::new()),
+            move |(mut groups, mut seen)| async move {
+                // Both groups have been read from the cursor. The first is written
+                // and the second is in lookahead, before its SBOM can be locked.
+                if let [first, deleted] = seen.as_slice() {
+                    let count = correlation_evidence::Entity::find()
+                        .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+                        .filter(correlation_evidence::Column::SbomId.eq(*first))
+                        .count(tx)
+                        .await?;
+                    assert!(count > 0, "the first batch should have written evidence");
+                    let result = trustify_entity::sbom::Entity::delete_by_id(*deleted)
+                        .exec(&self.0)
+                        .await?;
+                    assert_eq!(result.rows_affected, 1);
+                    return Ok(None);
+                }
+                while let Some(mut group) = groups.try_next().await? {
+                    if let Some(first) = group.first()
+                        && !seen.contains(&first.node.sbom_id)
+                    {
+                        seen.push(first.node.sbom_id);
+                        // Exercise an assertion that still reaches the writer when
+                        // the deleted node has no version or context data.
+                        for matched in &mut group {
+                            matched.assertion.context_id = None;
+                            matched.assertion.requires_context = false;
+                            matched.assertion.version_range_id = None;
+                        }
+                        return Ok(Some((group, (groups, seen))));
+                    }
+                }
+                Ok(None)
+            },
+        )))
+    }
+}
+
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn advisory_extraction_skips_an_sbom_deleted_between_batches(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    use crate::service::{extraction, tuning::WorkerConfig};
+    use sea_orm::PaginatorTrait;
+    use trustify_common::db::ReadWrite;
+    use trustify_entity::sbom;
+
+    for document in [
+        S5_SBOM,
+        "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json",
+    ] {
+        ctx.ingest_document(document).await?;
+    }
+    let advisory_id = Uuid::parse_str(&ctx.ingest_document(S5_VEX).await?.id)?;
+    let extractors = Extractors::new(vec![Box::new(DeleteSbomBetweenBatches(ctx.db.clone()))])
+        .with_match_batch(1);
+    let config = WorkerConfig {
+        match_batch: 1,
+        ..Default::default()
+    };
+    let db = ReadWrite::new(ctx.db.clone());
+    assert!(extraction::run_step(&db, &extractors, &config).await?);
+    assert_eq!(sbom::Entity::find().count(&ctx.db).await?, 1);
+    assert!(
+        correlation_evidence::Entity::find()
+            .filter(correlation_evidence::Column::AdvisoryId.eq(advisory_id))
+            .count(&ctx.db)
+            .await?
+            > 0,
+        "evidence from the first batch should survive"
+    );
+    let lag = extraction::lag(&ctx.db.begin().await?).await?;
+    assert_eq!(lag.pending_advisories, 0);
+    assert_eq!(lag.failed, 0);
     Ok(())
 }
 

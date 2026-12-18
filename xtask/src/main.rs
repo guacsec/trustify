@@ -32,7 +32,7 @@ pub enum Command {
     /// Used to generate and/or validate the openapi spec
     Openapi(openapi::Openapi),
     /// Generate a sample data database dump
-    GenerateDump(dataset::GenerateDump),
+    GenerateDump(Box<dataset::GenerateDump>),
     /// Generate all schemas
     GenerateSchemas(schema::GenerateSchema),
     /// Run precommit checks

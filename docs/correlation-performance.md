@@ -200,3 +200,106 @@ When changing document generation or measurement boundaries, bump
 `WORKLOAD_VERSION` and establish a new baseline. To measure an older revision,
 carry the identical benchmark onto that revision; do not compare different
 workload versions as an implementation speedup.
+
+## Peak memory during advisory extraction
+
+The benchmark uses a fresh embedded PostgreSQL instance for each run. Make
+`pg_dump` and `psql` available on PATH and leave `EXTERNAL_TEST_DB` unset. Seed a
+snapshot once so the baseline and candidate see the same generated IDs.
+
+```sh
+export CORRELATION_BENCH_SNAPSHOT=/tmp/advisory-fanout.sql
+export CORRELATION_BENCH_CONFIG='{"sboms":160,"packages":1000,"advisory_pairs":1,"targets_per_advisory":1000}'
+cargo test --release -p trustify-module-correlation \
+  --test performance -- seed_advisory_fanout --ignored --exact
+cargo test --release -p trustify-module-correlation --test performance --no-run
+```
+
+Build the unchanged baseline and the candidate with the same benchmark code.
+Run each test executable under `/usr/bin/time -v` on Linux or
+`/usr/bin/time -l` on macOS, with the same snapshot and workload configuration.
+
+1. Run the baseline with `--ignored --exact record_advisory_fanout_baseline --nocapture`.
+2. Set `CORRELATION_BENCH_EXPECTED_EVIDENCE_IDS` to the baseline's `evidence_ids` checksum.
+   Run the candidate with `--ignored --exact replay_advisory_fanout --nocapture`.
+
+Each run uses one worker and a 10,000-match batch target, checks the evidence
+count, and rolls back its writes so the next run sees the same data. The candidate
+also fails if the evidence IDs differ from the baseline. The reported extraction
+time starts after snapshot restoration. Compare process RSS with the same setup
+for both builds.
+
+### Advisory concurrency
+
+Each advisory runs in one transaction. Writers take a shared SBOM extraction-state
+lock and an exclusive transaction lock per SBOM and advisory pair. Full SBOM
+refreshes take the exclusive extraction-state lock.
+
+After acquiring each new set of pair locks, the writer copies the existing
+evidence IDs, source assertions and context set references for those pairs
+into a PostgreSQL temporary table. All later batches for those pairs reuse
+the table. The `(advisory_id, sbom_id)` index keeps each load scoped to those
+pairs. The writer drops the table before publishing verdict groups. Rollback
+discards it together with the evidence changes.
+
+Budget PostgreSQL temporary storage for each active advisory. The table and
+its primary key grow with the number of existing matches and the size of their
+source assertions. PostgreSQL uses its session's `temp_buffers` for temporary
+relations. During a replay, measure `pg_total_relation_size('pg_temp.advisory_existing_evidence')`
+in the extraction session before the table is dropped. A concurrent index build
+during migration also needs disk space for both the new and old indexes until
+the replacement is valid.
+
+The evidence and context triggers collect changed verdict groups in a temporary
+table. At the end of extraction the writer updates each affected SBOM revision
+once and publishes its dirty groups. Rollback discards both evidence and pending
+groups. The write budget defaults to 6 MiB per worker.
+
+Compare alternating runs of the baseline and candidate binaries on disposable
+PostgreSQL. Both workers process advisories that match the same set of SBOMs.
+Use `correlation_continuous_import` to check routine ingestion with one worker.
+
+```sh
+CORRELATION_BENCH_CONFIG='{"sboms":8,"packages":120,"advisory_pairs":12,"targets_per_advisory":80}' \
+  cargo test --release -p trustify-module-correlation --test performance \
+    -- --ignored --exact advisory_pair_lock_throughput --nocapture
+```
+
+### Replay against a populated local database
+
+The ignored `advisory_replay` test runs the advisory extractor against real
+advisory IDs in an existing database. Set `CORRELATION_PROFILE_DATABASE` to the
+local database URL and `CORRELATION_PROFILE_IDS` to a comma-separated list of
+advisory UUIDs. The test sets `work_mem` to 4 MB, uses one transaction per advisory
+for all writes, and rolls each transaction back. It reports the extraction time,
+produced evidence count, and a digest over the stored evidence rows excluding
+creation timestamps. It does not start the queue worker or publish verdicts.
+
+```sh
+cargo test --release -p trustify-module-correlation --test advisory_replay \
+  -- --ignored --exact replay_advisories --nocapture
+```
+
+Copy the replay test into the upstream comparison checkout and build both
+executables with identical release settings. Alternate the executable order
+across five repetitions. Run with `CORRELATION_PROFILE_WORKERS=1` and `4` using
+the same advisory sequence and PostgreSQL instance. Sample process resident
+memory and PostgreSQL aggregate resident memory simultaneously. Count shared
+memory once and compare the peak of the combined samples as well as each
+process's peak. A run above 120% of the respective upstream peak fails the
+memory gate. Check PostgreSQL sort spill and temporary relation sizes separately
+from the RAM measurements.
+
+Use different advisory IDs that touch overlapping SBOMs. This checks
+evidence equality and resource use. Use the committed-throughput probe for
+queue drain timing and retries.
+
+Advisory PURL extraction stages matched ranges and claim details in PostgreSQL
+temporary tables, then streams SBOM targets separately. Each staged claim and
+range is transferred once into anonymous files in the server's temporary
+directory. Cache misses reread these files locally. The Rust cache, spool index,
+node-resolution, and write-batch thresholds together account for 54 MiB of
+estimated payload per worker. Measure process RSS separately to capture allocator
+overhead, database driver buffers, scoping, serialization, and individual
+vulnerability groups. When the server's temporary directory is backed by RAM,
+include the spool files in its memory measurement.

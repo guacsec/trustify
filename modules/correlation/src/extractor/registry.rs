@@ -1,6 +1,6 @@
 use super::{
-    Assertion, Extractor, MatchPart, MatchSink, NodeIdentifier, NodeMatch, NodeRef,
-    SourceAssertionRef,
+    AdvisoryMatches, Assertion, Extractor, MatchPart, MatchSink, NodeIdentifier, NodeMatch,
+    NodeRef, SourceAssertionRef,
     class::{classify, members},
     context::{self, FlushScopeCache, NodeCpe, Scope, Scoper},
     cpe::CpeExtractor,
@@ -8,17 +8,18 @@ use super::{
     product_identifier::ProductIdentifierExtractor,
     purl::{PurlExtractor, ecosystem::Ecosystem},
     version::retain_in_range,
-    writer::{ContextStorage, EvidenceWriter, Target},
+    writer::{AdvisoryLookup, ContextStorage, EvidenceWriter, Target},
 };
 use crate::{
     compute::on_worker,
     error::Error,
-    model::{IdentifierKind, IdentifierRef},
+    model::{ConfidenceReason, IdentifierKind, IdentifierRef},
     service::{
-        freshness::{lock_revision, lock_sboms},
-        tuning::DEFAULT_MATCH_BATCH,
+        freshness::{DeferredVerdictInvalidation, lock_advisory_sboms, lock_revision, lock_sboms},
+        tuning::{AdvisoryMatchConfig, AdvisoryWriteConfig, DEFAULT_MATCH_BATCH},
     },
 };
+use futures_util::TryStreamExt;
 use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::{
     borrow::Borrow,
@@ -48,8 +49,10 @@ pub struct Extractors {
     extractors: Vec<Box<dyn Extractor>>,
     /// The number of identifiers an SBOM is matched with at once.
     chunk: usize,
-    /// The number of matches of an SBOM held before their evidence is written.
+    /// The number of matches held before writing evidence.
     match_batch: usize,
+    advisory_match: AdvisoryMatchConfig,
+    advisory_write: AdvisoryWriteConfig,
     /// The connection to store the details of evidence with, outside the extraction's
     /// transaction, see [`Target::details`].
     details: Option<DatabaseConnection>,
@@ -74,6 +77,8 @@ impl Extractors {
             extractors,
             chunk: CHUNK,
             match_batch: DEFAULT_MATCH_BATCH,
+            advisory_match: AdvisoryMatchConfig::default(),
+            advisory_write: AdvisoryWriteConfig::default(),
             details: None,
         }
     }
@@ -84,7 +89,18 @@ impl Extractors {
         Self { chunk, ..self }
     }
 
-    /// Write the evidence of an SBOM once about `match_batch` matches are held, see
+    /// Set the advisory matcher and writer resource budgets.
+    pub fn with_advisory_config(
+        mut self,
+        matching: AdvisoryMatchConfig,
+        writing: AdvisoryWriteConfig,
+    ) -> Self {
+        self.advisory_match = matching;
+        self.advisory_write = writing;
+        self
+    }
+
+    /// Write evidence once about `match_batch` matches are held, see
     /// [`WorkerConfig::match_batch`](crate::service::tuning::WorkerConfig::match_batch).
     pub fn with_match_batch(self, match_batch: usize) -> Self {
         Self {
@@ -205,52 +221,145 @@ impl Extractors {
     /// Match the assertions of an advisory against SBOMs and store evidence.
     ///
     /// Returns the number of evidence entries produced.
-    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
+    #[instrument(
+        skip(self, tx),
+        fields(matches = field::Empty, largest_node_matches = field::Empty,
+               peak_buffered_grouped_matches = field::Empty, peak_batch_bytes = field::Empty,
+               writes = field::Empty),
+        err(level = tracing::Level::INFO)
+    )]
     pub async fn extract_for_advisory(
         &self,
         advisory_id: Uuid,
         tx: &DatabaseTransaction,
     ) -> Result<usize, Error> {
         lock_revision(tx).await?;
-        let mut batches = Vec::new();
-        let mut sboms = BTreeSet::new();
+        let mut streams = Vec::new();
         for extractor in &self.extractors {
-            let matches = extractor.match_advisory(advisory_id, tx).await?;
-            sboms.extend(matches.iter().map(|m| m.node.sbom_id));
-            batches.push((extractor.id(), matches));
+            let mut stream = extractor
+                .match_advisory_configured(advisory_id, tx, self.advisory_match)
+                .await?;
+            let next = next_advisory_node(&mut stream).await?;
+            streams.push((stream, next));
         }
-        if sboms.is_empty() {
+
+        if streams.iter().all(|(_, next)| next.is_none()) {
             return Ok(0);
         }
-        lock_sboms(tx, sboms.into_iter().collect()).await?;
-        let target = Target {
-            contexts: ContextStorage::Advisory(advisory_id),
-            ..self.target(tx)
-        };
-        let mut total = 0;
+        let target = self.target(tx);
+        let invalidation = DeferredVerdictInvalidation::begin(tx).await?;
+        let mut lookup = AdvisoryLookup::begin(tx, advisory_id).await?;
         let mut scoper = Scoper::default();
-        // the evidence of the other members of a class is the one of its representative
-        let nodes = batches
+        let mut last_locked = None;
+        let mut total = 0;
+        let mut matches = 0;
+        let mut largest_node = 0;
+        let mut peak_buffered_grouped_matches = 0;
+        let mut writes = 0;
+        let mut batch = Vec::new();
+        let mut batch_bytes = 0usize;
+        let mut peak_batch_bytes = 0;
+
+        while let Some(node) = streams
             .iter()
-            .flat_map(|(_, matches)| matches.iter().map(|m| m.node.clone()))
-            .collect();
-        let members = members(nodes, tx).await?;
-        for (extractor_id, matches) in batches {
-            let matches = matches
-                .into_iter()
-                .filter(|m| !members.contains(&m.node))
-                .map(|NodeMatch { node, assertion }| (node, Arc::new(assertion)))
-                .collect::<Vec<_>>();
-            if matches.is_empty() {
-                continue;
+            .filter_map(|(_, next)| next.as_ref().map(|group| &group[0].node))
+            .min()
+            .cloned()
+        {
+            let node_bytes = streams
+                .iter()
+                .filter_map(|(_, next)| next.as_ref())
+                .filter(|group| group[0].node == node)
+                .flatten()
+                .map(advisory_match_bytes)
+                .sum::<usize>();
+            if !batch.is_empty()
+                && batch_bytes.saturating_add(node_bytes) > self.advisory_write.batch_bytes.get()
+            {
+                total += write_advisory_batch(
+                    take(&mut batch),
+                    &mut last_locked,
+                    &mut scoper,
+                    target,
+                    &mut lookup,
+                )
+                .await?;
+                batch_bytes = 0;
+                writes += 1;
+            }
+            let previous = batch.len();
+            for (stream, next) in &mut streams {
+                if next.as_ref().is_some_and(|group| group[0].node == node) {
+                    batch.extend(next.take().into_iter().flatten());
+                    *next = next_advisory_node(stream).await?;
+                }
             }
 
-            let matches = retain_in_range(matches, tx).await?;
-            let count = write_scoped(matches, &mut scoper, target).await?;
-
-            tracing::info!(extractor = extractor_id, %advisory_id, evidence_count = count, "extraction for advisory complete");
-            total += count;
+            let node_matches = batch.len() - previous;
+            matches += node_matches;
+            largest_node = largest_node.max(node_matches);
+            peak_buffered_grouped_matches = peak_buffered_grouped_matches.max(
+                batch.len()
+                    + streams
+                        .iter()
+                        .filter_map(|(_, next)| next.as_ref())
+                        .map(Vec::len)
+                        .sum::<usize>(),
+            );
+            batch_bytes += node_bytes;
+            peak_batch_bytes = peak_batch_bytes.max(batch_bytes);
+            if node_bytes > self.advisory_write.batch_bytes.get() {
+                // Evidence identity includes the vulnerability. Preserve the order of assertions
+                // within each vulnerability so evidence and context merging keep their tie order.
+                let mut groups = BTreeMap::<_, Vec<_>>::new();
+                for matched in take(&mut batch) {
+                    groups
+                        .entry(matched.assertion.vulnerability_id.clone())
+                        .or_default()
+                        .push(matched);
+                }
+                for group in groups.into_values() {
+                    total += write_advisory_batch(
+                        group,
+                        &mut last_locked,
+                        &mut scoper,
+                        target,
+                        &mut lookup,
+                    )
+                    .await?;
+                    writes += 1;
+                }
+                batch_bytes = 0;
+            } else if batch.len() >= self.match_batch {
+                total += write_advisory_batch(
+                    take(&mut batch),
+                    &mut last_locked,
+                    &mut scoper,
+                    target,
+                    &mut lookup,
+                )
+                .await?;
+                batch_bytes = 0;
+                writes += 1;
+            }
         }
+        if !batch.is_empty() {
+            total +=
+                write_advisory_batch(batch, &mut last_locked, &mut scoper, target, &mut lookup)
+                    .await?;
+            writes += 1;
+        }
+        lookup.finish().await?;
+        invalidation.publish().await?;
+        let span = Span::current();
+        span.record("matches", matches);
+        span.record("largest_node_matches", largest_node);
+        span.record(
+            "peak_buffered_grouped_matches",
+            peak_buffered_grouped_matches,
+        );
+        span.record("writes", writes);
+        span.record("peak_batch_bytes", peak_batch_bytes);
         Ok(total)
     }
 
@@ -498,6 +607,51 @@ impl Extractors {
     }
 }
 
+/// Estimate the owned payload, including variable-length provenance and version ranges.
+fn advisory_match_bytes(matched: &NodeMatch) -> usize {
+    let assertion = &matched.assertion;
+    let value = &assertion.matched_value;
+    size_of::<NodeMatch>()
+        + matched.node.node_id.capacity()
+        + assertion.vulnerability_id.capacity()
+        + assertion.source_assertions.len() * (size_of::<SourceAssertionRef>() + 16)
+        + assertion.factors.capacity() * size_of::<crate::model::ConfidenceFactor>()
+        + assertion
+            .factors
+            .iter()
+            .map(|factor| match &factor.reason {
+                ConfidenceReason::Rule { rule } => rule.capacity(),
+                _ => 0,
+            })
+            .sum::<usize>()
+        + value.identifier.capacity()
+        + value.ranges.capacity() * size_of::<crate::model::MatchedRange>()
+        + value
+            .ranges
+            .iter()
+            .map(|range| {
+                range.scheme.capacity()
+                    + range
+                        .low
+                        .as_ref()
+                        .map_or(0, |bound| bound.version.capacity())
+                    + range
+                        .high
+                        .as_ref()
+                        .map_or(0, |bound| bound.version.capacity())
+            })
+            .sum::<usize>()
+        + value.source_provider.as_ref().map_or(0, |provider| {
+            provider.name.as_ref().map_or(0, String::capacity)
+                + provider.identifiers.capacity() * size_of::<String>()
+                + provider
+                    .identifiers
+                    .iter()
+                    .map(String::capacity)
+                    .sum::<usize>()
+        })
+}
+
 /// The default number of identifiers an SBOM is matched with at once.
 ///
 /// Bounds the matches held in memory: a large SBOM matches tens of millions of assertions before
@@ -591,6 +745,74 @@ async fn extract_chunk(
     span.record("evidence", writer.evidence);
     span.record("writes", writer.writes);
     Ok(writer.evidence)
+}
+
+async fn next_advisory_node(
+    stream: &mut AdvisoryMatches<'_>,
+) -> Result<Option<Vec<NodeMatch>>, Error> {
+    while let Some(group) = stream.try_next().await? {
+        if !group.is_empty() {
+            return Ok(Some(group));
+        }
+    }
+    Ok(None)
+}
+
+async fn write_advisory_batch(
+    mut batch: Vec<NodeMatch>,
+    last_locked: &mut Option<Uuid>,
+    scoper: &mut Scoper,
+    target: Target<'_>,
+    lookup: &mut AdvisoryLookup<'_>,
+) -> Result<usize, Error> {
+    // All cursors are merged in SBOM UUID order. Preserve parent-before-metadata
+    // locking for each batch, and hold the locks until extraction commits.
+    let previously_locked = *last_locked;
+    let mut sboms = batch
+        .iter()
+        .map(|matched| matched.node.sbom_id)
+        .filter(|id| previously_locked.is_none_or(|locked| *id > locked))
+        .collect::<Vec<_>>();
+    sboms.dedup();
+    let locked = if sboms.is_empty() {
+        Vec::new()
+    } else {
+        lock_advisory_sboms(target.tx, sboms, lookup.advisory).await?
+    };
+    if let Some(&last) = locked.last() {
+        lookup.load(&locked).await?;
+        *last_locked = Some(last);
+    }
+    // The cursors can still see an SBOM deleted before this batch acquired its locks.
+    batch.retain(|matched| {
+        let id = matched.node.sbom_id;
+        previously_locked == Some(id) || locked.binary_search(&id).is_ok()
+    });
+    if batch.is_empty() {
+        return Ok(0);
+    }
+
+    let members = members(
+        batch.iter().map(|matched| matched.node.clone()).collect(),
+        target.tx,
+    )
+    .await?;
+    let matches = batch
+        .into_iter()
+        .filter(|matched| !members.contains(&matched.node))
+        .map(|NodeMatch { node, assertion }| (node, Arc::new(assertion)))
+        .collect::<Vec<_>>();
+    if matches.is_empty() {
+        return Ok(0);
+    }
+    let matches = retain_in_range(matches, target.tx).await?;
+    let target = Target {
+        contexts: lookup.contexts(),
+        ..target
+    };
+    let count = write_scoped(matches, scoper, target).await?;
+    scoper.forget_nodes();
+    Ok(count)
 }
 
 /// Writes the evidence of matches handed over in parts, whenever about `match_batch` are held,

@@ -136,12 +136,17 @@ pub async fn run_step(
         }
         Err(err) => {
             work.rollback().await?;
-            tracing::warn!(%entity_type, %entity_id, error = %err, "correlation extraction failed; retrying in 30 seconds");
+            let contended = matches!(err, Error::AdvisoryLockBusy);
+            if contended {
+                tracing::debug!(advisory_id = %entity_id, "deferring advisory extraction due to lock contention");
+            } else {
+                tracing::warn!(%entity_type, %entity_id, error = %err, "correlation extraction failed; retrying in 30 seconds");
+            }
             tx.execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
-                "UPDATE correlation_extraction_queue SET attempts = attempts + 1, \
+                "UPDATE correlation_extraction_queue SET attempts = attempts + CASE WHEN $2 THEN 0 ELSE 1 END, \
                  retry_at = clock_timestamp() + interval '30 seconds' WHERE id = $1",
-                vec![id.into()],
+                vec![id.into(), contended.into()],
             ))
             .await?;
         }

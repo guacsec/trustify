@@ -17,6 +17,8 @@ pub enum Error {
     BadRequest(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    #[error("an advisory or SBOM write is already in progress")]
+    AdvisoryLockBusy,
     #[error(transparent)]
     Limit(#[from] LimitError),
     #[error("unavailable")]
@@ -29,6 +31,8 @@ pub enum Error {
     CandidateSource(i32),
     #[error("the stored ID of an evidence detail is missing")]
     MissingDetail,
+    #[error("failed to access the advisory match spool: {0}")]
+    AdvisorySpool(#[from] std::io::Error),
     #[error("a worker task failed: {0}")]
     Worker(#[from] JoinError),
 }
@@ -67,6 +71,9 @@ impl ResponseError for Error {
             }
             Self::Conflict(msg) => {
                 HttpResponse::Conflict().json(ErrorInformation::new("Conflict", msg))
+            }
+            Self::AdvisoryLockBusy => {
+                HttpResponse::Conflict().json(ErrorInformation::new("Conflict", self))
             }
             Self::Limit(err) => err.error_response(),
             Self::Unavailable => {
