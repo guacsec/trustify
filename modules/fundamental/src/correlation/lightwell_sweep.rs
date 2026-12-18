@@ -313,7 +313,8 @@ async fn sweep(ctx: &TrustifyContext, #[case] scenario: &str) -> anyhow::Result<
         line_fixes: &line_fixes,
     });
 
-    // Then the snapshots and the classified differences are written
+    // Then the snapshots, the classified differences and the assertions not evaluated are written
+    let not_evaluated = compare::not_evaluated(scenario, &expected);
     let mut by_class = BTreeMap::<Class, usize>::new();
     for difference in &differences {
         *by_class.entry(difference.class).or_default() += 1;
@@ -329,12 +330,17 @@ async fn sweep(ctx: &TrustifyContext, #[case] scenario: &str) -> anyhow::Result<
             "fixture_revision": env::var("LIGHTWELL_SWEEP_REV").ok(),
             "missing_components": missing,
             "summary": by_class,
+            "not_evaluated_count": not_evaluated.len(),
             "differences": differences,
+            "not_evaluated": not_evaluated,
             "baseline": baseline,
             "full": full,
         }))?,
     )?;
-    tracing::info!("{scenario}: {by_class:?}");
+    tracing::info!(
+        "{scenario}: {by_class:?}, {} assertions not evaluated",
+        not_evaluated.len()
+    );
 
     // And every expected component was found, with no in-scope difference
     anyhow::ensure!(
