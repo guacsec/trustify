@@ -117,13 +117,40 @@ async fn check_scenario(
         }
     }
 
+    // Parse returned PURLs into a HashSet for exact canonical matching (including qualifiers)
+    use std::str::FromStr;
+    use trustify_common::purl::Purl as TrustPurl;
+    let mut returned: std::collections::HashSet<TrustPurl> = std::collections::HashSet::new();
+    for item in &all {
+        match &item.purl {
+            None => {
+                let loc = evidence.finding(FindingClass::ValueMismatch, "/api/v3/purl", "");
+                evidence.mismatch(&loc, "purl_list.purl_missing", "present", "absent");
+            }
+            Some(s) => match TrustPurl::from_str(s) {
+                Ok(p) => {
+                    returned.insert(p);
+                }
+                Err(e) => {
+                    let mut loc = evidence.finding(FindingClass::ValueMismatch, "/api/v3/purl", "");
+                    loc.qualified_purl = Some(s.clone());
+                    evidence.mismatch(&loc, "purl_list.purl_invalid", "valid", format!("{e}"));
+                }
+            },
+        }
+    }
+
     for purl in &expected_purls {
-        let found = all.iter().any(|item| {
-            item.purl
-                .as_deref()
-                .is_some_and(|s| s == purl.as_str() || s.contains(purl))
-        });
-        if !found {
+        let expected_parsed = match TrustPurl::from_str(purl) {
+            Ok(p) => p,
+            Err(e) => {
+                let mut loc = evidence.finding(FindingClass::ValueMismatch, "/api/v3/purl", "");
+                loc.qualified_purl = Some(purl.clone());
+                evidence.mismatch(&loc, "purl_list.expected_invalid", "valid", format!("{e}"));
+                continue;
+            }
+        };
+        if !returned.contains(&expected_parsed) {
             let mut loc = evidence.finding(FindingClass::ValueMismatch, "/api/v3/purl", "");
             loc.qualified_purl = Some(purl.clone());
             evidence.mismatch(&loc, "purl_list.identity", "present", "absent");
