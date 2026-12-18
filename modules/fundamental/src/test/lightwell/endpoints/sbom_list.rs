@@ -120,7 +120,9 @@ async fn check_scenario(
             );
             evidence.check_equal(&loc, "sbom_list.items_len", &1usize, &resp.items.len());
 
-            // Compare backend-returned severity counts vs pages.sbom_list[file] where fixture defines it
+            // Compare backend-returned severity counts vs pages.sbom_list[file] where fixture defines it.
+            // Severity is derived from the selected score via rule B: highest CVSS version, then highest score.
+            // If counts diverge, the root cause may be the existing high-version/high-cvss selection bug in the application.
             if let Some(expected) = inputs.compact.pages.sbom_list.get(file)
                 && let Some(item) = resp.items.first()
             {

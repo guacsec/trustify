@@ -218,7 +218,7 @@ mod tests {
         let mut actual_full = full_row();
         actual_full["vulnerabilities"] = json!(["CVE-2", "CVE-1"]);
         actual_full["found_in"] = json!(["b", "a"]);
-        assert!(report_rows_equal(&[expected_full.clone()], &[actual_full]).is_none());
+        assert!(report_rows_equal(std::slice::from_ref(&expected_full), &[actual_full]).is_none());
         // Full vs scoped are distinct
         assert!(report_rows_equal(&[full_row()], &[row()]).is_some());
     }
