@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797591481963,
+  "lastUpdate": 1797617219163,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27393,6 +27393,35 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/guacsec/trustify/commit/940ab94091ef886a70a7d1bc10911c9a7836f3ae"
         },
         "date": 1797591478971,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": false,
+          "id": "707539b6b00f4d48da2bf35e6ebe40cc8569e1f7",
+          "message": "chore: change vcpkg cache key",
+          "timestamp": "2026-12-18T16:51:08Z",
+          "tree_id": "762ca550a21be4c254f08cb4cbdede62c5e6c136",
+          "url": "https://github.com/guacsec/trustify/commit/707539b6b00f4d48da2bf35e6ebe40cc8569e1f7"
+        },
+        "date": 1797617215639,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
