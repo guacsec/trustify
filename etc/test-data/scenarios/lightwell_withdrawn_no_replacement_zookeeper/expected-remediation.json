@@ -324,10 +324,8 @@
       "zookeeper-3_5_9_rhlw_00001": {
         "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.5.9.rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2023-44981"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {
@@ -803,17 +801,8 @@
       "zookeeper-3_8_3_rhlw_00015": {
         "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00015",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2024-23944",
-            "CVE-2026-24281",
-            "CVE-2026-24308",
-            "CVE-2026-59739",
-            "CVE-2026-59969",
-            "CVE-2026-79993",
-            "CVE-2026-84439",
-            "CVE-2026-84501"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {
@@ -1136,14 +1125,8 @@
       "zookeeper-3_9_5_rhlw_00008": {
         "purl": "pkg:maven/org.apache.zookeeper/zookeeper@3.9.5.rhlw-00008",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-59739",
-            "CVE-2026-59969",
-            "CVE-2026-79993",
-            "CVE-2026-84439",
-            "CVE-2026-84501"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

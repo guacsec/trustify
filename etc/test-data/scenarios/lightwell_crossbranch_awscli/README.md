@@ -87,7 +87,7 @@ Version ordering for `pypi/awscli` (PEP 440): `1.42.46` < `1.42.47` < `1.42.47+r
 | `1.45.5` | `1.45.5` | `1.45.5+rhlw.1` fixes CVE-2026-18654 (`recommended`) | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.45.5+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul> |
 | `1.45.26` | `1.45.26` | `1.45.26+rhlw.1` fixes CVE-2026-18654 (`recommended`) | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `affected` → `lw_fixed: [1.45.26+rhlw.1]` + `upstream_fixed: [1.45.28]`</li></ul> |
 | `1.45.27` | — | `none` | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `affected` → `lw_fixed: []` + `upstream_fixed: [1.45.28]`</li></ul> |
-| `1.45.26+rhlw.1` | `1.45.26` | `Applied` (`applied`) | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `fixed` (Applied)</li></ul> |
+| `1.45.26+rhlw.1` | `1.45.26` | `none` | <ul><li>`CVE-2026-13769` `fixed` (Fixed (upstream))</li><li>`CVE-2026-18654` `fixed` (Applied)</li></ul> |
 
 ## Expected — UI pages
 
@@ -174,17 +174,17 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **5** SBOMs with recommendations, **5** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **4** SBOMs with recommendations, **4** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_1_42_46.cdx.json` | 0 | 0 |
 | `sbom_1_42_47.cdx.json` | 1 | 2 |
 | `sbom_1_42_61.cdx.json` | 1 | 2 |
-| `sbom_1_45_5.cdx.json` | 1 | 1 |
 | `sbom_1_45_26.cdx.json` | 1 | 1 |
+| `sbom_1_45_26_rhlw_1.cdx.json` | 0 | 0 |
 | `sbom_1_45_27.cdx.json` | 0 | 0 |
-| `sbom_1_45_26_rhlw_1.cdx.json` | 1 | 1 |
+| `sbom_1_45_5.cdx.json` | 1 | 1 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
@@ -192,13 +192,12 @@ Impact summary: **5** SBOMs with recommendations, **5** addressable packages. Ea
 | `1.42.61` | `1.42.61+rhlw.1` | `RHLW-2026-0312b1cf47b59afa` | CVE-2026-13769, CVE-2026-18654 | `sbom_1_42_61.cdx.json` |
 | `1.45.5` | `1.45.5+rhlw.1` | `RHLW-2026-bbb99ad3c1b670f2` | CVE-2026-18654 | `sbom_1_45_5.cdx.json` |
 | `1.45.26` | `1.45.26+rhlw.1` | `RHLW-2026-f46f3f0d8767776c` | CVE-2026-18654 | `sbom_1_45_26.cdx.json` |
-| `1.45.26+rhlw.1` | Applied | `RHLW-2026-f46f3f0d8767776c` | CVE-2026-18654 | `sbom_1_45_26_rhlw_1.cdx.json` |
 
 ## Cases
 
 - **C-1 — Own base only:** `1.42.47` → `1.42.47+rhlw.1`, never `1.42.48+rhlw.1` or a later base's build, even though those are higher.
 - **C-2 — Upstream fixed on the newer line:** for `1.45.5` / `1.45.26` / `1.45.27` CVE-2026-13769 is `fixed` (Fixed (upstream), fixed in `1.44.78`), so only CVE-2026-18654 counts on the pages.
-- **C-3 — PEP 440 local version:** `1.45.26+rhlw.1` is the installed build, matched to base `1.45.26` by its string. CVE-2026-18654 is Applied and the report is `applied`.
+- **C-3 — PEP 440 local version:** `1.45.26+rhlw.1` is the installed build, matched to base `1.45.26` by its string. CVE-2026-18654 is Applied and the report is `none` (no rows).
 - **C-4 — Not a base:** `1.42.46` and `1.45.27` get no Lightwell build; their report is `none`.
 
 ## Notes and open questions

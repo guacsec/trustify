@@ -67,13 +67,13 @@ Version ordering for `maven/commons-net/commons-net` (Maven): `1.4.1` < `2.0` < 
 |---|---|---|---|
 | `1.4.1` | — | `none` | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
 | `2.0` | `2.0` | `2.0.0.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [2.0.0.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `2.0.0.rhlw-00001` | `2.0` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
+| `2.0.0.rhlw-00001` | `2.0` | `none` | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
 | `3.6` | `3.6` | `3.6.0.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.6.0.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.6.0.rhlw-00001` | `3.6` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
+| `3.6.0.rhlw-00001` | `3.6` | `none` | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
 | `3.7` | — | `none` | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.0]`</li></ul> |
 | `3.7.2` | `3.7.2` | `3.7.2.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.7.2.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
 | `3.8.0` | `3.8.0` | `3.8.0.rhlw-00001` fixes CVE-2021-37533 (`recommended`) | <ul><li>`CVE-2021-37533` `affected` → `lw_fixed: [3.8.0.rhlw-00001]` + `upstream_fixed: [3.9.0]`</li></ul> |
-| `3.8.0.rhlw-00001` | `3.8.0` | `Applied` (`applied`) | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
+| `3.8.0.rhlw-00001` | `3.8.0` | `none` | <ul><li>`CVE-2021-37533` `fixed` (Applied)</li></ul> |
 | `3.9.0` | — | `none` | <ul><li>`CVE-2021-37533` `fixed` (Fixed (upstream))</li></ul> |
 
 ## Expected — UI pages
@@ -169,30 +169,27 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **7** SBOMs with recommendations, **7** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **4** SBOMs with recommendations, **4** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_1_4_1.cdx.json` | 0 | 0 |
 | `sbom_2_0.cdx.json` | 1 | 1 |
-| `sbom_2_0_0_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_2_0_0_rhlw_00001.cdx.json` | 0 | 0 |
 | `sbom_3_6.cdx.json` | 1 | 1 |
-| `sbom_3_6_0_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_3_6_0_rhlw_00001.cdx.json` | 0 | 0 |
 | `sbom_3_7.cdx.json` | 0 | 0 |
 | `sbom_3_7_2.cdx.json` | 1 | 1 |
 | `sbom_3_8_0.cdx.json` | 1 | 1 |
-| `sbom_3_8_0_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_3_8_0_rhlw_00001.cdx.json` | 0 | 0 |
 | `sbom_3_9_0.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `2.0` | `2.0.0.rhlw-00001` | `RHLW-2026-93c3daf552b9d6bc` | CVE-2021-37533 | `sbom_2_0.cdx.json` |
-| `2.0.0.rhlw-00001` | Applied | `RHLW-2026-93c3daf552b9d6bc` | CVE-2021-37533 | `sbom_2_0_0_rhlw_00001.cdx.json` |
 | `3.6` | `3.6.0.rhlw-00001` | `RHLW-2026-e16a7a7e33d1bd95` | CVE-2021-37533 | `sbom_3_6.cdx.json` |
-| `3.6.0.rhlw-00001` | Applied | `RHLW-2026-e16a7a7e33d1bd95` | CVE-2021-37533 | `sbom_3_6_0_rhlw_00001.cdx.json` |
 | `3.7.2` | `3.7.2.rhlw-00001` | `RHLW-2026-c7216db110a73995` | CVE-2021-37533 | `sbom_3_7_2.cdx.json` |
 | `3.8.0` | `3.8.0.rhlw-00001` | `RHLW-2026-d10068b21671906a` | CVE-2021-37533 | `sbom_3_8_0.cdx.json` |
-| `3.8.0.rhlw-00001` | Applied | `RHLW-2026-d10068b21671906a` | CVE-2021-37533 | `sbom_3_8_0_rhlw_00001.cdx.json` |
 
 ## Cases
 

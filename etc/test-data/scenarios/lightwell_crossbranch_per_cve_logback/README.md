@@ -66,12 +66,12 @@ Version ordering for `maven/ch.qos.logback/logback-core` (Maven): `1.5.8` < `1.5
 |---|---|---|---|
 | `1.5.8` | — | `none` | <ul><li>`CVE-2024-12798` `affected` → `lw_fixed: []` + `upstream_fixed: [1.3.15, 1.5.13]`</li><li>`CVE-2024-12801` `affected` → `lw_fixed: []` + `upstream_fixed: [1.3.15, 1.5.13]`</li><li>`CVE-2026-10532` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
 | `1.5.9` | `1.5.9` | `1.5.9.rhlw-00031` fixes CVE-2024-12798, CVE-2024-12801, CVE-2026-10532 (`recommended`) | <ul><li>`CVE-2024-12798` `affected` → `lw_fixed: [1.5.9.rhlw-00031]` + `upstream_fixed: [1.3.15, 1.5.13]`</li><li>`CVE-2024-12801` `affected` → `lw_fixed: [1.5.9.rhlw-00031]` + `upstream_fixed: [1.3.15, 1.5.13]`</li><li>`CVE-2026-10532` `affected` → `lw_fixed: [1.5.9.rhlw-00031]` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
-| `1.5.9.rhlw-00031` | `1.5.9` | `Applied` (`applied`) | <ul><li>`CVE-2024-12798` `fixed` (Applied)</li><li>`CVE-2024-12801` `fixed` (Applied)</li><li>`CVE-2026-10532` `fixed` (Applied)</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
+| `1.5.9.rhlw-00031` | `1.5.9` | `none` | <ul><li>`CVE-2024-12798` `fixed` (Applied)</li><li>`CVE-2024-12801` `fixed` (Applied)</li><li>`CVE-2026-10532` `fixed` (Applied)</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
 | `1.5.16` | `1.5.16` | `1.5.16.rhlw-00002` fixes CVE-2026-10532 (`recommended`) | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `affected` → `lw_fixed: [1.5.16.rhlw-00002]` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
-| `1.5.16.rhlw-00002` | `1.5.16` | `Applied` (`applied`) | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `fixed` (Applied)</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
+| `1.5.16.rhlw-00002` | `1.5.16` | `none` | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `fixed` (Applied)</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
 | `1.5.16.rhlw-00022` | — | `none` | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
 | `1.5.18` | `1.5.18` | `1.5.18.rhlw-00003` fixes CVE-2026-1225 (`recommended`) | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `affected` → `lw_fixed: [1.5.18.rhlw-00003]` + `upstream_fixed: [1.5.25]`</li></ul> |
-| `1.5.18.rhlw-00003` | `1.5.18` | `Applied` (`applied`) | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `fixed` (Applied)</li></ul> |
+| `1.5.18.rhlw-00003` | `1.5.18` | `none` | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `fixed` (Applied)</li></ul> |
 | `1.5.19` | — | `none` | <ul><li>`CVE-2024-12798` `fixed` (Fixed (upstream))</li><li>`CVE-2024-12801` `fixed` (Fixed (upstream))</li><li>`CVE-2026-10532` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.34]`</li><li>`CVE-2026-1225` `affected` → `lw_fixed: []` + `upstream_fixed: [1.5.25]`</li></ul> |
 
 ## Expected — UI pages
@@ -185,28 +185,25 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **6** SBOMs with recommendations, **6** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
-| `sbom_1_5_8.cdx.json` | 0 | 0 |
-| `sbom_1_5_9.cdx.json` | 1 | 3 |
-| `sbom_1_5_9_rhlw_00031.cdx.json` | 1 | 3 |
 | `sbom_1_5_16.cdx.json` | 1 | 1 |
-| `sbom_1_5_16_rhlw_00002.cdx.json` | 1 | 1 |
+| `sbom_1_5_16_rhlw_00002.cdx.json` | 0 | 0 |
 | `sbom_1_5_16_rhlw_00022.cdx.json` | 0 | 0 |
 | `sbom_1_5_18.cdx.json` | 1 | 1 |
-| `sbom_1_5_18_rhlw_00003.cdx.json` | 1 | 1 |
+| `sbom_1_5_18_rhlw_00003.cdx.json` | 0 | 0 |
 | `sbom_1_5_19.cdx.json` | 0 | 0 |
+| `sbom_1_5_8.cdx.json` | 0 | 0 |
+| `sbom_1_5_9.cdx.json` | 1 | 3 |
+| `sbom_1_5_9_rhlw_00031.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `1.5.9` | `1.5.9.rhlw-00031` | `RHLW-2026-07e5370d09e5a6f8` | CVE-2024-12798, CVE-2024-12801, CVE-2026-10532 | `sbom_1_5_9.cdx.json` |
-| `1.5.9.rhlw-00031` | Applied | `RHLW-2026-07e5370d09e5a6f8` | CVE-2024-12798, CVE-2024-12801, CVE-2026-10532 | `sbom_1_5_9_rhlw_00031.cdx.json` |
 | `1.5.16` | `1.5.16.rhlw-00002` | `RHLW-2026-666a4e7d1066f856` | CVE-2026-10532 | `sbom_1_5_16.cdx.json` |
-| `1.5.16.rhlw-00002` | Applied | `RHLW-2026-666a4e7d1066f856` | CVE-2026-10532 | `sbom_1_5_16_rhlw_00002.cdx.json` |
 | `1.5.18` | `1.5.18.rhlw-00003` | `RHLW-2026-730f8211b080b586` | CVE-2026-1225 | `sbom_1_5_18.cdx.json` |
-| `1.5.18.rhlw-00003` | Applied | `RHLW-2026-730f8211b080b586` | CVE-2026-1225 | `sbom_1_5_18_rhlw_00003.cdx.json` |
 
 ## Cases
 

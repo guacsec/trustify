@@ -61,7 +61,7 @@ Version ordering for `maven/org.springframework/spring-expression` (Maven): `5.3
 |---|---|---|---|
 | `5.3.17` | — | `none` | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: []` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
 | `5.3.18` | `5.3.18` | `5.3.18.rhlw-00010` fixes CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 (`recommended`) | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: [5.3.18.rhlw-00010]` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
-| `5.3.18.rhlw-00010` | `5.3.18` | `Applied` (`applied`) | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `fixed` (Applied)</li><li>`CVE-2023-20863` `fixed` (Applied)</li><li>`CVE-2024-38808` `fixed` (Applied)</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
+| `5.3.18.rhlw-00010` | `5.3.18` | `none` | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `fixed` (Applied)</li><li>`CVE-2023-20863` `fixed` (Applied)</li><li>`CVE-2024-38808` `fixed` (Applied)</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
 | `5.3.19` | — | `none` | <ul><li>`CVE-2022-22950` `fixed` (Fixed (upstream))</li><li>`CVE-2023-20861` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.23.RELEASE, 5.3.26, 6.0.7]`</li><li>`CVE-2023-20863` `affected` → `lw_fixed: []` + `upstream_fixed: [5.2.24.RELEASE, 5.3.27, 6.0.8]`</li><li>`CVE-2024-38808` `affected` → `lw_fixed: []` + `upstream_fixed: [5.3.39]`</li><li>`CVE-2026-41852` `affected` → `lw_fixed: []` + `upstream_fixed: [6.2.19, 7.0.8]`</li></ul> |
 
 ## Expected — UI pages
@@ -149,19 +149,18 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **1** SBOMs with recommendations, **1** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_5_3_17.cdx.json` | 0 | 0 |
 | `sbom_5_3_18.cdx.json` | 1 | 3 |
-| `sbom_5_3_18_rhlw_00010.cdx.json` | 1 | 3 |
+| `sbom_5_3_18_rhlw_00010.cdx.json` | 0 | 0 |
 | `sbom_5_3_19.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `5.3.18` | `5.3.18.rhlw-00010` | `RHLW-2026-25544e781d50b856` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `sbom_5_3_18.cdx.json` |
-| `5.3.18.rhlw-00010` | Applied | `RHLW-2026-25544e781d50b856` | CVE-2023-20861, CVE-2023-20863, CVE-2024-38808 | `sbom_5_3_18_rhlw_00010.cdx.json` |
 
 ## Cases
 

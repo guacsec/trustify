@@ -60,8 +60,8 @@ Version ordering for `maven/org.apache.httpcomponents.client5/httpclient5` (Mave
 | `5.6.0` | — | `none` | <ul><li>`CVE-2026-64607` `affected` → `lw_fixed: []` + `upstream_fixed: [5.6.3]`</li><li>`CVE-2026-71290` `affected` → `lw_fixed: []` + `upstream_fixed: [5.6.4]`</li></ul> |
 | `5.6.1` | `5.6.1` | `5.6.1.rhlw-00012` fixes CVE-2026-64607<br>`5.6.1.rhlw-00026` fixes CVE-2026-71290 (`recommended`) | <ul><li>`CVE-2026-64607` `affected` → `lw_fixed: [5.6.1.rhlw-00012, 5.6.1.rhlw-00026, 5.6.1.rhlw-00027]` + `upstream_fixed: [5.6.3]`</li><li>`CVE-2026-71290` `affected` → `lw_fixed: [5.6.1.rhlw-00026, 5.6.1.rhlw-00027]` + `upstream_fixed: [5.6.4]`</li></ul> |
 | `5.6.1.rhlw-00012` | `5.6.1` | `5.6.1.rhlw-00026` fixes CVE-2026-71290 (`recommended`) | <ul><li>`CVE-2026-64607` `fixed` (Applied)</li><li>`CVE-2026-71290` `affected` → `lw_fixed: [5.6.1.rhlw-00026, 5.6.1.rhlw-00027]` + `upstream_fixed: [5.6.4]`</li></ul> |
-| `5.6.1.rhlw-00026` | `5.6.1` | `Applied` (`applied`) | <ul><li>`CVE-2026-64607` `fixed` (Applied)</li><li>`CVE-2026-71290` `fixed` (Applied)</li></ul> |
-| `5.6.1.rhlw-00027` | `5.6.1` | `Applied` (`applied`) | <ul><li>`CVE-2026-64607` `fixed` (Applied)</li><li>`CVE-2026-71290` `fixed` (Applied)</li></ul> |
+| `5.6.1.rhlw-00026` | `5.6.1` | `none` | <ul><li>`CVE-2026-64607` `fixed` (Applied)</li><li>`CVE-2026-71290` `fixed` (Applied)</li></ul> |
+| `5.6.1.rhlw-00027` | `5.6.1` | `none` | <ul><li>`CVE-2026-64607` `fixed` (Applied)</li><li>`CVE-2026-71290` `fixed` (Applied)</li></ul> |
 | `5.6.2` | — | `none` | <ul><li>`CVE-2026-64607` `affected` → `lw_fixed: []` + `upstream_fixed: [5.6.3]`</li><li>`CVE-2026-71290` `affected` → `lw_fixed: []` + `upstream_fixed: [5.6.4]`</li></ul> |
 
 ## Expected — UI pages
@@ -144,27 +144,22 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **4** SBOMs with recommendations, **4** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_5_6_0.cdx.json` | 0 | 0 |
 | `sbom_5_6_1.cdx.json` | 1 | 2 |
-| `sbom_5_6_1_rhlw_00012.cdx.json` | 1 | 2 |
-| `sbom_5_6_1_rhlw_00026.cdx.json` | 1 | 2 |
-| `sbom_5_6_1_rhlw_00027.cdx.json` | 1 | 2 |
+| `sbom_5_6_1_rhlw_00012.cdx.json` | 1 | 1 |
+| `sbom_5_6_1_rhlw_00026.cdx.json` | 0 | 0 |
+| `sbom_5_6_1_rhlw_00027.cdx.json` | 0 | 0 |
 | `sbom_5_6_2.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `5.6.1` | `5.6.1.rhlw-00012` | `RHLW-2026-8118b2499151de91` | CVE-2026-64607 | `sbom_5_6_1.cdx.json` |
 | `5.6.1` | `5.6.1.rhlw-00026` | `RHLW-2026-639f255bd180ae78` | CVE-2026-71290 | `sbom_5_6_1.cdx.json` |
-| `5.6.1.rhlw-00012` | Applied | `RHLW-2026-8118b2499151de91` | CVE-2026-64607 | `sbom_5_6_1_rhlw_00012.cdx.json` |
 | `5.6.1.rhlw-00012` | `5.6.1.rhlw-00026` | `RHLW-2026-639f255bd180ae78` | CVE-2026-71290 | `sbom_5_6_1_rhlw_00012.cdx.json` |
-| `5.6.1.rhlw-00026` | Applied | `RHLW-2026-8118b2499151de91` | CVE-2026-64607 | `sbom_5_6_1_rhlw_00026.cdx.json` |
-| `5.6.1.rhlw-00026` | Applied | `RHLW-2026-639f255bd180ae78` | CVE-2026-71290 | `sbom_5_6_1_rhlw_00026.cdx.json` |
-| `5.6.1.rhlw-00027` | Applied | `RHLW-2026-8118b2499151de91` | CVE-2026-64607 | `sbom_5_6_1_rhlw_00027.cdx.json` |
-| `5.6.1.rhlw-00027` | Applied | `RHLW-2026-639f255bd180ae78` | CVE-2026-71290 | `sbom_5_6_1_rhlw_00027.cdx.json` |
 
 ## Cases
 

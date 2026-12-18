@@ -55,8 +55,8 @@ Version ordering for `maven/org.assertj/assertj-core` (Maven): `3.24.1` < `3.24.
 |---|---|---|---|
 | `3.24.1` | — | `none` | <ul><li>`CVE-2026-24400` `affected` → `lw_fixed: []` + `upstream_fixed: [3.27.7]`</li></ul> |
 | `3.24.2` | `3.24.2` | `3.24.2.rhlw-00001` fixes CVE-2026-24400 (`recommended`) | <ul><li>`CVE-2026-24400` `affected` → `lw_fixed: [3.24.2.rhlw-00001, 3.24.2.rhlw-00002]` + `upstream_fixed: [3.27.7]`</li></ul> |
-| `3.24.2.rhlw-00001` | `3.24.2` | `Applied` (`applied`) | <ul><li>`CVE-2026-24400` `fixed` (Applied)</li></ul> |
-| `3.24.2.rhlw-00002` | `3.24.2` | `Applied` (`applied`) | <ul><li>`CVE-2026-24400` `fixed` (Applied)</li></ul> |
+| `3.24.2.rhlw-00001` | `3.24.2` | `none` | <ul><li>`CVE-2026-24400` `fixed` (Applied)</li></ul> |
+| `3.24.2.rhlw-00002` | `3.24.2` | `none` | <ul><li>`CVE-2026-24400` `fixed` (Applied)</li></ul> |
 | `3.25.0` | — | `none` | <ul><li>`CVE-2026-24400` `affected` → `lw_fixed: []` + `upstream_fixed: [3.27.7]`</li></ul> |
 
 ## Expected — UI pages
@@ -127,26 +127,24 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **1** SBOMs with recommendations, **1** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_3_24_1.cdx.json` | 0 | 0 |
 | `sbom_3_24_2.cdx.json` | 1 | 1 |
-| `sbom_3_24_2_rhlw_00001.cdx.json` | 1 | 1 |
-| `sbom_3_24_2_rhlw_00002.cdx.json` | 1 | 1 |
+| `sbom_3_24_2_rhlw_00001.cdx.json` | 0 | 0 |
+| `sbom_3_24_2_rhlw_00002.cdx.json` | 0 | 0 |
 | `sbom_3_25_0.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `3.24.2` | `3.24.2.rhlw-00001` | `RHLW-2026-e6ec7dddaa32b002` | CVE-2026-24400 | `sbom_3_24_2.cdx.json` |
-| `3.24.2.rhlw-00001` | Applied | `RHLW-2026-e6ec7dddaa32b002` | CVE-2026-24400 | `sbom_3_24_2_rhlw_00001.cdx.json` |
-| `3.24.2.rhlw-00002` | Applied | `RHLW-2026-e6ec7dddaa32b002` | CVE-2026-24400 | `sbom_3_24_2_rhlw_00002.cdx.json` |
 
 ## Cases
 
 - **C-1 — Report under the lowest build:** `3.24.2` → `lw_fixed: [3.24.2.rhlw-00001, 3.24.2.rhlw-00002]`; report row `3.24.2.rhlw-00001` for CVE-2026-24400, advisory `RHLW-2026-e6ec7dddaa32b002`, not `00002`.
-- **C-2 — No upgrade between rebuilds:** `3.24.2.rhlw-00001` already carries the CVE, so the report is `applied` and `00002` is not suggested.
+- **C-2 — No upgrade between rebuilds:** `3.24.2.rhlw-00001` already carries the CVE, so the report is `none` (no rows) and `00002` is not suggested.
 - **C-3 — Not a base:** `3.24.1` and `3.25.0` are affected with only the upstream fix `3.27.7`.
 
 ## Notes and open questions

@@ -106,11 +106,8 @@
       "logback-classic-1_5_16_rhlw_00003": {
         "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2026-104721",
-            "CVE-2026-19880"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

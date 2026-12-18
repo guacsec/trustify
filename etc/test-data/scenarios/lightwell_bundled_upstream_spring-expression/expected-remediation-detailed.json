@@ -438,7 +438,7 @@
     }
   },
   "remediation_report": {
-    "impact_summary": {"sboms_with_recommendations":2,"addressable_packages":2},
+    "impact_summary": {"sboms_with_recommendations":1,"addressable_packages":1},
     "rows": [
       {
         "package": "pkg:maven/org.springframework/spring-expression",
@@ -448,15 +448,6 @@
         "advisory_id": "RHLW-2026-25544e781d50b856",
         "vulnerabilities": ["CVE-2023-20861","CVE-2023-20863","CVE-2024-38808"],
         "found_in": ["sbom_5_3_18.cdx.json"]
-      },
-      {
-        "package": "pkg:maven/org.springframework/spring-expression",
-        "version": "5.3.18.rhlw-00010",
-        "recommended": "5.3.18.rhlw-00010",
-        "status": "applied",
-        "advisory_id": "RHLW-2026-25544e781d50b856",
-        "vulnerabilities": ["CVE-2023-20861","CVE-2023-20863","CVE-2024-38808"],
-        "found_in": ["sbom_5_3_18_rhlw_00010.cdx.json"]
       }
     ]
   },

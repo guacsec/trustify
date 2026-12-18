@@ -55,7 +55,7 @@ Version ordering for `pypi/pypdf2` (PEP 440): `2.0.0` < `3.0.0` < `3.0.1` < `3.0
 | `2.0.0` | — | `none` | <ul><li>`CVE-2023-36464` `fixed` (Not affected (upstream))</li></ul> |
 | `3.0.0` | — | `none` | <ul><li>`CVE-2023-36464` `affected` → `lw_fixed: []` + `upstream_fixed: []`</li></ul> |
 | `3.0.1` | `3.0.1` | `3.0.1+rhlw.1` fixes CVE-2023-36464 (`recommended`) | <ul><li>`CVE-2023-36464` `affected` → `lw_fixed: [3.0.1+rhlw.1]` + `upstream_fixed: []`</li></ul> |
-| `3.0.1+rhlw.1` | `3.0.1` | `Applied` (`applied`) | <ul><li>`CVE-2023-36464` `fixed` (Applied)</li></ul> |
+| `3.0.1+rhlw.1` | `3.0.1` | `none` | <ul><li>`CVE-2023-36464` `fixed` (Applied)</li></ul> |
 | `3.0.2` | — | `none` | <ul><li>`CVE-2023-36464` `fixed` (Not affected (upstream))</li></ul> |
 
 ## Expected — UI pages
@@ -126,20 +126,19 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **1** SBOMs with recommendations, **1** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_2_0_0.cdx.json` | 0 | 0 |
 | `sbom_3_0_0.cdx.json` | 0 | 0 |
 | `sbom_3_0_1.cdx.json` | 1 | 1 |
-| `sbom_3_0_1_rhlw_1.cdx.json` | 1 | 1 |
+| `sbom_3_0_1_rhlw_1.cdx.json` | 0 | 0 |
 | `sbom_3_0_2.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `3.0.1` | `3.0.1+rhlw.1` | `RHLW-2026-821eaab8409c2a61` | CVE-2023-36464 | `sbom_3_0_1.cdx.json` |
-| `3.0.1+rhlw.1` | Applied | `RHLW-2026-821eaab8409c2a61` | CVE-2023-36464 | `sbom_3_0_1_rhlw_1.cdx.json` |
 
 ## Cases
 

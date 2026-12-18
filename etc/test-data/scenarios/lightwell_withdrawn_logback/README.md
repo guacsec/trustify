@@ -71,7 +71,7 @@ Version ordering for `maven/ch.qos.logback/logback-classic` (Maven): `1.5.15` < 
 | `1.5.15` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
 | `1.5.16` | `1.5.16` | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
 | `1.5.16.rhlw-00002` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
-| `1.5.16.rhlw-00003` | `1.5.16` | `Applied` (`applied`) | <ul><li>`CVE-2026-104721` `fixed` (Applied)</li><li>`CVE-2026-19880` `fixed` (Applied)</li></ul> absent: CVE-2026-10532 |
+| `1.5.16.rhlw-00003` | `1.5.16` | `none` | <ul><li>`CVE-2026-104721` `fixed` (Applied)</li><li>`CVE-2026-19880` `fixed` (Applied)</li></ul> absent: CVE-2026-10532 |
 | `1.5.17` | — | `none` | <ul><li>`CVE-2026-104721` `fixed` (Not affected)</li><li>`CVE-2026-19880` `fixed` (Not affected)</li></ul> absent: CVE-2026-10532 |
 
 ## Expected — UI pages
@@ -144,19 +144,18 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **1** SBOMs with recommendations, **1** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_1_5_15.cdx.json` | 0 | 0 |
 | `sbom_1_5_16.cdx.json` | 0 | 0 |
 | `sbom_1_5_16_rhlw_00002.cdx.json` | 0 | 0 |
-| `sbom_1_5_16_rhlw_00003.cdx.json` | 1 | 2 |
+| `sbom_1_5_16_rhlw_00003.cdx.json` | 0 | 0 |
 | `sbom_1_5_17.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
-| `1.5.16.rhlw-00003` | Applied | `RHLW-2026-4f8afe0cda7c5f03` | CVE-2026-104721, CVE-2026-19880 | `sbom_1_5_16_rhlw_00003.cdx.json` |
 
 ## Cases
 

@@ -70,10 +70,8 @@
       "woodstox-core-5_0_3_rhlw_00001": {
         "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@5.0.3.rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2022-40152"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {
@@ -148,10 +146,8 @@
       "woodstox-core-6_0_3_rhlw_00001": {
         "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.0.3.rhlw-00001",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2022-40152"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {
@@ -226,10 +222,8 @@
       "woodstox-core-6_2_2_rhlw_00004": {
         "purl": "pkg:maven/com.fasterxml.woodstox/woodstox-core@6.2.2.rhlw-00004",
         "remediation_report": {
-          "status": "applied",
-          "remediated_cves": [
-            "CVE-2022-40152"
-          ],
+          "status": "none",
+          "remediated_cves": [],
           "unremediated_cves": []
         },
         "vulnerabilities": {

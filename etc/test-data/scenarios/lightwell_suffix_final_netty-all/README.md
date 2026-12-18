@@ -67,11 +67,11 @@ Version ordering for `maven/io.netty/netty-all` (Maven): `4.0.18.Final` < `4.1.1
 | `4.0.18.Final` | — | `none` | <ul><li>`CVE-2014-0193` `affected` → `lw_fixed: []` + `upstream_fixed: [4.0.19.Final]`</li><li>`CVE-2019-16869` `affected` → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
 | `4.1.12.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
 | `4.1.13.Final` | `4.1.13.Final` | `4.1.13.Final-rhlw-00001` fixes CVE-2019-16869 (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.13.Final-rhlw-00001]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.13.Final-rhlw-00001` | `4.1.13.Final` | `Applied` (`applied`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Applied)</li></ul> |
+| `4.1.13.Final-rhlw-00001` | `4.1.13.Final` | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Applied)</li></ul> |
 | `4.1.17.Final` | `4.1.17.Final` | `4.1.17.Final-rhlw-00001` fixes CVE-2019-16869 (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.17.Final-rhlw-00001]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
 | `4.1.18.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: []` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
 | `4.1.31.Final` | `4.1.31.Final` | `4.1.31.Final-rhlw-00001` fixes CVE-2019-16869 (`recommended`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `affected` → `lw_fixed: [4.1.31.Final-rhlw-00001]` + `upstream_fixed: [4.1.42.Final]`</li></ul> |
-| `4.1.31.Final-rhlw-00001` | `4.1.31.Final` | `Applied` (`applied`) | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Applied)</li></ul> |
+| `4.1.31.Final-rhlw-00001` | `4.1.31.Final` | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Applied)</li></ul> |
 | `4.1.42.Final` | — | `none` | <ul><li>`CVE-2014-0193` `fixed` (Fixed (upstream))</li><li>`CVE-2019-16869` `fixed` (Fixed (upstream))</li></ul> |
 
 ## Expected — UI pages
@@ -165,27 +165,25 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **5** SBOMs with recommendations, **5** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. "Applied" rows have `purl` = `recommended_purl`.
+Impact summary: **3** SBOMs with recommendations, **3** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
 | `sbom_4_0_18_final.cdx.json` | 0 | 0 |
 | `sbom_4_1_12_final.cdx.json` | 0 | 0 |
 | `sbom_4_1_13_final.cdx.json` | 1 | 1 |
-| `sbom_4_1_13_final_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_4_1_13_final_rhlw_00001.cdx.json` | 0 | 0 |
 | `sbom_4_1_17_final.cdx.json` | 1 | 1 |
 | `sbom_4_1_18_final.cdx.json` | 0 | 0 |
 | `sbom_4_1_31_final.cdx.json` | 1 | 1 |
-| `sbom_4_1_31_final_rhlw_00001.cdx.json` | 1 | 1 |
+| `sbom_4_1_31_final_rhlw_00001.cdx.json` | 0 | 0 |
 | `sbom_4_1_42_final.cdx.json` | 0 | 0 |
 
 | Package | Recommended | Advisory | Vulnerabilities | Found in |
 |---|---|---|---|---|
 | `4.1.13.Final` | `4.1.13.Final-rhlw-00001` | `RHLW-2026-c0e5ce9a117d1cee` | CVE-2019-16869 | `sbom_4_1_13_final.cdx.json` |
-| `4.1.13.Final-rhlw-00001` | Applied | `RHLW-2026-c0e5ce9a117d1cee` | CVE-2019-16869 | `sbom_4_1_13_final_rhlw_00001.cdx.json` |
 | `4.1.17.Final` | `4.1.17.Final-rhlw-00001` | `RHLW-2026-0a637e8dd13a87bc` | CVE-2019-16869 | `sbom_4_1_17_final.cdx.json` |
 | `4.1.31.Final` | `4.1.31.Final-rhlw-00001` | `RHLW-2026-59cc77c727f4f36d` | CVE-2019-16869 | `sbom_4_1_31_final.cdx.json` |
-| `4.1.31.Final-rhlw-00001` | Applied | `RHLW-2026-59cc77c727f4f36d` | CVE-2019-16869 | `sbom_4_1_31_final_rhlw_00001.cdx.json` |
 
 ## Cases
 
