@@ -72,12 +72,22 @@ jobs:
           path: ~/.theseus/postgresql
           key: ${{ runner.os }}-theseus-postgresql-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Get runner image version
+        if: matrix.os == 'windows-2025'
+        id: image
+        shell: bash
+        run: |
+          echo "ImageOS=$ImageOS" >> "$GITHUB_OUTPUT"
+          echo "ImageVersion=$ImageVersion" >> "$GITHUB_OUTPUT"
+
       - name: Restore vcpkg binary cache
-        if: runner.os == 'Windows'
+        if: runner.os == 'windows-2025'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-${{ matrix.os }}-openssl
+          key: vcpkg-${{ matrix.os }}-openssl-${{ steps.image.outputs.ImageOS }}-${{ steps.image.outputs.ImageVersion }}
+          restore-keys: |
+            vcpkg-${{ matrix.os }}-openssl-
 
       - name: Install dependencies
         if: matrix.install != ''
