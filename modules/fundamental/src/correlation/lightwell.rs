@@ -224,22 +224,238 @@ const JACKSON_UPSTREAM: [&str; 9] = [
     "advisories/GHSA-r7wm-3cxj-wff9.json",
 ];
 
-/// Baseline defect, tracked separately from TC-7959: the vendored Jackson upstream documents
-/// alone establish only four findings on 2.17.3. CVE-2026-68498's record states its Maven ranges
-/// with a `collectionURL` the release CVE loader does not map to a PURL, and no vendored GHSA
-/// aliases it. The fifth finding therefore needs independent upstream evidence, never Lightwell.
+/// Upstream provenance of one component's affected findings: CVE → upstream advisory →
+/// (native scores, base score, description) of that advisory's status.
+type UpstreamProvenance = BTreeMap<String, BTreeMap<String, (Vec<Value>, Value, Value)>>;
+
+/// The upstream (non-Lightwell) affected statuses of `component` for `cves`.
+async fn upstream_provenance(
+    app: &impl CallService,
+    sbom_id: &str,
+    query: &str,
+    component: &str,
+    cves: &BTreeSet<&str>,
+) -> UpstreamProvenance {
+    let mut result = UpstreamProvenance::new();
+    for cve in cves {
+        for status in component_statuses(app, sbom_id, query, component, cve).await {
+            if status.advisory.starts_with("RHLW-") || status.status != "affected" {
+                continue;
+            }
+            result.entry(cve.to_string()).or_default().insert(
+                status.advisory,
+                (status.scores, status.base_score, status.description),
+            );
+        }
+    }
+    result
+}
+
+/// Verifies that the vendored Jackson CVE records, whose Maven `collectionURL` has no trailing
+/// slash, are upstream providers of their findings on jackson-core 2.17.3 next to the GHSAs:
+/// all five findings come from the vendored upstream documents alone, CVE-2026-68498 from its CVE
+/// record only. The `repo1.maven.org` records (CVE-2026-89407/89425) are not a Maven Central
+/// `collectionURL` and leave those findings to their GHSAs. Adding the Lightwell records to the
+/// same inputs changes no upstream provider, native score, base score or description, in the
+/// active and the resolved response, and leaves the severity buckets unchanged.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
-async fn jackson_vendored_upstream_misses_fifth_cve(ctx: &TrustifyContext) -> anyhow::Result<()> {
+async fn jackson_cve_records_are_upstream_providers(ctx: &TrustifyContext) -> anyhow::Result<()> {
     // Given only the vendored upstream documents
     ingest(ctx, JACKSON, &JACKSON_UPSTREAM).await?;
     let app = caller(ctx).await?;
-
-    // When looking at the base build
     let base = ingest_sbom(ctx, JACKSON, "sbom_2_17_3.cdx.json").await?;
+    let five = set(JACKSON_FOUR.into_iter().chain([JACKSON_FIFTH]));
+    let component = "jackson-core-2.17.3";
 
-    // Then only four of the five upstream findings are established
-    assert_eq!(sbom_findings(&app, &base).await.cves(), set(JACKSON_FOUR));
+    // When reading the base build's findings upstream-only
+    let upstream = upstream_provenance(&app, &base, "", component, &five).await;
+
+    // Then all five findings are established, each by the expected upstream providers
+    let providers = upstream
+        .iter()
+        .map(|(cve, by_advisory)| {
+            let advisories = by_advisory.keys().map(String::as_str).collect::<Vec<_>>();
+            (cve.as_str(), advisories)
+        })
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(
+        providers,
+        BTreeMap::from([
+            (
+                "CVE-2026-18401",
+                vec!["CVE-2026-18401", "GHSA-72hv-8253-57qq"]
+            ),
+            (
+                "CVE-2026-68494",
+                vec!["CVE-2026-68494", "GHSA-r7wm-3cxj-wff9"]
+            ),
+            ("CVE-2026-68498", vec!["CVE-2026-68498"]),
+            ("CVE-2026-89407", vec!["GHSA-p6pp-m3f8-5c89"]),
+            ("CVE-2026-89425", vec!["GHSA-7hhh-6rmp-j9qf"]),
+        ])
+    );
+    assert_eq!(sbom_findings(&app, &base).await.cves(), five);
+    let buckets = sbom_list_buckets(&app, &base).await;
+    assert_eq!(
+        buckets,
+        BTreeMap::from([("high".into(), 4), ("medium".into(), 1)])
+    );
+
+    // When the Lightwell records are added to the same inputs
+    ingest(
+        ctx,
+        JACKSON,
+        &[
+            "advisories/RHLW-2026-7dcb1a44e2edeb0e.json",
+            "advisories/RHLW-2026-18cc190ee66fb1ed.json",
+        ],
+    )
+    .await?;
+
+    // Then the upstream provenance is unchanged in both responses
+    for query in ["", RESOLVED] {
+        assert_eq!(
+            upstream_provenance(&app, &base, query, component, &five).await,
+            upstream,
+            "{query}"
+        );
+    }
+    // And so are the base build's severity buckets
+    assert_eq!(sbom_list_buckets(&app, &base).await, buckets);
+    Ok(())
+}
+
+const SPRING_EXPRESSION: &str = "scenarios/lightwell_bundled_upstream_spring-expression";
+
+/// One upstream score-provenance case: inputs, the component and CVE, and the expected upstream
+/// provider with its native score `(type, value, severity, vector)` and the CVE's base score.
+struct ScoreCase {
+    scenario: &'static str,
+    upstream: &'static [&'static str],
+    lightwell: &'static str,
+    sbom: &'static str,
+    component: &'static str,
+    cve: &'static str,
+    provider: &'static str,
+    native: (&'static str, f64, &'static str, &'static str),
+    base_score: (&'static str, f64, &'static str),
+}
+
+/// Logback 1.5.16 / CVE-2026-10532: the GHSA's CVSS 4.0 vector carries `E:P`, so its score is
+/// the CVSS-BT 2.9 low that the CVE record also publishes (6.3 is the base-only CVSS-B score).
+const LOGBACK_SCORE: ScoreCase = ScoreCase {
+    scenario: LOGBACK,
+    upstream: &[
+        "advisories/CVE-2026-10532.cve.json",
+        "advisories/GHSA-jhq6-gfmj-v8fx.json",
+    ],
+    lightwell: "advisories/RHLW-2026-666a4e7d1066f856.json",
+    sbom: "sbom_1_5_16.cdx.json",
+    component: "logback-core-1_5_16",
+    cve: "CVE-2026-10532",
+    provider: "GHSA-jhq6-gfmj-v8fx",
+    native: (
+        "4.0",
+        2.9,
+        "low",
+        "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green",
+    ),
+    base_score: ("4.0", 2.9, "low"),
+};
+
+/// Spring Expression / CVE-2023-20863: the GHSA (CVSS 3.1 7.5 high) is the only package
+/// provider, while the base score is the authoritative CVE record's own CVSS 3.1 6.5 medium.
+const fn spring_score(sbom: &'static str, component: &'static str) -> ScoreCase {
+    ScoreCase {
+        scenario: SPRING_EXPRESSION,
+        upstream: &[
+            "advisories/CVE-2023-20863.cve.json",
+            "advisories/GHSA-wxqc-pxw9-g2p8.json",
+        ],
+        lightwell: "advisories/RHLW-2026-25544e781d50b856.json",
+        sbom,
+        component,
+        cve: "CVE-2023-20863",
+        provider: "GHSA-wxqc-pxw9-g2p8",
+        native: (
+            "3.1",
+            7.5,
+            "high",
+            "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+        ),
+        base_score: ("3.1", 6.5, "medium"),
+    }
+}
+
+/// Verifies, upstream-only and then with the Lightwell record added to the same inputs, which
+/// upstream advisory provides an affected finding, its native score, and the CVE's base score,
+/// in the active and the resolved response, with unchanged severity buckets: Lightwell never
+/// changes the upstream score or description provenance, also on the Lightwell base 5.3.18.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::logback_1_5_16(LOGBACK_SCORE)]
+#[case::spring_5_3_17(spring_score("sbom_5_3_17.cdx.json", "spring-expression-5_3_17"))]
+#[case::spring_5_3_18(spring_score("sbom_5_3_18.cdx.json", "spring-expression-5_3_18"))]
+#[test_log::test(actix_web::test)]
+async fn lightwell_keeps_upstream_score_provenance(
+    ctx: &TrustifyContext,
+    #[case] case: ScoreCase,
+) -> anyhow::Result<()> {
+    // Given only the upstream documents
+    ingest(ctx, case.scenario, case.upstream).await?;
+    let app = caller(ctx).await?;
+    let sbom = ingest_sbom(ctx, case.scenario, case.sbom).await?;
+    let cves = set([case.cve]);
+
+    // When reading the component's finding upstream-only
+    let upstream = upstream_provenance(&app, &sbom, "", case.component, &cves).await;
+
+    // Then one upstream advisory provides it, with its native score and the CVE's base score
+    let (r#type, value, severity, vector) = case.native;
+    let (base_type, base_value, base_severity) = case.base_score;
+    let provenance = upstream
+        .get(case.cve)
+        .and_then(|by_advisory| by_advisory.get(case.provider))
+        .unwrap_or_else(|| {
+            panic!(
+                "{} not provided by {}: {upstream:#?}",
+                case.cve, case.provider
+            )
+        });
+    assert_eq!(upstream[case.cve].len(), 1, "{upstream:#?}");
+    let (native, base_score, _) = provenance;
+    assert_eq!(
+        native
+            .iter()
+            .map(|score| (
+                score["type"].as_str().unwrap_or_default(),
+                score["value"].as_f64().unwrap_or_default(),
+                score["severity"].as_str().unwrap_or_default(),
+                score["vector"].as_str().unwrap_or_default(),
+            ))
+            .collect::<Vec<_>>(),
+        vec![(r#type, value, severity, vector)]
+    );
+    assert_eq!(
+        *base_score,
+        serde_json::json!({"type": base_type, "score": base_value, "severity": base_severity})
+    );
+    let buckets = sbom_list_buckets(&app, &sbom).await;
+
+    // When the Lightwell record is added to the same inputs
+    ingest(ctx, case.scenario, &[case.lightwell]).await?;
+
+    // Then the upstream provenance is unchanged in both responses
+    for query in ["", RESOLVED] {
+        assert_eq!(
+            upstream_provenance(&app, &sbom, query, case.component, &cves).await,
+            upstream,
+            "{query}"
+        );
+    }
+    // And so are the severity buckets
+    assert_eq!(sbom_list_buckets(&app, &sbom).await, buckets);
     Ok(())
 }
 
@@ -247,7 +463,7 @@ async fn jackson_vendored_upstream_misses_fifth_cve(ctx: &TrustifyContext) -> an
 /// ingestion five on the base, only CVE-2026-68498 (fixed by 00006) on 00005, and none on 00006,
 /// with SBOM details and SBOM list counts agreeing, also for SBOMs mixing those builds. Severity
 /// buckets and scores come from the upstream evidence only: both records score 7.5 high, but
-/// CVE-2026-18401 stays 6.9 medium and CVE-2026-68498 stays unknown.
+/// CVE-2026-18401 stays 6.9 medium and CVE-2026-68498 stays 7.5 high from its CVE record.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> anyhow::Result<()> {
@@ -265,27 +481,10 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
         ingest_sbom(ctx, JACKSON, "sbom_mixed_2_17_3_rhlw_00005_00006.cdx.json").await?;
 
     // Then (a) before Lightwell, every build has the five upstream findings and no Lightwell fix.
-    // The four CVEs 00005 names are scored: CVE-2026-18401 medium (6.9, CVSS 4.0), the other three
-    // high (7.5). CVE-2026-68498's bucket is only recorded here, not required: on release its
-    // package evidence is the unscored derived record, so the SBOM list shows it as unknown while
-    // the CVE detail shows high 7.5, already before Lightwell (missing package correlation,
-    // TC-7954). Lightwell must leave whichever bucket it has unchanged.
+    // CVE-2026-18401 is medium (6.9, CVSS 4.0), the other four high (7.5, CVSS 3.1), including
+    // CVE-2026-68498 now that its CVE record correlates to the package.
     let five_buckets = sbom_list_buckets(&app, &base).await;
-    let mut fifth_bucket = five_buckets.clone();
-    for (severity, count) in [("high", 3), ("medium", 1)] {
-        let remaining = fifth_bucket.get(severity).copied().unwrap_or_default();
-        assert!(remaining >= count, "{severity} in {five_buckets:?}");
-        if remaining == count {
-            fifth_bucket.remove(severity);
-        } else {
-            fifth_bucket.insert(severity.to_string(), remaining - count);
-        }
-    }
-    assert_eq!(
-        fifth_bucket.values().sum::<u64>(),
-        1,
-        "one bucket left for {JACKSON_FIFTH}: {five_buckets:?}"
-    );
+    assert_eq!(five_buckets, buckets([("high", 4), ("medium", 1)]));
     for sbom in [&base, &b00005, &b00006] {
         let findings = sbom_findings(&app, sbom).await;
         assert_eq!(findings.cves(), five, "upstream baseline of {sbom}");
@@ -345,7 +544,10 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     assert_eq!(findings.cves(), set([JACKSON_FIFTH]));
     assert_eq!(findings.fixes(JACKSON_FIFTH), set(["2.17.3.rhlw-00006"]));
     assert_eq!(sbom_list_count(&app, &b00005).await, 1);
-    assert_eq!(sbom_list_buckets(&app, &b00005).await, fifth_bucket);
+    assert_eq!(
+        sbom_list_buckets(&app, &b00005).await,
+        buckets([("high", 1)])
+    );
 
     // And 00006 keeps none
     let findings = sbom_findings(&app, &b00006).await;
@@ -358,7 +560,10 @@ async fn jackson_builds_resolve_per_component_and_cve(ctx: &TrustifyContext) -> 
     assert_eq!(findings.cves(), set([JACKSON_FIFTH]));
     assert_eq!(findings.packages(JACKSON_FIFTH), set(["2.17.3.rhlw-00005"]));
     assert_eq!(sbom_list_count(&app, &mixed).await, 1);
-    assert_eq!(sbom_list_buckets(&app, &mixed).await, fifth_bucket);
+    assert_eq!(
+        sbom_list_buckets(&app, &mixed).await,
+        buckets([("high", 1)])
+    );
 
     // And adding the vulnerable base restores the other four only on that component
     let findings = sbom_findings(&app, &mixed_base).await;
@@ -617,6 +822,7 @@ async fn jackson_resolved_findings_are_fixed_on_request(
     // Then the default view shows only the base as affected
     let base = "jackson-core-2.17.3";
     let affected_base = vec![
+        entry(cve, "affected"),
         entry("GHSA-72hv-8253-57qq", "affected"),
         entry(&record, "affected"),
     ];
@@ -808,12 +1014,14 @@ async fn jackson_recommendation_credits_the_naming_record(
     let assessment = |status: &str, advisory: &str| (status.to_string(), advisory.to_string());
     let expected = match evidence {
         RecommendEvidence::Full => BTreeSet::from([
+            assessment("Affected", "CVE-2026-18401"),
             assessment("Affected", "GHSA-72hv-8253-57qq"),
             assessment("Fixed", "RHLW-2026-7dcb1a44e2edeb0e"),
         ]),
-        RecommendEvidence::UpstreamOnly => {
-            BTreeSet::from([assessment("Affected", "GHSA-72hv-8253-57qq")])
-        }
+        RecommendEvidence::UpstreamOnly => BTreeSet::from([
+            assessment("Affected", "CVE-2026-18401"),
+            assessment("Affected", "GHSA-72hv-8253-57qq"),
+        ]),
         RecommendEvidence::LightwellOnly => BTreeSet::new(),
     };
     assert_eq!(
@@ -2573,6 +2781,37 @@ async fn sbom_statuses(app: &impl CallService, sbom_id: &str) -> BTreeSet<String
     result
 }
 
+/// The `(identifier, document_id)` of every advisory with a status for `cve` in an SBOM.
+async fn advisory_identities(
+    app: &impl CallService,
+    sbom_id: &str,
+    cve: &str,
+) -> BTreeSet<(String, String)> {
+    let advisories: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/sbom/urn:uuid:{sbom_id}/advisory"))
+                .to_request(),
+        )
+        .await;
+    advisories
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|advisory| {
+            advisory["status"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|status| status["identifier"] == cve)
+        })
+        .map(|advisory| {
+            let field = |name: &str| advisory[name].as_str().unwrap_or_default().to_string();
+            (field("identifier"), field("document_id"))
+        })
+        .collect()
+}
+
 /// The three upstream CVEs of the Debezium MariaDB rebuild `3.5.3.redhat-00001`.
 const DEBEZIUM_CVES: [&str; 3] = ["CVE-2026-55856", "CVE-2026-55857", "CVE-2026-55858"];
 
@@ -2626,6 +2865,22 @@ async fn debezium_rebuilds_have_no_lightwell_effects(ctx: &TrustifyContext) -> a
             .iter()
             .any(|s| s.starts_with("Red Hat") && s.contains("CVE-2026-55856 affected")),
         "{statuses:#?}"
+    );
+    // And CVE-2026-55856 is provided by the GHSA and the Red Hat CSAF, whose identifier is the
+    // publisher namespace and tracking ID, with the bare tracking ID as its document ID. The CVE
+    // record names only a product (no `collectionURL`), so it provides no package finding.
+    assert_eq!(
+        advisory_identities(&app, &sbom, "CVE-2026-55856").await,
+        BTreeSet::from([
+            (
+                "GHSA-g9jj-cgmh-9f38".to_string(),
+                "GHSA-g9jj-cgmh-9f38".to_string()
+            ),
+            (
+                "https://www.redhat.com/#CVE-2026-55856".to_string(),
+                "CVE-2026-55856".to_string()
+            ),
+        ])
     );
 
     // When both Lightwell records for base 3.5.8 are ingested
