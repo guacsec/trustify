@@ -26,6 +26,11 @@
 //!     is dropped once no other component remains), and its SBOMs are listed `fixed` under the
 //!     CVE's related SBOMs; the counts derived from those rows drop the CVE.
 //!
+//! Assertions on the remediation report and the Recommendation endpoint (AC5) are not compared:
+//! [`not_evaluated`] records each one by scenario, case and kind, apart from the differences. An
+//! assertion kind the harness does not know, including an unfamiliar `report_*` one, is an
+//! in-scope difference.
+//!
 //! Every installed Lightwell build, listed or not, is offered only later builds of its own line.
 //!
 //! Fixed versions are split: the baseline's fixed versions are the upstream ones, the remainder
@@ -63,6 +68,57 @@ pub(super) struct Difference {
     pub(super) expected: Value,
     pub(super) actual: Value,
     pub(super) reason: String,
+}
+
+/// The known assertion kinds the sweep does not evaluate, with the surface each one asserts on.
+/// TC-7959 leaves those surfaces unchanged (AC5), so their assertions are recorded by
+/// [`not_evaluated`] instead of being compared. Any other kind, including an unfamiliar
+/// `report_*` one, is unknown and fails the scenario.
+const NOT_EVALUATED: &[(&str, &str)] = &[
+    ("report_has_row", "remediation report"),
+    ("report_no_rows", "remediation report"),
+    ("report_rows_equal", "remediation report"),
+    ("report_rows_not_only", "remediation report"),
+    ("report_status", "remediation report"),
+    ("unremediated_includes", "remediation report"),
+    ("recommend_empty", "recommendation endpoint"),
+    ("not_recommended", "recommendation endpoint"),
+];
+
+/// The surface of a known assertion kind that is not evaluated.
+fn not_evaluated_surface(kind: &str) -> Option<&'static str> {
+    NOT_EVALUATED
+        .iter()
+        .find_map(|(known, surface)| (*known == kind).then_some(*surface))
+}
+
+/// An expected-file assertion that was recorded but not evaluated.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(super) struct NotEvaluated {
+    pub(super) scenario: String,
+    pub(super) case: String,
+    pub(super) kind: String,
+    pub(super) surface: &'static str,
+}
+
+/// Every assertion of the expected file whose kind is known but not evaluated, by scenario, case
+/// and kind. These are not API differences and are counted apart from them.
+pub(super) fn not_evaluated(scenario: &str, expected: &Value) -> Vec<NotEvaluated> {
+    let mut found = Vec::new();
+    for case in expected["cases"].as_array().into_iter().flatten() {
+        for assertion in case["assertions"].as_array().into_iter().flatten() {
+            let kind = assertion["kind"].as_str().unwrap_or_default();
+            if let Some(surface) = not_evaluated_surface(kind) {
+                found.push(NotEvaluated {
+                    scenario: scenario.to_string(),
+                    case: case["id"].as_str().unwrap_or_default().to_string(),
+                    kind: kind.to_string(),
+                    surface,
+                });
+            }
+        }
+    }
+    found
 }
 
 /// The inputs of one comparison.
@@ -1796,14 +1852,8 @@ fn assertions(c: &mut Comparison<'_>, expected: &Value) {
                 .unwrap_or_else(|| assertion.get("purl").cloned().into_iter().collect());
             let purls = purls.iter().filter_map(Value::as_str).collect::<Vec<_>>();
             match kind {
-                // The remediation report and the Recommendation endpoint are unchanged (AC5)
-                "report_has_row"
-                | "report_no_rows"
-                | "report_rows_not_only"
-                | "report_status"
-                | "unremediated_includes"
-                | "recommend_empty"
-                | "not_recommended" => {}
+                // Recorded by `not_evaluated`, not compared (AC5)
+                kind if not_evaluated_surface(kind).is_some() => {}
                 "never_offered" => {
                     let build = assertion["build"].as_str().unwrap_or_default();
                     if offered.contains(build) {
@@ -2163,6 +2213,61 @@ mod test {
         .into_iter()
         .map(|d| (d.class, d.field))
         .collect()
+    }
+
+    /// Verifies that known report-only and Recommendation assertions are recorded as not
+    /// evaluated (by scenario, case and kind) and produce no difference, while an unfamiliar
+    /// `report_*` kind and any other unknown kind fail as in-scope differences.
+    #[test]
+    fn known_report_assertions_are_not_evaluated_and_unknown_kinds_fail() {
+        // Given an expected file with known report kinds, a Recommendation kind and two unknown kinds
+        let expected = json!({"cases": [
+            {"id": "cross-build-report", "assertions": [
+                {"kind": "report_rows_equal", "rows": []},
+                {"kind": "report_status", "purls": [], "status": "none"},
+            ]},
+            {"id": "recommend", "assertions": [{"kind": "recommend_empty", "purls": []}]},
+            {"id": "unknown", "assertions": [
+                {"kind": "report_rows_superset", "rows": []},
+                {"kind": "made_up"},
+            ]},
+        ]});
+        let empty = json!({"purls": {}, "sboms": {}, "vulnerabilities": {}, "vulnerability_list": {"items": []}});
+
+        // When the assertions are compared and the not-evaluated ones collected
+        let differences = run(&expected, &empty, &empty);
+        let skipped = not_evaluated("s", &expected);
+
+        // Then only the unknown kinds are differences, both in scope
+        assert_eq!(
+            differences,
+            [
+                (
+                    Class::InScope,
+                    "cases.unknown.report_rows_superset".to_string()
+                ),
+                (Class::InScope, "cases.unknown.made_up".to_string()),
+            ]
+        );
+        // And every known kind is recorded exactly once, at its case, with its surface
+        let record = |case: &str, kind: &str, surface| NotEvaluated {
+            scenario: "s".to_string(),
+            case: case.to_string(),
+            kind: kind.to_string(),
+            surface,
+        };
+        assert_eq!(
+            skipped,
+            [
+                record(
+                    "cross-build-report",
+                    "report_rows_equal",
+                    "remediation report"
+                ),
+                record("cross-build-report", "report_status", "remediation report"),
+                record("recommend", "recommend_empty", "recommendation endpoint"),
+            ]
+        );
     }
 
     /// Verifies that the upstream and Lightwell parts of a fix set are classified separately:
