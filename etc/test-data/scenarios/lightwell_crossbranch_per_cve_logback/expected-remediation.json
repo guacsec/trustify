@@ -265,47 +265,6 @@
         }
       }
     },
-    "sbom_1_5_16_rhlw_00022.cdx.json": {
-      "logback-core-1_5_16_rhlw_00022": {
-        "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
-        "remediation_report": {
-          "status": "none",
-          "remediated_cves": [],
-          "unremediated_cves": [
-            "CVE-2026-10532",
-            "CVE-2026-1225"
-          ]
-        },
-        "vulnerabilities": {
-          "CVE-2024-12798": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "upstream_fixed": [],
-            "display": "Fixed (upstream)"
-          },
-          "CVE-2024-12801": {
-            "status": "fixed",
-            "lw_fixed": [],
-            "upstream_fixed": [],
-            "display": "Fixed (upstream)"
-          },
-          "CVE-2026-10532": {
-            "status": "affected",
-            "lw_fixed": [],
-            "upstream_fixed": [
-              "1.5.34"
-            ]
-          },
-          "CVE-2026-1225": {
-            "status": "affected",
-            "lw_fixed": [],
-            "upstream_fixed": [
-              "1.5.25"
-            ]
-          }
-        }
-      }
-    },
     "sbom_1_5_18.cdx.json": {
       "logback-core-1_5_18": {
         "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.18",
@@ -596,15 +555,6 @@
         "unknown": 0,
         "total": 1
       },
-      "sbom_1_5_16_rhlw_00022.cdx.json": {
-        "critical": 0,
-        "high": 0,
-        "medium": 1,
-        "low": 1,
-        "none": 0,
-        "unknown": 0,
-        "total": 2
-      },
       "sbom_1_5_18.cdx.json": {
         "critical": 0,
         "high": 0,
@@ -707,21 +657,6 @@
             "total": 1
           },
           "remediations": 1
-        }
-      },
-      "sbom_1_5_16_rhlw_00022.cdx.json": {
-        "logback-core-1_5_16_rhlw_00022": {
-          "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022",
-          "vulnerabilities": {
-            "critical": 0,
-            "high": 0,
-            "medium": 1,
-            "low": 1,
-            "none": 0,
-            "unknown": 0,
-            "total": 2
-          },
-          "remediations": 2
         }
       },
       "sbom_1_5_18.cdx.json": {
@@ -1108,61 +1043,6 @@
           }
         ]
       },
-      "sbom_1_5_16_rhlw_00022.cdx.json": {
-        "donut": {
-          "critical": 0,
-          "high": 0,
-          "medium": 1,
-          "low": 1,
-          "none": 0,
-          "unknown": 0,
-          "total": 2
-        },
-        "rows": [
-          {
-            "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
-            "version": "4.0",
-            "from": "CVE-2026-10532",
-            "sources": [
-              "GHSA-jhq6-gfmj-v8fx"
-            ],
-            "lightwell_remediation": [],
-            "affected_dependencies": 1,
-            "remediations": 1,
-            "fixes": {
-              "logback-core-1_5_16_rhlw_00022": {
-                "vendor": [],
-                "upstream": [
-                  "1.5.34"
-                ]
-              }
-            }
-          },
-          {
-            "id": "CVE-2026-1225",
-            "severity": "low",
-            "score": 1.8,
-            "version": "4.0",
-            "from": "CVE-2026-1225",
-            "sources": [
-              "GHSA-qqpg-mvqg-649v"
-            ],
-            "lightwell_remediation": [],
-            "affected_dependencies": 1,
-            "remediations": 1,
-            "fixes": {
-              "logback-core-1_5_16_rhlw_00022": {
-                "vendor": [],
-                "upstream": [
-                  "1.5.25"
-                ]
-              }
-            }
-          }
-        ]
-      },
       "sbom_1_5_18.cdx.json": {
         "donut": {
           "critical": 0,
@@ -1373,18 +1253,6 @@
         },
         "remediations": 1
       },
-      "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022": {
-        "vulnerabilities": {
-          "critical": 0,
-          "high": 0,
-          "medium": 1,
-          "low": 1,
-          "none": 0,
-          "unknown": 0,
-          "total": 2
-        },
-        "remediations": 2
-      },
       "pkg:maven/ch.qos.logback/logback-core@1.5.18": {
         "vulnerabilities": {
           "critical": 0,
@@ -1543,26 +1411,6 @@
         }
       ],
       "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00002": [
-        {
-          "id": "CVE-2026-1225",
-          "severity": "low",
-          "score": 1.8,
-          "vendor": [],
-          "upstream": [
-            "1.5.25"
-          ]
-        }
-      ],
-      "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022": [
-        {
-          "id": "CVE-2026-10532",
-          "severity": "medium",
-          "score": 6.3,
-          "vendor": [],
-          "upstream": [
-            "1.5.34"
-          ]
-        },
         {
           "id": "CVE-2026-1225",
           "severity": "low",
@@ -1837,13 +1685,6 @@
             ]
           },
           {
-            "sbom": "sbom_1_5_16_rhlw_00022.cdx.json",
-            "status": "affected",
-            "components": [
-              "logback-core-1_5_16_rhlw_00022"
-            ]
-          },
-          {
             "sbom": "sbom_1_5_18.cdx.json",
             "status": "affected",
             "components": [
@@ -1944,13 +1785,6 @@
             ]
           },
           {
-            "sbom": "sbom_1_5_16_rhlw_00022.cdx.json",
-            "status": "affected",
-            "components": [
-              "logback-core-1_5_16_rhlw_00022"
-            ]
-          },
-          {
             "sbom": "sbom_1_5_18.cdx.json",
             "status": "affected",
             "components": [
@@ -2036,7 +1870,6 @@
           ]
         }
       ],
-      "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022": [],
       "pkg:maven/ch.qos.logback/logback-core@1.5.18": [
         {
           "package": "pkg:maven/ch.qos.logback/logback-core@1.5.18.rhlw-00003",
@@ -2086,10 +1919,6 @@
         "sbom_1_5_16_rhlw_00002.cdx.json": {
           "addressable_packages": 1,
           "vulnerability_count": 1
-        },
-        "sbom_1_5_16_rhlw_00022.cdx.json": {
-          "addressable_packages": 0,
-          "vulnerability_count": 0
         },
         "sbom_1_5_18.cdx.json": {
           "addressable_packages": 1,

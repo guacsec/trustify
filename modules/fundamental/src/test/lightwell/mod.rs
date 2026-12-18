@@ -37,6 +37,7 @@ use setup::IsolatedContext;
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -66,6 +67,7 @@ async fn lightwell_sbom_advisories_active(
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -95,6 +97,7 @@ async fn lightwell_sbom_advisories_resolved(
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -121,6 +124,7 @@ async fn lightwell_sbom_list(ctx: &IsolatedContext, #[case] scenario: &str) -> a
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -150,6 +154,7 @@ async fn lightwell_purl_details(
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -179,6 +184,7 @@ async fn lightwell_vulnerability_details(
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -208,6 +214,7 @@ async fn lightwell_sbom_packages(
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -234,6 +241,7 @@ async fn lightwell_purl_list(ctx: &IsolatedContext, #[case] scenario: &str) -> a
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"
@@ -260,6 +268,7 @@ async fn lightwell_recommend(ctx: &IsolatedContext, #[case] scenario: &str) -> a
 #[case::lightwell_suffix_final_netty_all("lightwell_suffix_final_netty-all")]
 #[case::lightwell_superseded_rebuild_assertj("lightwell_superseded_rebuild_assertj")]
 #[case::lightwell_triple_build_httpclient5("lightwell_triple_build_httpclient5")]
+#[case::lightwell_negative_test_build("lightwell_negative_test_build")]
 #[case::lightwell_withdrawn_logback("lightwell_withdrawn_logback")]
 #[case::lightwell_withdrawn_no_replacement_zookeeper(
     "lightwell_withdrawn_no_replacement_zookeeper"

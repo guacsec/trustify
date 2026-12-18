@@ -5,14 +5,15 @@ use anyhow::{Context, ensure};
 mod schema;
 pub use schema::*;
 
-/// Canonical 15-scenario registry. Keep sorted for deterministic guards.
-pub const SCENARIO_REGISTRY: [&str; 15] = [
+/// Canonical 16-scenario registry. Keep sorted for deterministic guards.
+pub const SCENARIO_REGISTRY: [&str; 16] = [
     "lightwell_build_collision_jackson_core",
     "lightwell_bundled_upstream_spring-expression",
     "lightwell_crossbranch_awscli",
     "lightwell_crossbranch_per_cve_logback",
     "lightwell_flavor_qualifier_guava",
     "lightwell_jackson_databind",
+    "lightwell_negative_test_build",
     "lightwell_padded_base_commons-net",
     "lightwell_pep440_local_version_pypdf2",
     "lightwell_rh_csaf_agree_debezium_3_6",
