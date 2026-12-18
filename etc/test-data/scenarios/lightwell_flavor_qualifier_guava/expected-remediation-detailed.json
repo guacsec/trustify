@@ -884,49 +884,44 @@
     "impact_summary": {"sboms_with_recommendations":5,"addressable_packages":5},
     "rows": [
       {
-        "package": "pkg:maven/com.google.guava/guava",
-        "version": "19.0",
-        "recommended": "19.0.0.rhlw-00001",
+        "purl": "pkg:maven/com.google.guava/guava@19.0",
+        "recommended_purl": "pkg:maven/com.google.guava/guava@19.0.0.rhlw-00001",
         "status": "recommended",
         "advisory_id": "RHLW-2026-19a4c1f478f28da2",
         "vulnerabilities": ["CVE-2018-10237","CVE-2023-2976","CVE-2026-102554"],
-        "found_in": ["sbom_19_0.cdx.json"]
+        "found_in": ["guava-19_0"]
       },
       {
-        "package": "pkg:maven/com.google.guava/guava",
-        "version": "28.2-jre",
-        "recommended": "28.2.0.jre-rhlw-00001",
+        "purl": "pkg:maven/com.google.guava/guava@28.2-jre",
+        "recommended_purl": "pkg:maven/com.google.guava/guava@28.2.0.jre-rhlw-00001",
         "status": "recommended",
         "advisory_id": "RHLW-2026-ec31891abee5e153",
         "vulnerabilities": ["CVE-2023-2976","CVE-2026-102554"],
-        "found_in": ["sbom_28_2_jre.cdx.json"]
+        "found_in": ["guava-28_2_jre"]
       },
       {
-        "package": "pkg:maven/com.google.guava/guava",
-        "version": "30.1.1-android",
-        "recommended": "30.1.1.android-rhlw-00001",
+        "purl": "pkg:maven/com.google.guava/guava@30.1.1-android",
+        "recommended_purl": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001",
         "status": "recommended",
         "advisory_id": "RHLW-2026-5c305d26ad407498",
         "vulnerabilities": ["CVE-2023-2976"],
-        "found_in": ["sbom_30_1_1_android.cdx.json"]
+        "found_in": ["guava-30_1_1_android"]
       },
       {
-        "package": "pkg:maven/com.google.guava/guava",
-        "version": "32.0.0-jre",
-        "recommended": "32.0.0.jre-rhlw-00001",
+        "purl": "pkg:maven/com.google.guava/guava@32.0.0-jre",
+        "recommended_purl": "pkg:maven/com.google.guava/guava@32.0.0.jre-rhlw-00001",
         "status": "recommended",
         "advisory_id": "RHLW-2026-027c7c2e848a6613",
         "vulnerabilities": ["CVE-2026-102554"],
-        "found_in": ["sbom_32_0_0_jre.cdx.json"]
+        "found_in": ["guava-32_0_0_jre"]
       },
       {
-        "package": "pkg:maven/com.google.guava/guava",
-        "version": "33.2.1-jre",
-        "recommended": "33.2.1.jre-rhlw-00001",
+        "purl": "pkg:maven/com.google.guava/guava@33.2.1-jre",
+        "recommended_purl": "pkg:maven/com.google.guava/guava@33.2.1.jre-rhlw-00001",
         "status": "recommended",
         "advisory_id": "RHLW-2026-a17aafb21bdd3161",
         "vulnerabilities": ["CVE-2026-102554"],
-        "found_in": ["sbom_33_2_1_jre.cdx.json"]
+        "found_in": ["guava-33_2_1_jre"]
       }
     ]
   },

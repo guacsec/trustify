@@ -657,40 +657,36 @@
     "impact_summary": {"sboms_with_recommendations":4,"addressable_packages":4},
     "rows": [
       {
-        "package": "pkg:pypi/awscli",
-        "version": "1.42.47",
-        "recommended": "1.42.47+rhlw.1",
+        "purl": "pkg:pypi/awscli@1.42.47",
+        "recommended_purl": "pkg:pypi/awscli@1.42.47+rhlw.1",
         "status": "recommended",
         "advisory_id": "RHLW-2026-25b237f54b4f9d3d",
         "vulnerabilities": ["CVE-2026-13769","CVE-2026-18654"],
-        "found_in": ["sbom_1_42_47.cdx.json"]
+        "found_in": ["awscli-1_42_47"]
       },
       {
-        "package": "pkg:pypi/awscli",
-        "version": "1.42.61",
-        "recommended": "1.42.61+rhlw.1",
+        "purl": "pkg:pypi/awscli@1.42.61",
+        "recommended_purl": "pkg:pypi/awscli@1.42.61+rhlw.1",
         "status": "recommended",
         "advisory_id": "RHLW-2026-0312b1cf47b59afa",
         "vulnerabilities": ["CVE-2026-13769","CVE-2026-18654"],
-        "found_in": ["sbom_1_42_61.cdx.json"]
+        "found_in": ["awscli-1_42_61"]
       },
       {
-        "package": "pkg:pypi/awscli",
-        "version": "1.45.5",
-        "recommended": "1.45.5+rhlw.1",
+        "purl": "pkg:pypi/awscli@1.45.5",
+        "recommended_purl": "pkg:pypi/awscli@1.45.5+rhlw.1",
         "status": "recommended",
         "advisory_id": "RHLW-2026-bbb99ad3c1b670f2",
         "vulnerabilities": ["CVE-2026-18654"],
-        "found_in": ["sbom_1_45_5.cdx.json"]
+        "found_in": ["awscli-1_45_5"]
       },
       {
-        "package": "pkg:pypi/awscli",
-        "version": "1.45.26",
-        "recommended": "1.45.26+rhlw.1",
+        "purl": "pkg:pypi/awscli@1.45.26",
+        "recommended_purl": "pkg:pypi/awscli@1.45.26+rhlw.1",
         "status": "recommended",
         "advisory_id": "RHLW-2026-f46f3f0d8767776c",
         "vulnerabilities": ["CVE-2026-18654"],
-        "found_in": ["sbom_1_45_26.cdx.json"]
+        "found_in": ["awscli-1_45_26"]
       }
     ]
   },
