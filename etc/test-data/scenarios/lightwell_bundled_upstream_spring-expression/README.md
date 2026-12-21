@@ -171,7 +171,7 @@ Impact summary: **1** SBOMs with recommendations, **1** addressable packages. Ea
 
 ## Notes and open questions
 
-- `modules/correlation/src/service/test.rs::lightwell_bundled_upstream_spring_expression` still asserts that the RHLW advisory gives `5.3.18` an **Affected** verdict under its own id. Lightwell never states affected, so that test encodes the old behaviour. It reads only this scenario's advisory and `sbom_5_3_18.cdx.json`, which are unchanged; see `tools/WORKFLOW.md` §6 item 9.
+- For `5.3.18`, upstream advisories establish affected status. The Lightwell advisory supplies fixes and should never appear as a separate **Affected** finding under its own ID.
 - Upstream fix lists span several branches (`5.2.x`, `5.3.x`, `6.0.x`), and `upstream_fixed` lists them all.
 
 ## References
