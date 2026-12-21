@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797617219163,
+  "lastUpdate": 1797849052464,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27427,6 +27427,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": false,
+          "id": "d338812b248d763789e274f16bb3c19aef984440",
+          "message": "fix(deps): resolve ahash to one getrandom version\n\nUse getrandom 0.4 for both ahash dependencies so the Wasm compiler receives a single crate under that name.\n\nAssisted-by: Codex (GPT-6)",
+          "timestamp": "2026-12-21T09:09:27Z",
+          "tree_id": "4936da1abd13f2065d5de38c8fd8156c36a0955d",
+          "url": "https://github.com/guacsec/trustify/commit/d338812b248d763789e274f16bb3c19aef984440"
+        },
+        "date": 1797849048056,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 7,
             "unit": "s"
           }
         ]
