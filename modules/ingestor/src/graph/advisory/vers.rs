@@ -4,7 +4,7 @@ use std::{
     str::FromStr,
 };
 use trustify_entity::version_scheme::VersionScheme;
-use vers_rs::{Comparator, VersError, VersVersionRange, VersionConstraint};
+use vers_rs::{Comparator, NativeVersionConverter, VersError, VersVersionRange, VersionConstraint};
 
 /// A version that parses infallibly and compares as a plain string.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
@@ -21,6 +21,14 @@ impl FromStr for StringVersion {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self(s.to_string()))
+    }
+}
+
+// Trustify picks the version scheme after parsing the raw constraints. Leave
+// versioning_schemes at its default so the parser accepts any scheme.
+impl NativeVersionConverter for StringVersion {
+    fn scheme_name() -> &'static str {
+        "generic"
     }
 }
 
