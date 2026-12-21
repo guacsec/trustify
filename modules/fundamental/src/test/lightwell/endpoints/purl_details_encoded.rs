@@ -3,8 +3,8 @@
 
 use std::str::FromStr;
 
+use super::purl_details::QualifiedIdentity;
 use actix_web::test::TestRequest;
-use serde::Deserialize;
 use trustify_common::purl::Purl;
 use trustify_test_context::{TrustifyContext, call::CallService};
 use urlencoding::encode;
@@ -13,14 +13,6 @@ use crate::test::lightwell::{
     evidence::{EvidenceCollector, FindingClass},
     setup::{caller_with_patterns, ingest_scenario},
 };
-
-#[derive(Debug, Deserialize)]
-struct EncodedPurlResponse {
-    #[serde(default)]
-    purl: Option<String>,
-    #[serde(default)]
-    uuid: Option<String>,
-}
 
 pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
     let mut evidence = EvidenceCollector::new(
@@ -58,7 +50,6 @@ async fn check_scenario(
         "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.9.redhat-00001?type=jar&repository_url=https://maven.repository.redhat.com/ga/",
     ];
 
-    let mut uuids = Vec::new();
     for fixture in &fixtures {
         let parsed = Purl::from_str(fixture)
             .map_err(|e| anyhow::anyhow!("fixture PURL parse failed {fixture}: {e}"))?;
@@ -120,7 +111,7 @@ async fn check_scenario(
             continue;
         }
 
-        let parsed_resp: Result<EncodedPurlResponse, _> = serde_json::from_slice(&body);
+        let parsed_resp: Result<QualifiedIdentity, _> = serde_json::from_slice(&body);
         let resp = match parsed_resp {
             Ok(r) => r,
             Err(e) => {
@@ -133,41 +124,15 @@ async fn check_scenario(
             }
         };
 
-        if resp.purl.is_none() {
-            evidence.mismatch(&loc, "purl_details_encoded.purl", "present", "absent");
-            continue;
+        // Compare each response with its own qualified UUID, including the control.
+        if !resp.matches(&parsed) {
+            evidence.mismatch(
+                &loc,
+                "purl_details_encoded.identity",
+                (&parsed, parsed.qualifier_uuid()),
+                &resp,
+            );
         }
-
-        let returned_purl = resp.purl.unwrap();
-        let reparsed = Purl::from_str(&returned_purl)
-            .map_err(|e| anyhow::anyhow!("returned PURL parse failed {returned_purl}: {e}"))?;
-
-        // Compare complete qualified identity including repository_url and type
-        evidence.check_equal(
-            &loc,
-            "purl_details_encoded.purl",
-            &parsed.to_string(),
-            &reparsed.to_string(),
-        );
-        evidence.check_equal(
-            &loc,
-            "purl_details_encoded.qualifiers",
-            &parsed.qualifiers,
-            &reparsed.qualifiers,
-        );
-        if let Some(uuid) = resp.uuid {
-            uuids.push(uuid);
-        }
-    }
-
-    // Require distinct returned qualified UUIDs for jar and pom per §3
-    if uuids.len() >= 2 {
-        evidence.check_equal(
-            &evidence.finding(FindingClass::ValueMismatch, "encoded", ""),
-            "purl_details_encoded.distinct_uuid",
-            &false,
-            &(uuids[0] == uuids[1]),
-        );
     }
 
     // Parser/encoder round-trip unit checks — complement, not replace, real HTTP lookup per §3
