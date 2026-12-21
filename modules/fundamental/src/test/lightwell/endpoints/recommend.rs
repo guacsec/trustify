@@ -20,9 +20,10 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
     if let Err(e) = &result
-        && !evidence.has_failures() {
-            evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
-        }
+        && !evidence.has_failures()
+    {
+        evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
+    }
     evidence.finish(result)
 }
 
@@ -127,32 +128,39 @@ async fn check_scenario(
         };
         // Base purl without version/qualifiers: pkg:type[/namespace]/name
         let base_purl = {
-            let ns = input_purl.namespace.as_deref().map(|ns| format!("{ns}/")).unwrap_or_default();
+            let ns = input_purl
+                .namespace
+                .as_deref()
+                .map(|ns| format!("{ns}/"))
+                .unwrap_or_default();
             format!("pkg:{}/{}{}", input_purl.ty, ns, input_purl.name)
         };
 
         // Expected targets for this input from detailed fixture
-        let mut expected_targets: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
-            std::collections::BTreeMap::new();
+        let mut expected_targets: std::collections::BTreeMap<
+            String,
+            std::collections::BTreeSet<String>,
+        > = std::collections::BTreeMap::new();
         if let Some(versions) = inputs.detailed.packages.get(&base_purl)
-            && let Some(pkg) = versions.get(&version) {
-                for row in &pkg.recommend {
-                    // Target purl without qualifiers, as the service serializes it
-                    let target_purl = Purl {
-                        ty: input_purl.ty.clone(),
-                        namespace: input_purl.namespace.clone(),
-                        name: input_purl.name.clone(),
-                        version: Some(row.version.clone()),
-                        qualifiers: Default::default(),
-                    }
-                    .to_string();
-                    let fixed_set = expected_targets.entry(target_purl).or_default();
-                    // DetailedRecommendRow stores Fixed CVE ids in `fixed` (alias "Fixed") or `fixes`
-                    for cve in row.fixed.iter().chain(row.fixes.iter()) {
-                        fixed_set.insert(cve.clone());
-                    }
+            && let Some(pkg) = versions.get(&version)
+        {
+            for row in &pkg.recommend {
+                // Target purl without qualifiers, as the service serializes it
+                let target_purl = Purl {
+                    ty: input_purl.ty.clone(),
+                    namespace: input_purl.namespace.clone(),
+                    name: input_purl.name.clone(),
+                    version: Some(row.version.clone()),
+                    qualifiers: Default::default(),
+                }
+                .to_string();
+                let fixed_set = expected_targets.entry(target_purl).or_default();
+                // DetailedRecommendRow stores Fixed CVE ids in `fixed` (alias "Fixed") or `fixes`
+                for cve in row.fixed.iter().chain(row.fixes.iter()) {
+                    fixed_set.insert(cve.clone());
                 }
             }
+        }
 
         let mut loc_input = evidence.finding(FindingClass::ValueMismatch, path, "");
         loc_input.qualified_purl = Some(input_purl_str.clone());
@@ -193,20 +201,36 @@ async fn check_scenario(
                 }
 
                 // Build actual map: target -> Fixed CVE set
-                let mut actual_targets: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
-                    std::collections::BTreeMap::new();
+                let mut actual_targets: std::collections::BTreeMap<
+                    String,
+                    std::collections::BTreeSet<String>,
+                > = std::collections::BTreeMap::new();
                 let mut seen_targets = std::collections::BTreeSet::new();
                 for entry in entries {
                     if !seen_targets.insert(entry.package.clone()) {
-                        evidence.mismatch(&loc_input, "recommend.duplicate", "unique target", &entry.package);
+                        evidence.mismatch(
+                            &loc_input,
+                            "recommend.duplicate",
+                            "unique target",
+                            &entry.package,
+                        );
                     }
                     // Withdrawn versions must never be recommended per §6
                     for case in &inputs.detailed.cases {
                         for assertion in &case.assertions {
-                            if let crate::test::lightwell::fixture::Assertion::NeverOffered { build, .. } = assertion
-                                && entry.package.contains(build) {
-                                    evidence.mismatch(&loc_input, "recommend.never_offered", "absent", &entry.package);
-                                }
+                            if let crate::test::lightwell::fixture::Assertion::NeverOffered {
+                                build,
+                                ..
+                            } = assertion
+                                && entry.package.contains(build)
+                            {
+                                evidence.mismatch(
+                                    &loc_input,
+                                    "recommend.never_offered",
+                                    "absent",
+                                    &entry.package,
+                                );
+                            }
                         }
                     }
                     let fixed_set = actual_targets.entry(entry.package.clone()).or_default();
@@ -221,8 +245,10 @@ async fn check_scenario(
                 }
 
                 // Compare target keys first
-                let expected_keys: std::collections::BTreeSet<_> = expected_targets.keys().cloned().collect();
-                let actual_keys: std::collections::BTreeSet<_> = actual_targets.keys().cloned().collect();
+                let expected_keys: std::collections::BTreeSet<_> =
+                    expected_targets.keys().cloned().collect();
+                let actual_keys: std::collections::BTreeSet<_> =
+                    actual_targets.keys().cloned().collect();
                 if expected_keys != actual_keys {
                     evidence.mismatch(
                         &loc_input,

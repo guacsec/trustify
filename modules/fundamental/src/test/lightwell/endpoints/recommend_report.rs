@@ -32,7 +32,9 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "recommend_report",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result && !evidence.has_failures() {
+    if let Err(e) = &result
+        && !evidence.has_failures()
+    {
         evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
     }
     evidence.finish(result)
@@ -167,10 +169,7 @@ async fn check_scenario(
 /// Translate actual `found_in` UUIDs to SBOM names via `GET /api/v3/sbom/{uuid}`.
 /// Expected rows already contain names from fixture migration (metadata.component.name),
 /// so compare::report_rows_equal now compares names vs names.
-async fn translate_found_in_uuids_to_names(
-    app: &impl CallService,
-    rows: &[Value],
-) -> Vec<Value> {
+async fn translate_found_in_uuids_to_names(app: &impl CallService, rows: &[Value]) -> Vec<Value> {
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let mut obj = match row.as_object() {
