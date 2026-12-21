@@ -47,7 +47,9 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "sbom_list",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result && !evidence.has_failures() {
+    if let Err(e) = &result
+        && !evidence.has_failures()
+    {
         evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
     }
     evidence.finish(result)
@@ -134,12 +136,7 @@ async fn check_scenario(
                         &adv.critical,
                     );
                     evidence.check_equal(&loc, "sbom_list.high", &expected.high, &adv.high);
-                    evidence.check_equal(
-                        &loc,
-                        "sbom_list.medium",
-                        &expected.medium,
-                        &adv.medium,
-                    );
+                    evidence.check_equal(&loc, "sbom_list.medium", &expected.medium, &adv.medium);
                     evidence.check_equal(&loc, "sbom_list.low", &expected.low, &adv.low);
                     // Do not reconstruct aggregate from advisory endpoint per §2 — compare returned aggregate directly
                 } else if expected.total > 0 {

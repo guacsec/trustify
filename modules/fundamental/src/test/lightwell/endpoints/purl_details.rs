@@ -111,10 +111,10 @@ pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
         "purl_details",
     );
     let result = check_scenario(ctx, scenario, &mut evidence).await;
-    if let Err(e) = &result 
-        && !evidence.has_failures() {
-            evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
-        
+    if let Err(e) = &result
+        && !evidence.has_failures()
+    {
+        evidence.record_error(FindingClass::SetupError, format!("{e:#}"));
     }
     evidence.finish(result)
 }

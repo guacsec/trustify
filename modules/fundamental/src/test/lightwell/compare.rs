@@ -142,7 +142,9 @@ fn canonical_report_row(value: &Value) -> Result<String, String> {
         serde_json::from_value(Value::Object(obj)).map_err(|e| e.to_string())?;
     // Validate recommended field — support both old (recommended) and new (recommended_purl)
     match (&row.recommended, &row.recommended_purl) {
-        (Some(_), Some(_)) => return Err("row must have exactly one of recommended or recommended_purl".into()),
+        (Some(_), Some(_)) => {
+            return Err("row must have exactly one of recommended or recommended_purl".into());
+        }
         (None, None) => return Err("row missing recommended/recommended_purl".into()),
         (Some(_), None) => {
             // old shape: recommended is version string, no purl validation needed beyond non-empty
