@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797849052464,
+  "lastUpdate": 1797871580118,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27456,6 +27456,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 7,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": true,
+          "id": "acc64e31766faee349ebafb6372b99fc80530617",
+          "message": "chore: fix wrong check during previous changes related to cache",
+          "timestamp": "2026-12-21T15:26:53Z",
+          "tree_id": "a23bda0b619c7711d196191a09a3b5a966aaa162",
+          "url": "https://github.com/guacsec/trustify/commit/acc64e31766faee349ebafb6372b99fc80530617"
+        },
+        "date": 1797871576664,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
