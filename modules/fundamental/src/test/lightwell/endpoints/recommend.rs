@@ -7,8 +7,10 @@ use actix_web::test::TestRequest;
 use trustify_common::purl::Purl;
 use trustify_test_context::{TrustifyContext, call::CallService};
 
+use crate::purl::model::{RecommendResponse, VexStatus};
 use crate::test::lightwell::{
     evidence::{EvidenceCollector, FindingClass},
+    fixture::Assertion,
     setup::{caller_with_patterns, ingest_scenario},
 };
 
@@ -88,8 +90,7 @@ async fn check_scenario(
     }
 
     // Deserialize the real wire type: { recommendations: { inputPurl: [ { package, vulnerabilities } ] } }
-    let parsed: Result<crate::purl::model::RecommendResponse, _> =
-        serde_json::from_slice(&resp_body);
+    let parsed: Result<RecommendResponse, _> = serde_json::from_slice(&resp_body);
     let resp = match parsed {
         Ok(r) => r,
         Err(e) => {
@@ -218,10 +219,7 @@ async fn check_scenario(
                     // Withdrawn versions must never be recommended per §6
                     for case in &inputs.detailed.cases {
                         for assertion in &case.assertions {
-                            if let crate::test::lightwell::fixture::Assertion::NeverOffered {
-                                build,
-                                ..
-                            } = assertion
+                            if let Assertion::NeverOffered { build, .. } = assertion
                                 && entry.package.contains(build)
                             {
                                 evidence.mismatch(
@@ -237,7 +235,7 @@ async fn check_scenario(
                     for vuln in &entry.vulnerabilities {
                         // Standalone RHLW assessments are advisory IDs, not Fixed CVEs.
                         if vuln.id.starts_with("CVE-")
-                            && matches!(vuln.status, Some(crate::purl::model::VexStatus::Fixed))
+                            && matches!(vuln.status, Some(VexStatus::Fixed))
                         {
                             fixed_set.insert(vuln.id.clone());
                         }
