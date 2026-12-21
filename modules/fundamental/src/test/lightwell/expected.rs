@@ -154,7 +154,7 @@ impl ExpectedVulnerability {
     }
 }
 
-fn selected_score(
+pub(super) fn selected_score(
     selection: &fixture::SelectedScore,
     native: &BTreeMap<String, Vec<fixture::Score>>,
 ) -> anyhow::Result<ExpectedScore> {
