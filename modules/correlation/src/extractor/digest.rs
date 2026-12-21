@@ -2,7 +2,7 @@
 
 use super::{
     AdvisoryMatches, Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef,
-    advisory_cursor::matching_nodes, indexed,
+    advisory_cursor::matching_nodes, current_advisory, indexed,
 };
 use crate::{
     error::Error,
@@ -234,6 +234,9 @@ async fn load_advisory_hashes_by_values(
     for chunk in values.chunks(5000) {
         let rows = advisory_vulnerability_hash::Entity::find()
             .filter(advisory_vulnerability_hash::Column::Value.is_in(chunk.iter().copied()))
+            .filter(current_advisory(
+                advisory_vulnerability_hash::Column::AdvisoryId,
+            ))
             .all(connection)
             .instrument(info_span!("loading advisory hashes by value"))
             .await?;

@@ -1273,6 +1273,8 @@ fn purl_status_matches(scope: &Scope, sources: &[(Source<'_>, Candidates)]) -> O
             Expr::col((advisory::Entity, advisory::Column::Id))
                 .equals((purl_status::Entity, purl_status::Column::AdvisoryId)),
         )
+        // superseded revisions don't count, so their evidence isn't stored
+        .and_where(Expr::col((advisory::Entity, advisory::Column::Deprecated)).eq(false))
         .and_where(scope.stated());
     let id = Expr::col((purl_status::Entity, purl_status::Column::Id));
     let array_agg = |id| Func::cust(Alias::new("array_agg")).arg(id);

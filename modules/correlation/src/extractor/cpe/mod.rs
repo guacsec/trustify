@@ -312,6 +312,7 @@ SELECT DISTINCT sc.i, {ASSERTION_COLUMNS}
 FROM sc
 JOIN cpe ac ON lower(ac.product) = lower(sc.product)
 JOIN advisory_vulnerability_cpe a ON a.cpe_id = ac.id
+JOIN advisory adv ON adv.id = a.advisory_id AND NOT adv.deprecated
 LEFT JOIN version_range vr ON vr.id = a.version_range_id
 WHERE {MATCH_CONDITION}
 "#

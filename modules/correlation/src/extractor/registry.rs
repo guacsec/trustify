@@ -5,6 +5,7 @@ use super::{
     context::{self, FlushScopeCache, NodeCpe, Scope, Scoper},
     cpe::CpeExtractor,
     digest::DigestExtractor,
+    is_current,
     product_identifier::ProductIdentifierExtractor,
     purl::{PurlExtractor, ecosystem::Ecosystem},
     version::retain_in_range,
@@ -218,7 +219,8 @@ impl Extractors {
         Ok(total)
     }
 
-    /// Match the assertions of an advisory against SBOMs and store evidence.
+    /// Match the assertions of an advisory against SBOMs and store evidence. A deprecated advisory
+    /// has none, see [`current_advisory`](super::current_advisory).
     ///
     /// Returns the number of evidence entries produced.
     #[instrument(
@@ -234,6 +236,9 @@ impl Extractors {
         tx: &DatabaseTransaction,
     ) -> Result<usize, Error> {
         lock_revision(tx).await?;
+        if !is_current(advisory_id, tx).await? {
+            return Ok(0);
+        }
         let mut streams = Vec::new();
         for extractor in &self.extractors {
             let mut stream = extractor

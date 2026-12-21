@@ -187,6 +187,13 @@ can process different events; failures roll back evidence and retry after 30 sec
 without blocking other events. Notifications wake the worker, with a one-second polling
 fallback. Refresh jobs also get a turn during continuous ingestion.
 
+Only current advisories have evidence. Ingesting a later revision of an advisory deprecates
+the earlier ones, whose statements never take part in a verdict. Whenever the deprecation of
+an advisory changes, it is queued: the worker removes the evidence of a deprecated one, and
+extracts one which is current again because its later revision was deleted. Until then, that
+advisory is missing from the verdicts, as with any queued advisory. The removal is retried
+later while another transaction, e.g. an SBOM refresh, still writes evidence of the advisory.
+
 Zero ingestion lag means all committed ingestion work visible at `checked_at` has been
 handled. It does not mean matching settings are current or that external advisory feeds
 are up to date. Both ingestion lag and the matching-settings status below must be checked.
@@ -255,6 +262,12 @@ backlog after upgrading. Downgrading removes the ingestion queue while preservin
 Migration `m0002620` stops queuing SBOMs for ingestion extraction and removes their queued
 events: their unchecked or outdated state already schedules a refresh job. Downgrading
 requeues never-extracted SBOMs.
+
+Migration `m0003000` queues advisories whose deprecation changes. It does not remove the evidence
+already stored for deprecated advisories: verdicts ignore it, and it goes away with the next
+refresh of each SBOM. Refreshing all SBOMs, by pausing and resuming processing, removes all of it.
+PostgreSQL reuses the space, but doesn't return it to the file system. After a downgrade, do the
+same: the previous version doesn't extract an advisory which becomes current again.
 
 ### Compact node keys and upgrades
 

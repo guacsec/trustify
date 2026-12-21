@@ -7,7 +7,7 @@ pub mod wildcard;
 
 use super::{
     AdvisoryMatches, Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef,
-    advisory_cursor::matching_nodes, indexed,
+    advisory_cursor::matching_nodes, current_advisory, indexed,
 };
 use crate::{
     error::Error,
@@ -338,6 +338,9 @@ async fn load_product_identifiers_by_values(
                 advisory_vulnerability_product_identifier::Column::Value
                     .is_in(chunk.iter().copied()),
             )
+            .filter(current_advisory(
+                advisory_vulnerability_product_identifier::Column::AdvisoryId,
+            ))
             .all(connection)
             .instrument(info_span!("loading product identifiers by value"))
             .await?;
@@ -357,6 +360,9 @@ async fn load_wildcard_product_identifiers(
                 .add(advisory_vulnerability_product_identifier::Column::Value.like("%*%"))
                 .add(advisory_vulnerability_product_identifier::Column::Value.like("%?%")),
         )
+        .filter(current_advisory(
+            advisory_vulnerability_product_identifier::Column::AdvisoryId,
+        ))
         .all(connection)
         .instrument(info_span!("loading wildcard product identifiers"))
         .await?)

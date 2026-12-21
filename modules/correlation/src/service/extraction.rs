@@ -10,7 +10,7 @@ use sea_orm::{
     ConnectionTrait, DatabaseTransaction, DbBackend, FromQueryResult, Statement, TransactionTrait,
 };
 use time::OffsetDateTime;
-use trustify_common::db;
+use trustify_common::db::{self, sql};
 use uuid::Uuid;
 
 #[derive(FromQueryResult)]
@@ -167,19 +167,52 @@ async fn extract(
     }
     // An advisory deleted before processing has no remaining extraction work.
     // Lock its parent while extracting, matching the evidence writers' lock order.
-    if tx
+    let Some(row) = tx
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
-            "SELECT id FROM advisory WHERE id = $1 FOR KEY SHARE",
+            "SELECT deprecated FROM advisory WHERE id = $1 FOR KEY SHARE",
             vec![entity_id.into()],
         ))
         .await?
-        .is_none()
-    {
+    else {
+        return Ok(());
+    };
+    if row.try_get("", "deprecated")? && remove_deprecated(tx, entity_id).await? {
         return Ok(());
     }
     extractors.extract_for_advisory(entity_id, tx).await?;
     Ok(())
+}
+
+/// Remove the evidence of an advisory superseded by a later revision. Returns `false` if it became
+/// current again in the meantime.
+///
+/// Evidence writers hold a key share lock on the advisory until they commit. Excluding them makes
+/// their rows visible to the removal, and keeps it from removing those of an advisory which is
+/// current again. As an SBOM refresh holds it for long, don't wait for it, but retry later.
+async fn remove_deprecated(tx: &DatabaseTransaction, advisory: Uuid) -> Result<bool, Error> {
+    let row = tx
+        .query_one_raw(sql(
+            "SELECT deprecated FROM advisory WHERE id = $1 FOR UPDATE SKIP LOCKED",
+            [advisory.into()],
+        ))
+        .await?
+        .ok_or(Error::AdvisoryLockBusy)?;
+    if !row.try_get::<bool>("", "deprecated")? {
+        return Ok(false);
+    }
+    // Verdicts already ignore this evidence, so there is no need to compute them again.
+    let previous = freshness::set_verdict_mode(tx, "on").await?;
+    let removed = tx
+        .execute_raw(sql(
+            "DELETE FROM correlation_evidence_row WHERE advisory_id = $1",
+            [advisory.into()],
+        ))
+        .await?
+        .rows_affected();
+    freshness::set_verdict_mode(tx, &previous).await?;
+    tracing::debug!(%advisory, removed, "removed the evidence of a deprecated advisory");
+    Ok(true)
 }
 
 #[cfg(test)]

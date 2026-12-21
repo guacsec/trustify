@@ -59,7 +59,8 @@ async fn duplicate_advisory_uploads_do_not_queue_extraction(
     assert!(!revised.duplicate);
     assert_ne!(revised.id, first.id);
     assert_eq!(revised.document_id, first.document_id);
-    assert_eq!(status(ctx).await?.pending_advisories, 1);
+    // the revision, and the one it supersedes, to remove its evidence
+    assert_eq!(status(ctx).await?.pending_advisories, 2);
     Ok(())
 }
 
@@ -324,6 +325,120 @@ async fn busy_sbom_defers_advisory_without_counting_a_failure(
     assert!(run_step(&db, &extractors, &config).await?);
     assert_eq!(status(ctx).await?, ExtractionLag::default());
     assert!(count().await? > 0);
+    Ok(())
+}
+
+const SBOM: &str =
+    "scenarios/S5_positive_baseline_openssl_el8/sbom_openssl_el8_below-fix.spdx.json";
+const VEX: &str = "scenarios/S5_positive_baseline_openssl_el8/vex/CVE-2023-0215.json.xz";
+
+/// The IDs of the stored evidence of an advisory.
+async fn evidence(ctx: &TrustifyContext, advisory: Uuid) -> anyhow::Result<Vec<Uuid>> {
+    ctx.db
+        .query_all_raw(sql(
+            "SELECT id FROM correlation_evidence_row WHERE advisory_id = $1 ORDER BY id",
+            [advisory.into()],
+        ))
+        .await?
+        .into_iter()
+        .map(|row| Ok(row.try_get_by_index(0)?))
+        .collect()
+}
+
+/// Process the whole queue.
+async fn drain(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let db = db::ReadWrite::new(ctx.db.clone());
+    while run_step(&db, &Extractors::default(), &WorkerConfig::default()).await? {}
+    assert_eq!(status(ctx).await?, ExtractionLag::default());
+    Ok(())
+}
+
+/// Ingest a later revision of [`VEX`].
+async fn ingest_revision(ctx: &TrustifyContext) -> anyhow::Result<Uuid> {
+    let mut revised: serde_json::Value =
+        serde_json::from_slice(&trustify_test_context::document_bytes(VEX).await?)?;
+    revised["document"]["tracking"]["current_release_date"] =
+        serde_json::json!("2099-01-01T00:00:00+00:00");
+    Ok(Uuid::parse_str(&ctx.ingest_json(revised).await?.id)?)
+}
+
+/// Only the current revision of an advisory has evidence, whichever direction finds it, and
+/// whichever revision is the current one.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn only_current_revisions_have_evidence(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let sbom = Uuid::parse_str(&ctx.ingest_document(SBOM).await?.id)?;
+    let first = Uuid::parse_str(&ctx.ingest_document(VEX).await?.id)?;
+    drain(ctx).await?;
+    let original = evidence(ctx, first).await?;
+    assert!(!original.is_empty());
+
+    // superseded: the evidence moves to the later revision
+    let second = ingest_revision(ctx).await?;
+    drain(ctx).await?;
+    assert!(evidence(ctx, first).await?.is_empty());
+    let revised = evidence(ctx, second).await?;
+    assert_eq!(revised.len(), original.len());
+
+    // extracting the SBOM, or the advisory, doesn't bring it back
+    let tx = ctx.db.begin().await?;
+    freshness::refresh_sbom(&Extractors::default(), sbom, &(), &tx).await?;
+    assert_eq!(
+        Extractors::default()
+            .extract_for_advisory(first, &tx)
+            .await?,
+        0
+    );
+    tx.commit().await?;
+    assert!(evidence(ctx, first).await?.is_empty());
+    assert_eq!(evidence(ctx, second).await?, revised);
+
+    // the later revision is deleted: the first one is current again
+    let tx = ctx.db.begin().await?;
+    let identifier: String = tx
+        .query_one_raw(sql(
+            "DELETE FROM advisory WHERE id = $1 RETURNING identifier",
+            [second.into()],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("missing advisory"))?
+        .try_get_by_index(0)?;
+    db::UpdateDeprecatedAdvisory::execute(&tx, &identifier).await?;
+    tx.commit().await?;
+    drain(ctx).await?;
+    assert_eq!(evidence(ctx, first).await?, original);
+    Ok(())
+}
+
+/// The evidence of a deprecated advisory isn't removed while an uncommitted writer may add to it.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn removal_is_deferred_while_evidence_is_written(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    ctx.ingest_document(SBOM).await?;
+    let first = Uuid::parse_str(&ctx.ingest_document(VEX).await?.id)?;
+    drain(ctx).await?;
+    ingest_revision(ctx).await?;
+
+    let writer = ctx.db.begin().await?;
+    writer
+        .execute_raw(sql(
+            "SELECT id FROM advisory WHERE id = $1 FOR KEY SHARE",
+            [first.into()],
+        ))
+        .await?;
+    let db = db::ReadWrite::new(ctx.db.clone());
+    while run_step(&db, &Extractors::default(), &WorkerConfig::default()).await? {}
+    let pending = status(ctx).await?;
+    assert_eq!((pending.pending_advisories, pending.failed), (1, 0));
+    assert!(!evidence(ctx, first).await?.is_empty());
+
+    writer.rollback().await?;
+    db.execute_unprepared("UPDATE correlation_extraction_queue SET retry_at = clock_timestamp()")
+        .await?;
+    drain(ctx).await?;
+    assert!(evidence(ctx, first).await?.is_empty());
     Ok(())
 }
 

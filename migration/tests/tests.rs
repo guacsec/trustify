@@ -1149,3 +1149,39 @@ async fn purl_status_lookup_backfill_and_sync(ctx: &TrustifyContext) -> anyhow::
     tx.rollback().await?;
     Ok(())
 }
+
+/// Only advisories whose deprecation changes are queued. The deprecation is updated for all
+/// revisions of a document, whether it changes or not.
+#[test_context(TrustifyContext)]
+#[test(tokio::test)]
+async fn deprecation_changes_are_queued(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    use sea_orm::ConnectionTrait;
+
+    let migrator = without_backfill(ctx);
+    let steps = since(&migrator, &ctx.db, "m0003000_requeue_deprecated_advisories").await?;
+    migrator.down(&ctx.db, Some(steps)).await?;
+    ctx.ingest_document("csaf/cve-2023-33201.json").await?;
+    migrator.up(&ctx.db, Some(steps)).await?;
+
+    let queued = async |statement: &str| -> anyhow::Result<i64> {
+        ctx.db
+            .execute_unprepared("DELETE FROM correlation_extraction_queue")
+            .await?;
+        ctx.db.execute_unprepared(statement).await?;
+        Ok(ctx
+            .db
+            .query_one_raw(trustify_common::db::sql(
+                "SELECT count(*) FROM correlation_extraction_queue q \
+                 JOIN advisory a ON a.id = q.entity_id WHERE q.entity_type = 'advisory'",
+                [],
+            ))
+            .await?
+            .unwrap()
+            .try_get_by_index(0)?)
+    };
+    assert_eq!(queued("UPDATE advisory SET deprecated = true").await?, 1);
+    assert_eq!(queued("UPDATE advisory SET deprecated = true").await?, 0);
+    assert_eq!(queued("UPDATE advisory SET title = 'changed'").await?, 0);
+    assert_eq!(queued("SELECT update_deprecated_advisory()").await?, 1);
+    Ok(())
+}

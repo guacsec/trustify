@@ -290,6 +290,11 @@ process's peak. A run above 120% of the respective upstream peak fails the
 memory gate. Check PostgreSQL sort spill and temporary relation sizes separately
 from the RAM measurements.
 
+The ignored `sbom_replay` test does the same for refreshing SBOMs, with SBOM UUIDs in
+`CORRELATION_PROFILE_IDS`. Its digest only covers the evidence of current advisories, which is
+what verdicts are computed from. Equal digests of two revisions mean equal verdict inputs. To
+measure on a database larger than memory, limit the memory and IOPS of its container.
+
 Use different advisory IDs that touch overlapping SBOMs. This checks
 evidence equality and resource use. Use the committed-throughput probe for
 queue drain timing and retries.

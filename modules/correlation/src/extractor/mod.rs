@@ -26,10 +26,44 @@ use crate::{
     model::{ConfidenceFactor, IdentifierRef, MatchedValue, combine},
 };
 use futures_util::stream::BoxStream;
-use sea_orm::DatabaseTransaction;
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QuerySelect,
+    QueryTrait,
+    sea_query::{Expr, ExprTrait, SimpleExpr},
+};
 use std::collections::BTreeMap;
-use trustify_entity::correlation_evidence::AssertionStatus;
+use trustify_entity::{advisory, correlation_evidence::AssertionStatus};
 use uuid::Uuid;
+
+/// Keep the assertions of current advisories.
+///
+/// A deprecated advisory was superseded by a later revision. Its statements never take part in a
+/// verdict, so they aren't matched, and no evidence is stored for them. An advisory whose
+/// deprecation changes is queued, to add or remove its evidence.
+fn current_advisory<C: ColumnTrait>(advisory: C) -> SimpleExpr {
+    Expr::exists(
+        advisory::Entity::find()
+            .select_only()
+            .expr(Expr::val(1))
+            .filter(
+                Expr::col((advisory::Entity, advisory::Column::Id))
+                    .equals(advisory.as_column_ref()),
+            )
+            .filter(advisory::Column::Deprecated.eq(false))
+            .into_query(),
+    )
+}
+
+/// Whether an advisory exists, and isn't deprecated.
+async fn is_current(advisory: Uuid, connection: &impl ConnectionTrait) -> Result<bool, Error> {
+    Ok(advisory::Entity::find_by_id(advisory)
+        .select_only()
+        .column(advisory::Column::Deprecated)
+        .into_tuple::<bool>()
+        .one(connection)
+        .await?
+        == Some(false))
+}
 
 /// A node (component) inside an SBOM.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

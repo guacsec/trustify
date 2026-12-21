@@ -869,7 +869,10 @@ async fn finish(tx: &DatabaseTransaction, job: Uuid, finish: Finish) -> Result<(
     Ok(())
 }
 
-async fn set_verdict_mode(tx: &DatabaseTransaction, mode: &str) -> Result<String, Error> {
+pub(super) async fn set_verdict_mode(
+    tx: &DatabaseTransaction,
+    mode: &str,
+) -> Result<String, Error> {
     let previous = tx
         .query_one_raw(sql(
             "WITH saved AS MATERIALIZED (\
