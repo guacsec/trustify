@@ -453,16 +453,7 @@
             "upstream": ["2.18.11","2.21.7","2.22.3"]
           }
         ],
-        "recommend": [
-          {
-            "version": "2.17.3.rhlw-00005",
-            "Fixed": ["CVE-2026-18401","CVE-2026-68494","CVE-2026-89407","CVE-2026-89425"]
-          },
-          {
-            "version": "2.17.3.rhlw-00006",
-            "Fixed": ["CVE-2026-18401","CVE-2026-68494","CVE-2026-68498","CVE-2026-89407","CVE-2026-89425"]
-          }
-        ]
+        "recommend": [{"version":"2.17.3.rhlw-00006","Fixed":["CVE-2026-18401","CVE-2026-68494","CVE-2026-68498","CVE-2026-89407","CVE-2026-89425"]}]
       },
       "2.17.3.rhlw-00005": {
         "purpose": "Installed build: its 4 CVEs Applied; CVE-2026-68498 still affected, recommended `00006`",

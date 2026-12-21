@@ -144,7 +144,7 @@
         },
         "package_list": {"vulnerabilities":{"high":1},"remediations":1},
         "package_details": [{"id":"CVE-2026-24400","severity":"high","score":8.2,"vendor":["3.24.2.rhlw-00001","3.24.2.rhlw-00002"],"upstream":["3.27.7"]}],
-        "recommend": [{"version":"3.24.2.rhlw-00001","Fixed":["CVE-2026-24400"]}]
+        "recommend": [{"version":"3.24.2.rhlw-00002","Fixed":["CVE-2026-24400"]}]
       },
       "3.24.2.rhlw-00001": {
         "purpose": "First build: Applied, no further recommendation",
@@ -225,7 +225,7 @@
           "row": {"recommended":"3.24.2.rhlw-00001","advisory_id":"RHLW-2026-e6ec7dddaa32b002","vulnerabilities":["CVE-2026-24400"]},
           "why": "Report row under the lowest build."
         },
-        {"kind":"not_recommended","build":"3.24.2.rhlw-00002","why":"Not 00002."}
+        {"kind":"not_recommended","build":"3.24.2.rhlw-00002","why":"The report uses 00001 because it is the lowest fix."}
       ]
     },
     {
@@ -242,7 +242,7 @@
           "why": "Already carries the CVE."
         },
         {"kind":"report_status","purls":["pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001"],"status":"applied","why":"Report applied."},
-        {"kind":"not_recommended","build":"3.24.2.rhlw-00002","why":"00002 is not suggested."}
+        {"kind":"not_recommended","build":"3.24.2.rhlw-00002","why":"No upgrade to 00002 is needed for an installed 00001."}
       ]
     },
     {

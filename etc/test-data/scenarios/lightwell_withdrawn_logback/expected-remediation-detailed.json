@@ -13,7 +13,7 @@
     "advisories": ["RHLW-2026-96d3ee80fb77c7d0"],
     "cves_without_live_lightwell": ["CVE-2026-10532"],
     "versions_never_recommended": ["1.5.16.rhlw-00002"],
-    "note": "A withdrawn advisory is absent — no base, no build, no CVE credit, not listed under Related Advisories. These versions must never appear as a fixed_version, in lw_fixed or as a recommended_purl."
+    "note": "A withdrawn advisory remains listed under Related Advisories for the CVEs it names. It provides no base, build or fix credit. These versions must never appear as a fixed_version, in lw_fixed or as a recommended_purl."
   },
   "inputs": {
     "lightwell_advisories": [
@@ -146,15 +146,15 @@
       "scores": {
         "selected": {"advisory":"CVE-2026-10532","version":"4.0"},
         "by_advisory": {
-          "CVE-2026-10532": [{"score":6.3,"version":"4.0","severity":"medium"}],
-          "GHSA-jhq6-gfmj-v8fx": [{"score":6.3,"version":"4.0","severity":"medium"}]
+          "CVE-2026-10532": [{"score":2.9,"version":"4.0","severity":"low"}],
+          "GHSA-jhq6-gfmj-v8fx": [{"score":2.9,"version":"4.0","severity":"low"}]
         }
       },
-      "severity": "medium",
+      "severity": "low",
       "related_advisories": {
         "upstream": [{"id":"CVE-2026-10532","type":"cve"},{"id":"GHSA-jhq6-gfmj-v8fx","type":"osv"}],
         "remediation": [],
-        "withdrawn_not_listed": ["RHLW-2026-96d3ee80fb77c7d0"]
+        "withdrawn": [{"id": "RHLW-2026-96d3ee80fb77c7d0", "withdrawn": "2026-11-25T16:26:16Z"}]
       },
       "related_sboms": []
     },
@@ -236,9 +236,9 @@
       ]
     },
     {
-      "id": "withdrawn-advisory-absent",
-      "title": "Withdrawn advisory is absent",
-      "text": "`1.5.16.rhlw-00002` must never appear as a `fixed_version`, in `lw_fixed` or as a `recommended_purl`; `RHLW-2026-96d3ee80fb77c7d0` is not listed under Related Advisories. CVE-2026-10532 is in `absent_cves` everywhere (its upstream records cover `logback-core` only).",
+      "id": "withdrawn-advisory-reference",
+      "title": "Withdrawn advisory remains a reference",
+      "text": "`1.5.16.rhlw-00002` must never appear as a `fixed_version`, in `lw_fixed` or as a `recommended_purl`; `RHLW-2026-96d3ee80fb77c7d0` is listed under Related Advisories only for CVE-2026-10532. CVE-2026-10532 is in `absent_cves` everywhere (its upstream records cover `logback-core` only).",
       "covers": ["1.5.16.rhlw-00002"],
       "assertions": [
         {"kind":"never_offered","build":"1.5.16.rhlw-00002","why":"The withdrawn build is never offered."},
@@ -246,19 +246,13 @@
           "kind": "not_related",
           "cve": "CVE-2026-104721",
           "advisory": "RHLW-2026-96d3ee80fb77c7d0",
-          "why": "The withdrawn advisory is not a Related Advisory."
+          "why": "The withdrawn advisory does not name this CVE."
         },
         {
           "kind": "not_related",
           "cve": "CVE-2026-19880",
           "advisory": "RHLW-2026-96d3ee80fb77c7d0",
-          "why": "The withdrawn advisory is not a Related Advisory."
-        },
-        {
-          "kind": "not_related",
-          "cve": "CVE-2026-10532",
-          "advisory": "RHLW-2026-96d3ee80fb77c7d0",
-          "why": "The withdrawn advisory is not a Related Advisory."
+          "why": "The withdrawn advisory does not name this CVE."
         },
         {
           "kind": "absent",
@@ -278,7 +272,7 @@
   "notes": [
     "`GHSA-jhq6-gfmj-v8fx` and the CVE record for CVE-2026-10532 cover `logback-core` (`packageName: \"logback-core\"` without a `collectionURL`, so Trustify does not match it either).",
     "Withdrawn advisories must carry the `withdrawn` field in their JSON. `RHLW-2026-96d3ee80fb77c7d0.json` does.",
-    "The CVE records' CVSS scores are still ingested (the CVE id is the vulnerability), so the vulnerability details pages show `base_score` 6.3 medium even though no SBOM is related as affected."
+    "The CVE records' CVSS scores are still ingested (the CVE id is the vulnerability), so the vulnerability details pages show 2.9 low for CVE-2026-10532 and 6.3 medium for CVE-2026-104721 and CVE-2026-19880 even though no SBOM is related as affected."
   ],
   "callouts": []
 }

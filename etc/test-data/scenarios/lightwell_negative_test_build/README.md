@@ -11,8 +11,8 @@ Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-dec
 - **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
 - **What is offered:** for each affected CVE, every active build on the same base (and flavour) above the installed version that carries it (`lw_fixed`, lowest first). Any one of them resolves the finding, so a package with several fixing builds still counts as one package with a remediation. This applies to the base and to an installed build alike: an installed build is offered the higher builds for the CVEs it does not carry.
 - **Remediation report:** each CVE sits under the lowest build that fixes it (the first `lw_fixed` entry), so the report lists each such build with the CVEs it is the lowest fix for.
-- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
-- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only; Trustify ignores CSAF `cvss_v4`). Lightwell never supplies a severity.
+- **Withdrawn advisories remain visible** under Related Advisories for the CVEs they explicitly name, just like withdrawn GHSA records. They establish no base or build and provide no fix credit or recommendation.
+- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` using `cvss-rs` (CVSS 4.0 includes Exploit Maturity per [TC-5626](https://github.com/guacsec/trustify/pull/2569); excluding CSAF `cvss_v4`). Lightwell never supplies a severity.
 
 ## Data
 
@@ -41,7 +41,7 @@ CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is 
 |---|---|---|
 | CVE-2024-12798 | 5.9 medium (4.0) | CVE-2024-12798: 5.9 medium (4.0)<br>GHSA-pr98-23f8-jwxv: 5.9 medium (4.0) |
 | CVE-2024-12801 | 2.4 low (4.0) | CVE-2024-12801: 2.4 low (4.0)<br>GHSA-6v67-2wr5-gvf4: 2.4 low (4.0) |
-| CVE-2026-10532 | 6.3 medium (4.0) | CVE-2026-10532: 6.3 medium (4.0)<br>GHSA-jhq6-gfmj-v8fx: 6.3 medium (4.0) |
+| CVE-2026-10532 | 2.9 low (4.0) | CVE-2026-10532: 2.9 low (4.0)<br>GHSA-jhq6-gfmj-v8fx: 2.9 low (4.0) |
 | CVE-2026-1225 | 1.8 low (4.0) | CVE-2026-1225: 1.8 low (4.0)<br>GHSA-qqpg-mvqg-649v: 1.8 low (4.0) |
 
 Version ordering for `maven/ch.qos.logback/logback-core` (Maven): `1.5.16` < `1.5.16.rhlw-00002` < `1.5.16.rhlw-00022`.
@@ -70,13 +70,13 @@ Full values are under `pages` in `expected-remediation.json`.
 
 | SBOM | Vulnerabilities |
 |---|---|
-| `sbom_1_5_16_rhlw_00022.cdx.json` | 2 (1 medium, 1 low) |
+| `sbom_1_5_16_rhlw_00022.cdx.json` | 2 (2 low) |
 
 ### SBOM details — Packages tab
 
 | SBOM | Component | Vulnerabilities | Remediations |
 |---|---|---|---|
-| `sbom_1_5_16_rhlw_00022.cdx.json` | `1.5.16.rhlw-00022` | 2 (1 medium, 1 low) | 2 |
+| `sbom_1_5_16_rhlw_00022.cdx.json` | `1.5.16.rhlw-00022` | 2 (2 low) | 2 |
 
 ### SBOM details — Vulnerabilities tab
 
@@ -84,20 +84,20 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 | SBOM | Donut | CVE | CVSS shown | Sources | LW remediation | Affected deps | Remediations | Fixes per component |
 |---|---|---|---|---|---|---|---|---|
-| `sbom_1_5_16_rhlw_00022.cdx.json` | 2 (1 medium, 1 low) | CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.16.rhlw-00022`: vendor —, upstream `1.5.34` |
+| `sbom_1_5_16_rhlw_00022.cdx.json` | 2 (2 low) | CVE-2026-10532 | 2.9 low (4.0, CVE-2026-10532) | GHSA-jhq6-gfmj-v8fx | — | 1 | 1 | `1.5.16.rhlw-00022`: vendor —, upstream `1.5.34` |
 |  |  | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | GHSA-qqpg-mvqg-649v | — | 1 | 1 | `1.5.16.rhlw-00022`: vendor —, upstream `1.5.25` |
 
 ### Package list
 
 | Package | Vulnerabilities | Remediations |
 |---|---|---|
-| `pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022` | 2 (1 medium, 1 low) | 2 |
+| `pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022` | 2 (2 low) | 2 |
 
 ### Package details — affected CVEs with remediation
 
 | Package | CVE | CVSS | Vendor (Lightwell) | Upstream |
 |---|---|---|---|---|
-| `pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022` | CVE-2026-10532 | 6.3 medium | — | `1.5.34` |
+| `pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022` | CVE-2026-10532 | 2.9 low | — | `1.5.34` |
 |  | CVE-2026-1225 | 1.8 low | — | `1.5.25` |
 
 ### Vulnerability details
@@ -106,7 +106,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 |---|---|---|---|---|
 | CVE-2024-12798 | 5.9 medium (4.0, CVE-2024-12798) | CVE-2024-12798 (CVE record), GHSA-pr98-23f8-jwxv (OSV) | RHLW-2026-07e5370d09e5a6f8 |  |
 | CVE-2024-12801 | 2.4 low (4.0, CVE-2024-12801) | CVE-2024-12801 (CVE record), GHSA-6v67-2wr5-gvf4 (OSV) | RHLW-2026-07e5370d09e5a6f8 |  |
-| CVE-2026-10532 | 6.3 medium (4.0, CVE-2026-10532) | CVE-2026-10532 (CVE record), GHSA-jhq6-gfmj-v8fx (OSV) | RHLW-2026-07e5370d09e5a6f8, RHLW-2026-666a4e7d1066f856 | `sbom_1_5_16_rhlw_00022.cdx.json` affected |
+| CVE-2026-10532 | 2.9 low (4.0, CVE-2026-10532) | CVE-2026-10532 (CVE record), GHSA-jhq6-gfmj-v8fx (OSV) | RHLW-2026-07e5370d09e5a6f8, RHLW-2026-666a4e7d1066f856 | `sbom_1_5_16_rhlw_00022.cdx.json` affected |
 | CVE-2026-1225 | 1.8 low (4.0, CVE-2026-1225) | CVE-2026-1225 (CVE record), GHSA-qqpg-mvqg-649v (OSV) | RHLW-2026-730f8211b080b586 | `sbom_1_5_16_rhlw_00022.cdx.json` affected |
 
 ### Remediation report (all SBOMs selected)

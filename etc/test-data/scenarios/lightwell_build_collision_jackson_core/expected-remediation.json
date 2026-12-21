@@ -2079,27 +2079,6 @@
       "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2": [],
       "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3": [
         {
-          "package": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005",
-          "vulnerabilities": [
-            {
-              "id": "CVE-2026-18401",
-              "status": "Fixed"
-            },
-            {
-              "id": "CVE-2026-68494",
-              "status": "Fixed"
-            },
-            {
-              "id": "CVE-2026-89407",
-              "status": "Fixed"
-            },
-            {
-              "id": "CVE-2026-89425",
-              "status": "Fixed"
-            }
-          ]
-        },
-        {
           "package": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006",
           "vulnerabilities": [
             {

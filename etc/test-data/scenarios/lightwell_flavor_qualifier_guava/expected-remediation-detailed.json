@@ -658,7 +658,7 @@
           },
           {"id":"CVE-2026-102554","severity":"high","score":8.2,"upstream":["33.7.2-android"]}
         ],
-        "recommend": [{"version":"30.1.1.android-rhlw-00001","Fixed":["CVE-2023-2976"]}]
+        "recommend": [{"version":"30.1.1.android-rhlw-00002","Fixed":["CVE-2023-2976"]}]
       },
       "30.1.1.android-rhlw-00001": {
         "purpose": "First android build: CVE-2023-2976 Applied",

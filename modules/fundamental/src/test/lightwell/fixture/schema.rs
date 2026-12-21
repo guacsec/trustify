@@ -276,6 +276,15 @@ pub struct RelatedAdvisories {
     pub upstream: Vec<RelatedAdvisoryId>,
     #[serde(default)]
     pub remediation: Vec<String>,
+    #[serde(default)]
+    pub withdrawn: Vec<WithdrawnReference>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct WithdrawnReference {
+    pub id: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub withdrawn: time::OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Deserialize)]

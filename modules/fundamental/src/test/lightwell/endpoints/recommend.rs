@@ -211,7 +211,10 @@ async fn check_scenario(
                     }
                     let fixed_set = actual_targets.entry(entry.package.clone()).or_default();
                     for vuln in &entry.vulnerabilities {
-                        if matches!(vuln.status, Some(crate::purl::model::VexStatus::Fixed)) {
+                        // Standalone RHLW assessments are advisory IDs, not Fixed CVEs.
+                        if vuln.id.starts_with("CVE-")
+                            && matches!(vuln.status, Some(crate::purl::model::VexStatus::Fixed))
+                        {
                             fixed_set.insert(vuln.id.clone());
                         }
                     }

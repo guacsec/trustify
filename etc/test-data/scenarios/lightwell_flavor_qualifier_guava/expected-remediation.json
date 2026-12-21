@@ -2590,7 +2590,7 @@
       ],
       "pkg:maven/com.google.guava/guava@30.1.1-android": [
         {
-          "package": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00001",
+          "package": "pkg:maven/com.google.guava/guava@30.1.1.android-rhlw-00002",
           "vulnerabilities": [
             {
               "id": "CVE-2023-2976",

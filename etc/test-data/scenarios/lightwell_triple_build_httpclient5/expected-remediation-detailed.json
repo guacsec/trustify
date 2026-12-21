@@ -48,7 +48,7 @@
         "cve": "CVE-2026-71290",
         "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5",
         "affected_ranges": ["[5.4-alpha, 5.6.3]"],
-        "fixed_in": ["5.6.4"],
+        "fixed_in": [],
         "files": ["advisories/CVE-2026-71290.cve.json"]
       }
     ],
@@ -85,8 +85,8 @@
             "from": "CVE-2026-71290",
             "sources": ["CVE-2026-71290"],
             "affected_dependencies": 1,
-            "remediations": 1,
-            "fixes": {"httpclient5-5_6_0":{"upstream":["5.6.4"]}}
+            "remediations": 0,
+            "fixes": {"httpclient5-5_6_0":{"upstream":[]}}
           }
         ]
       },
@@ -124,7 +124,7 @@
             "affected_dependencies": 1,
             "remediations": 1,
             "fixes": {
-              "httpclient5-5_6_1": {"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":["5.6.4"]}
+              "httpclient5-5_6_1": {"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":[]}
             }
           }
         ]
@@ -149,7 +149,7 @@
             "affected_dependencies": 1,
             "remediations": 1,
             "fixes": {
-              "httpclient5-5_6_1_rhlw_00012": {"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":["5.6.4"]}
+              "httpclient5-5_6_1_rhlw_00012": {"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":[]}
             }
           }
         ]
@@ -196,8 +196,8 @@
             "from": "CVE-2026-71290",
             "sources": ["CVE-2026-71290"],
             "affected_dependencies": 1,
-            "remediations": 1,
-            "fixes": {"httpclient5-5_6_2":{"upstream":["5.6.4"]}}
+            "remediations": 0,
+            "fixes": {"httpclient5-5_6_2":{"upstream":[]}}
           }
         ]
       },
@@ -209,15 +209,15 @@
   "packages": {
     "pkg:maven/org.apache.httpcomponents.client5/httpclient5": {
       "5.6.0": {
-        "purpose": "Below the base: Not a base: status and fixes from upstream only, no Lightwell build",
+        "purpose": "Below the base: Not a base: one upstream fix for two affected CVEs, no Lightwell build",
         "vulnerabilities": {
           "CVE-2026-64607": {"status":"affected","upstream_fixed":["5.6.3"]},
-          "CVE-2026-71290": {"status":"affected","upstream_fixed":["5.6.4"]}
+          "CVE-2026-71290": {"status":"affected","upstream_fixed":[]}
         },
-        "package_list": {"vulnerabilities":{"critical":1,"medium":1},"remediations":2},
+        "package_list": {"vulnerabilities":{"critical":1,"medium":1},"remediations":1},
         "package_details": [
           {"id":"CVE-2026-64607","severity":"medium","score":5.3,"upstream":["5.6.3"]},
-          {"id":"CVE-2026-71290","severity":"critical","score":9.1,"upstream":["5.6.4"]}
+          {"id":"CVE-2026-71290","severity":"critical","score":9.1,"upstream":[]}
         ],
         "recommend": []
       },
@@ -225,7 +225,7 @@
         "purpose": "Base: offered `00012`/`00026`/`00027` for CVE-2026-64607 and `00026`/`00027` for CVE-2026-71290; report rows `00012` (CVE-2026-64607) and `00026` (CVE-2026-71290)",
         "vulnerabilities": {
           "CVE-2026-64607": {"status":"affected","lw_fixed":["5.6.1.rhlw-00012","5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream_fixed":["5.6.3"]},
-          "CVE-2026-71290": {"status":"affected","lw_fixed":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream_fixed":["5.6.4"]}
+          "CVE-2026-71290": {"status":"affected","lw_fixed":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream_fixed":[]}
         },
         "package_list": {"vulnerabilities":{"critical":1,"medium":1},"remediations":2},
         "package_details": [
@@ -236,22 +236,19 @@
             "vendor": ["5.6.1.rhlw-00012","5.6.1.rhlw-00026","5.6.1.rhlw-00027"],
             "upstream": ["5.6.3"]
           },
-          {"id":"CVE-2026-71290","severity":"critical","score":9.1,"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":["5.6.4"]}
+          {"id":"CVE-2026-71290","severity":"critical","score":9.1,"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":[]}
         ],
-        "recommend": [
-          {"version":"5.6.1.rhlw-00012","Fixed":["CVE-2026-64607"]},
-          {"version":"5.6.1.rhlw-00026","Fixed":["CVE-2026-64607","CVE-2026-71290"]}
-        ]
+        "recommend": [{"version":"5.6.1.rhlw-00027","Fixed":["CVE-2026-64607","CVE-2026-71290"]}]
       },
       "5.6.1.rhlw-00012": {
         "purpose": "Installed build: CVE-2026-64607 Applied; CVE-2026-71290 offered `00026` and `00027`, report row `00026`",
         "vulnerabilities": {
           "CVE-2026-64607": {"status":"fixed","display":"Applied"},
-          "CVE-2026-71290": {"status":"affected","lw_fixed":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream_fixed":["5.6.4"]}
+          "CVE-2026-71290": {"status":"affected","lw_fixed":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream_fixed":[]}
         },
         "package_list": {"vulnerabilities":{"critical":1},"remediations":1},
-        "package_details": [{"id":"CVE-2026-71290","severity":"critical","score":9.1,"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":["5.6.4"]}],
-        "recommend": [{"version":"5.6.1.rhlw-00026","Fixed":["CVE-2026-64607","CVE-2026-71290"]}]
+        "package_details": [{"id":"CVE-2026-71290","severity":"critical","score":9.1,"vendor":["5.6.1.rhlw-00026","5.6.1.rhlw-00027"],"upstream":[]}],
+        "recommend": [{"version":"5.6.1.rhlw-00027","Fixed":["CVE-2026-64607","CVE-2026-71290"]}]
       },
       "5.6.1.rhlw-00026": {
         "purpose": "Second build: both CVEs Applied",
@@ -268,15 +265,15 @@
         "recommend": [{"version":"5.6.1.rhlw-00027","Fixed":["CVE-2026-64607","CVE-2026-71290"]}]
       },
       "5.6.2": {
-        "purpose": "Above the base, below the upstream fixes: Not a base: status and fixes from upstream only, no Lightwell build",
+        "purpose": "Above the base, below 5.6.3: Not a base: one upstream fix for two affected CVEs, no Lightwell build",
         "vulnerabilities": {
           "CVE-2026-64607": {"status":"affected","upstream_fixed":["5.6.3"]},
-          "CVE-2026-71290": {"status":"affected","upstream_fixed":["5.6.4"]}
+          "CVE-2026-71290": {"status":"affected","upstream_fixed":[]}
         },
-        "package_list": {"vulnerabilities":{"critical":1,"medium":1},"remediations":2},
+        "package_list": {"vulnerabilities":{"critical":1,"medium":1},"remediations":1},
         "package_details": [
           {"id":"CVE-2026-64607","severity":"medium","score":5.3,"upstream":["5.6.3"]},
-          {"id":"CVE-2026-71290","severity":"critical","score":9.1,"upstream":["5.6.4"]}
+          {"id":"CVE-2026-71290","severity":"critical","score":9.1,"upstream":[]}
         ],
         "recommend": []
       }
@@ -355,7 +352,7 @@
     {
       "id": "cross-build-report",
       "title": "Cross-build report",
-      "text": "`5.6.1` → `5.6.1.rhlw-00012` for CVE-2026-64607 and `5.6.1.rhlw-00026` for CVE-2026-71290 (critical). Showing only the latest build `00027` is wrong.",
+      "text": "`5.6.1` → `5.6.1.rhlw-00012` for CVE-2026-64607 and `5.6.1.rhlw-00026` for CVE-2026-71290 (critical). The report requires both rows even though the ordinary recommendation is `00027`.",
       "covers": ["5.6.1"],
       "assertions": [
         {
@@ -387,7 +384,7 @@
         {
           "kind": "not_recommended",
           "build": "5.6.1.rhlw-00027",
-          "why": "00027 fixes nothing 00026 does not, so no version is recommended 00027."
+          "why": "00027 is the ordinary recommendation but never the lowest fix in the report."
         }
       ]
     },
@@ -422,7 +419,7 @@
     {
       "id": "not-a-base",
       "title": "Not a base",
-      "text": "`5.6.0` and `5.6.2` have upstream fixes only (`5.6.3`, `5.6.4`).",
+      "text": "`5.6.0` and `5.6.2` have one upstream fix: `5.6.3` for CVE-2026-64607. CVE-2026-71290 remains affected without a structured fix.",
       "covers": ["5.6.0","5.6.2"],
       "assertions": [
         {
@@ -439,8 +436,8 @@
           "kind": "vuln",
           "purl": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.0",
           "cve": "CVE-2026-71290",
-          "expect": {"status":"affected","upstream_fixed":["5.6.4"]},
-          "why": "Status and fix come from upstream only."
+          "expect": {"status":"affected","upstream_fixed":[]},
+          "why": "The inclusive upper bound establishes affected status only."
         }
       ]
     }
