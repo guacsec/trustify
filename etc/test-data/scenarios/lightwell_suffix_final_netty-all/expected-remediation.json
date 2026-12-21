@@ -114,6 +114,9 @@
     "sbom_4_1_13_final_rhlw_00001.cdx.json": {
       "netty-all-4_1_13_final_rhlw_00001": {
         "purl": "pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001",
+        "applied_fixes": {
+          "CVE-2019-16869": "RHLW-2026-c0e5ce9a117d1cee"
+        },
         "remediation_report": {
           "status": "none",
           "remediated_cves": [],
@@ -247,6 +250,9 @@
     "sbom_4_1_31_final_rhlw_00001.cdx.json": {
       "netty-all-4_1_31_final_rhlw_00001": {
         "purl": "pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001",
+        "applied_fixes": {
+          "CVE-2019-16869": "RHLW-2026-59cc77c727f4f36d"
+        },
         "remediation_report": {
           "status": "none",
           "remediated_cves": [],
@@ -1193,8 +1199,8 @@
     },
     "remediation_report": {
       "impact_summary": {
-        "sboms_with_recommendations": 5,
-        "addressable_packages": 5
+        "sboms_with_recommendations": 3,
+        "addressable_packages": 3
       },
       "sboms": {
         "sbom_4_0_18_final.cdx.json": {
@@ -1210,8 +1216,8 @@
           "vulnerability_count": 1
         },
         "sbom_4_1_13_final_rhlw_00001.cdx.json": {
-          "addressable_packages": 1,
-          "vulnerability_count": 1
+          "addressable_packages": 0,
+          "vulnerability_count": 0
         },
         "sbom_4_1_17_final.cdx.json": {
           "addressable_packages": 1,
@@ -1226,8 +1232,8 @@
           "vulnerability_count": 1
         },
         "sbom_4_1_31_final_rhlw_00001.cdx.json": {
-          "addressable_packages": 1,
-          "vulnerability_count": 1
+          "addressable_packages": 0,
+          "vulnerability_count": 0
         },
         "sbom_4_1_42_final.cdx.json": {
           "addressable_packages": 0,
@@ -1246,18 +1252,6 @@
             "sbom_4_1_13_final.cdx.json"
           ],
           "applied": false
-        },
-        {
-          "purl": "pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001",
-          "recommended_purl": "pkg:maven/io.netty/netty-all@4.1.13.Final-rhlw-00001",
-          "advisory_id": "RHLW-2026-c0e5ce9a117d1cee",
-          "vulnerabilities": [
-            "CVE-2019-16869"
-          ],
-          "found_in": [
-            "sbom_4_1_13_final_rhlw_00001.cdx.json"
-          ],
-          "applied": true
         },
         {
           "purl": "pkg:maven/io.netty/netty-all@4.1.17.Final",
@@ -1282,18 +1276,6 @@
             "sbom_4_1_31_final.cdx.json"
           ],
           "applied": false
-        },
-        {
-          "purl": "pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001",
-          "recommended_purl": "pkg:maven/io.netty/netty-all@4.1.31.Final-rhlw-00001",
-          "advisory_id": "RHLW-2026-59cc77c727f4f36d",
-          "vulnerabilities": [
-            "CVE-2019-16869"
-          ],
-          "found_in": [
-            "sbom_4_1_31_final_rhlw_00001.cdx.json"
-          ],
-          "applied": true
         }
       ]
     }

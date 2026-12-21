@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = distinct CVEs of its recommended rows when recommended rows exist, otherwise distinct CVEs of its applied rows when applied rows exist, otherwise []; unremediated_cves = its affected CVEs not in its recommended rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), companion to expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components and recommend entries use versions; report rows use full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows have status \"recommended\" and found_in lists SBOM filenames. Installed fixes appear as Applied in vulnerability views. The compact component field applied_fixes maps each Applied CVE to its first fixing advisory on the same base, including inherited fixes. An absent map means no applied fixes. (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if it has rows, otherwise none; fixed_version = highest target among its report rows; remediated_cves = distinct CVEs of those rows; unremediated_cves = its affected CVEs not in those rows; recommendations = its rows per build (fixes = row CVEs, carries = every CVE that build carries). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2026-24400.cve.json",
@@ -201,7 +201,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-e6ec7dddaa32b002",
         "vulnerabilities": ["CVE-2026-24400"],
-        "found_in": ["assertj-core-3_24_2"]
+        "found_in": ["sbom_3_24_2.cdx.json"]
       }
     ]
   },
@@ -231,7 +231,7 @@
     {
       "id": "no-upgrade-between-rebuilds",
       "title": "No upgrade between rebuilds",
-      "text": "`3.24.2.rhlw-00001` already carries the CVE, so the report is `applied` and `00002` is not suggested.",
+      "text": "`3.24.2.rhlw-00001` already carries the CVE, so the report is `none` and `00002` is not suggested.",
       "covers": ["3.24.2.rhlw-00001"],
       "assertions": [
         {
@@ -241,7 +241,7 @@
           "expect": {"status":"fixed","display":"Applied"},
           "why": "Already carries the CVE."
         },
-        {"kind":"report_status","purls":["pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001"],"status":"applied","why":"Report applied."},
+        {"kind":"report_status","purls":["pkg:maven/org.assertj/assertj-core@3.24.2.rhlw-00001"],"status":"none","why":"The installed build has no outstanding Lightwell fix."},
         {"kind":"not_recommended","build":"3.24.2.rhlw-00002","why":"No upgrade to 00002 is needed for an installed 00001."}
       ]
     },

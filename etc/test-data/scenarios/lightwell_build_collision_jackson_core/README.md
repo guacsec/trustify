@@ -55,7 +55,7 @@ Version ordering for `maven/com.fasterxml.jackson.core/jackson-core` (Maven): `2
 | `sbom_2_17_2.cdx.json` | `jackson-core-2.17.2` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.2` | Below the base, not a base: every CVE `affected` by upstream, no Lightwell build |
 | `sbom_2_17_3.cdx.json` | `jackson-core-2.17.3` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3` | The base: two report rows, `00005` (4 CVEs) and `00006` (CVE-2026-68498) |
 | `sbom_2_17_3_rhlw_00005.cdx.json` | `jackson-core-2.17.3-rhlw-00005` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005` | Installed build: its 4 CVEs Applied; CVE-2026-68498 still affected, recommended `00006` |
-| `sbom_2_17_3_rhlw_00006.cdx.json` | `jackson-core-2.17.3-rhlw-00006` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006` | Top build: carries all 5 CVEs (cumulative), report `applied` |
+| `sbom_2_17_3_rhlw_00006.cdx.json` | `jackson-core-2.17.3-rhlw-00006` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006` | Top build: carries all 5 CVEs (cumulative), report `none` |
 | `sbom_2_18_0.cdx.json` | `jackson-core-2.18.0` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.0` | Newer line, not a base: all 5 CVEs affected by upstream, no Lightwell build |
 | `sbom_2_18_10.cdx.json` | `jackson-core-2.18.10` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.10` | Upstream-fixed for 3 CVEs; CVE-2026-89407 / CVE-2026-89425 still affected (fixed in 2.18.11) |
 | `sbom_2_22_2.cdx.json` | `jackson-core-2.22.2` | `pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.2` | Upstream-fixed for 3 CVEs; CVE-2026-89407 / CVE-2026-89425 still affected (fixed in 2.22.3) |
@@ -182,7 +182,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
+Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each affected CVE with a Lightwell fix sits under the lowest eligible build, so one installed version can have several rows. Applied fixes contribute no rows; a newer build can still address a remaining CVE.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|

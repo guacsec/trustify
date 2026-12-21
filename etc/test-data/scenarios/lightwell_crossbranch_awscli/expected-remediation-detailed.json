@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = distinct CVEs of its recommended rows when recommended rows exist, otherwise distinct CVEs of its applied rows when applied rows exist, otherwise []; unremediated_cves = its affected CVEs not in its recommended rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), companion to expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components and recommend entries use versions; report rows use full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows have status \"recommended\" and found_in lists SBOM filenames. Installed fixes appear as Applied in vulnerability views. The compact component field applied_fixes maps each Applied CVE to its first fixing advisory on the same base, including inherited fixes. An absent map means no applied fixes. (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if it has rows, otherwise none; fixed_version = highest target among its report rows; remediated_cves = distinct CVEs of those rows; unremediated_cves = its affected CVEs not in those rows; recommendations = its rows per build (fixes = row CVEs, carries = every CVE that build carries). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2026-13769.cve.json",
@@ -561,7 +561,7 @@
         "recommend": []
       },
       "1.45.26+rhlw.1": {
-        "purpose": "The build: CVE-2026-18654 Applied, report `applied`",
+        "purpose": "The build: CVE-2026-18654 Applied, report `none`",
         "vulnerabilities": {"CVE-2026-13769":{"status":"fixed","display":"Fixed (upstream)"},"CVE-2026-18654":{"status":"fixed","display":"Applied"}},
         "package_list": {"vulnerabilities":{},"remediations":0},
         "package_details": [],
@@ -662,7 +662,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-25b237f54b4f9d3d",
         "vulnerabilities": ["CVE-2026-13769","CVE-2026-18654"],
-        "found_in": ["awscli-1_42_47"]
+        "found_in": ["sbom_1_42_47.cdx.json"]
       },
       {
         "purl": "pkg:pypi/awscli@1.42.61",
@@ -670,7 +670,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-0312b1cf47b59afa",
         "vulnerabilities": ["CVE-2026-13769","CVE-2026-18654"],
-        "found_in": ["awscli-1_42_61"]
+        "found_in": ["sbom_1_42_61.cdx.json"]
       },
       {
         "purl": "pkg:pypi/awscli@1.45.5",
@@ -678,7 +678,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-bbb99ad3c1b670f2",
         "vulnerabilities": ["CVE-2026-18654"],
-        "found_in": ["awscli-1_45_5"]
+        "found_in": ["sbom_1_45_5.cdx.json"]
       },
       {
         "purl": "pkg:pypi/awscli@1.45.26",
@@ -686,7 +686,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-f46f3f0d8767776c",
         "vulnerabilities": ["CVE-2026-18654"],
-        "found_in": ["awscli-1_45_26"]
+        "found_in": ["sbom_1_45_26.cdx.json"]
       }
     ]
   },
@@ -733,7 +733,7 @@
     {
       "id": "pep440-local-version",
       "title": "PEP 440 local version",
-      "text": "`1.45.26+rhlw.1` is the installed build, matched to base `1.45.26` by its string. CVE-2026-18654 is Applied and the report is `applied`.",
+      "text": "`1.45.26+rhlw.1` is the installed build, matched to base `1.45.26` by its string. CVE-2026-18654 is Applied and the report is `none`.",
       "covers": ["1.45.26+rhlw.1"],
       "assertions": [
         {
@@ -743,7 +743,7 @@
           "expect": {"status":"fixed","display":"Applied"},
           "why": "The installed build carries it."
         },
-        {"kind":"report_status","purls":["pkg:pypi/awscli@1.45.26+rhlw.1"],"status":"applied","why":"Report applied."}
+        {"kind":"report_status","purls":["pkg:pypi/awscli@1.45.26+rhlw.1"],"status":"none","why":"The installed build has no outstanding Lightwell fix."}
       ]
     },
     {

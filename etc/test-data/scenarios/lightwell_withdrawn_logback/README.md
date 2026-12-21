@@ -61,7 +61,7 @@ Version ordering for `maven/ch.qos.logback/logback-classic` (Maven): `1.5.15` < 
 | `sbom_1_5_15.cdx.json` | `logback-classic-1_5_15` | `pkg:maven/ch.qos.logback/logback-classic@1.5.15` | No upstream statement: not affected, nothing to remediate |
 | `sbom_1_5_16.cdx.json` | `logback-classic-1_5_16` | `pkg:maven/ch.qos.logback/logback-classic@1.5.16` | Base, but nothing is affected: report `none`, no Lightwell build offered |
 | `sbom_1_5_16_rhlw_00002.cdx.json` | `logback-classic-1_5_16_rhlw_00002` | `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00002` | Build of the withdrawn advisory: no credit, never offered as a fix; not affected (no upstream statement) |
-| `sbom_1_5_16_rhlw_00003.cdx.json` | `logback-classic-1_5_16_rhlw_00003` | `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003` | Live build: CVE-2026-104721 and CVE-2026-19880 Applied; report `applied` |
+| `sbom_1_5_16_rhlw_00003.cdx.json` | `logback-classic-1_5_16_rhlw_00003` | `pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003` | Live build: CVE-2026-104721 and CVE-2026-19880 Applied; report `none` |
 | `sbom_1_5_17.cdx.json` | `logback-classic-1_5_17` | `pkg:maven/ch.qos.logback/logback-classic@1.5.17` | No upstream statement: not affected |
 
 ## Expected — per component
@@ -144,7 +144,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
+Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Each affected CVE with a Lightwell fix sits under the lowest eligible build, so one installed version can have several rows. Applied fixes contribute no rows; a newer build can still address a remaining CVE.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
@@ -161,7 +161,7 @@ Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Ea
 
 - **C-1 — Lightwell never makes a package affected:** the RHLW advisories are the only documents naming `logback-classic`, so CVE-2026-104721 and CVE-2026-19880 are `fixed` (Not affected) on `1.5.15`, `1.5.16`, `1.5.16.rhlw-00002` and `1.5.17`. The SBOM list, Packages tab, Vulnerabilities tab and Package list all count 0. Trustify today marks them affected through the RHLW statements; that is the defect this scenario catches.
 - **C-2 — Nothing to recommend:** with nothing affected, `1.5.16` gets report `none`, `/purl/recommend` returns nothing and the remediation report has no recommended row.
-- **C-3 — Live build carries its own CVEs only:** `1.5.16.rhlw-00003` → CVE-2026-104721 and CVE-2026-19880 `fixed` (Applied); report `applied`. CVE-2026-10532 from the withdrawn `00002` is not credited to `00003` (cumulative credit counts active advisories only).
+- **C-3 — Live build carries its own CVEs only:** `1.5.16.rhlw-00003` → CVE-2026-104721 and CVE-2026-19880 `fixed` (Applied); report `none`. CVE-2026-10532 from the withdrawn `00002` is not credited to `00003` (cumulative credit counts active advisories only).
 - **C-4 — Withdrawn advisory remains a reference:** `1.5.16.rhlw-00002` must never appear as a `fixed_version`, in `lw_fixed` or as a `recommended_purl`; `RHLW-2026-96d3ee80fb77c7d0` is listed under Related Advisories only for CVE-2026-10532. CVE-2026-10532 is in `absent_cves` everywhere (its upstream records cover `logback-core` only).
 
 ## Notes and open questions

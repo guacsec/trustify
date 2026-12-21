@@ -2,6 +2,8 @@
 
 use anyhow::{Context, ensure};
 
+mod applied;
+mod report;
 mod schema;
 pub use schema::*;
 
@@ -72,8 +74,7 @@ fn validate_contract(
         );
         for (component, data) in components {
             ensure!(
-                ["none", "recommended", "applied"]
-                    .contains(&data.remediation_report.status.as_str()),
+                ["none", "recommended"].contains(&data.remediation_report.status.as_str()),
                 "{scenario} {sbom}/{component}: invalid remediation status {}",
                 data.remediation_report.status
             );
@@ -86,6 +87,8 @@ fn validate_contract(
             }
         }
     }
+    applied::validate(compact, detailed).with_context(|| format!("{scenario}: applied fixes"))?;
+    report::validate(compact, detailed).with_context(|| format!("{scenario}: report contract"))?;
     for case in &detailed.cases {
         ensure!(!case.id.is_empty(), "{scenario}: case missing id");
         for assertion in &case.assertions {
@@ -111,13 +114,6 @@ fn validate_contract(
                             && !related.upstream.iter().any(|a| &a.id == advisory)
                             && !related.withdrawn.iter().any(|a| &a.id == advisory),
                         "{scenario}: {advisory} explicitly excluded for {cve}"
-                    );
-                }
-                Assertion::ReportStatus { status, .. } => {
-                    ensure!(
-                        ["none", "recommended", "applied"].contains(&status.as_str()),
-                        "{scenario} case {}: invalid report status {status}",
-                        case.id
                     );
                 }
                 _ => {}

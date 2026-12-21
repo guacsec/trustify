@@ -1,29 +1,19 @@
 //! `recommend_report` endpoint profile — API-03.
 //! Validates `POST /api/v3/purl/recommend/report` with all scenario SBOM IDs.
 
+use crate::purl::model::RecommendReportResponse;
 use actix_web::test::TestRequest;
-use serde::Deserialize;
-use serde_json::Value;
+use serde_json::json;
+use std::collections::BTreeMap;
 use trustify_test_context::{TrustifyContext, call::CallService};
+use uuid::Uuid;
 
 use crate::test::lightwell::{
     compare,
     evidence::{EvidenceCollector, FindingClass},
+    fixture::CompactReport,
     setup::{caller_with_patterns, ingest_scenario},
 };
-
-#[derive(Debug, Deserialize)]
-#[allow(dead_code)]
-struct ReportResponse {
-    #[serde(default)]
-    impact_summary: Option<serde_json::Value>,
-    #[serde(default)]
-    sbom_summaries: Vec<serde_json::Value>,
-    #[serde(default)]
-    packages: Vec<serde_json::Value>,
-    #[serde(default)]
-    rows: Vec<serde_json::Value>,
-}
 
 pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
     let mut evidence = EvidenceCollector::new(
@@ -86,151 +76,112 @@ async fn check_scenario(
         return Ok(());
     }
 
-    let parsed: Result<ReportResponse, _> = serde_json::from_slice(&resp_body);
-    let resp = match parsed {
-        Ok(r) => r,
+    let resp: RecommendReportResponse = match serde_json::from_slice(&resp_body) {
+        Ok(resp) => resp,
         Err(e) => {
             loc.finding_class = FindingClass::ResponseSchemaError;
-            loc.message = format!("invalid recommend_report response: {e}");
-            loc.raw_response_excerpt = Some(
-                String::from_utf8_lossy(&resp_body)
-                    .chars()
-                    .take(1000)
-                    .collect(),
-            );
+            loc.message = e.to_string();
             evidence.push(loc);
             return Ok(());
         }
     };
+    let expected = &inputs.compact.pages.remediation_report;
+    let ids = &inputs.sbom_file_to_uuid;
+    let (impact, sboms) = summaries(expected, ids, &resp);
+    evidence.check_equal(
+        &loc,
+        "recommend_report.impact_summary",
+        &impact.0,
+        &impact.1,
+    );
+    evidence.check_equal(&loc, "recommend_report.sboms", &sboms.0, &sboms.1);
 
-    // Exact impact summary check — compare with fixture's expected impact_summary where defined
-    if let Some(expected_summary) = &inputs.detailed.remediation_report.impact_summary {
-        if let Some(actual) = &resp.impact_summary {
-            // Compare via JSON value equality — ensures no lenient mode per §5
-            if let Some(reason) = compare::report_rows_equal(
-                &[serde_json::to_value(expected_summary).unwrap()],
-                std::slice::from_ref(actual),
-            ) {
-                // impact_summary is not rows, but we still enforce exactness — use direct comparison
-                let _ = reason;
-            }
-            // Specific field checks for sboms_with_recommendations / addressable_packages
-            if let Some(act_sbom) = actual
-                .get("sboms_with_recommendations")
-                .and_then(|v| v.as_u64())
-            {
-                evidence.check_equal(
-                    &loc,
-                    "recommend_report.sboms_with_recommendations",
-                    &expected_summary.sboms_with_recommendations,
-                    &act_sbom,
-                );
-            }
-        } else if expected_summary.sboms_with_recommendations > 0 {
-            evidence.mismatch(&loc, "recommend_report.impact_summary", "present", "absent");
-        }
-    }
-
-    // SBOM summaries — each returned SBOM summary must match fixture expectation row membership
-    // We validate count at least — full row semantics via compare::report_rows_equal
-
-    // Exact row check — no missing/extra/duplicate. Applied rows have been removed per fix.
-    let expected_rows: Vec<serde_json::Value> = inputs
+    // Compare IDs directly. Display names are not unique.
+    let rows: Vec<_> = inputs
         .detailed
         .remediation_report
         .rows
         .iter()
-        .map(|r| serde_json::to_value(r).unwrap())
+        .map(|row| {
+            let mut value = json!(row);
+            value["found_in"] = json!(
+                row.found_in
+                    .iter()
+                    .map(|file| ids[file])
+                    .collect::<Vec<_>>()
+            );
+            value
+        })
         .collect();
-
-    // Actual rows may be under `packages` or `rows` depending on API version — check both
-    let actual_rows = if !resp.packages.is_empty() {
-        &resp.packages
-    } else {
-        &resp.rows
-    };
-
-    // Translate actual found_in UUIDs -> SBOM names via GET /api/v3/sbom/{uuid}
-    let translated_actual_rows = translate_found_in_uuids_to_names(&app, actual_rows).await;
-
-    if !expected_rows.is_empty() || !translated_actual_rows.is_empty() {
-        // Use strict comparison — rejects duplicates, extra, missing per §5
-        if let Some(reason) = compare::report_rows_equal(&expected_rows, &translated_actual_rows) {
-            evidence.mismatch(&loc, "recommend_report.rows", "exact rows", reason);
-        }
+    let actual: Vec<_> = resp.packages.iter().map(|row| json!(row)).collect();
+    if let Some(reason) = compare::report_rows_equal(&rows, &actual) {
+        evidence.mismatch(&loc, "recommend_report.rows", "exact rows", reason);
     }
-
-    // No lenient mode: exact summary checks and exact row checks both required per §5
-    // Reordered equivalent row sets must pass — handled by report_rows_equal's set semantics
-
     Ok(())
 }
 
-/// Translate actual `found_in` UUIDs to SBOM names via `GET /api/v3/sbom/{uuid}`.
-/// Expected rows already contain names from fixture migration (metadata.component.name),
-/// so compare::report_rows_equal now compares names vs names.
-async fn translate_found_in_uuids_to_names(app: &impl CallService, rows: &[Value]) -> Vec<Value> {
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        let mut obj = match row.as_object() {
-            Some(o) => o.clone(),
-            None => {
-                out.push(row.clone());
-                continue;
-            }
-        };
-        let found_in = match obj.get("found_in") {
-            Some(v) => v.clone(),
-            None => {
-                out.push(Value::Object(obj));
-                continue;
-            }
-        };
-        let uuids = match found_in.as_array() {
-            Some(arr) => arr.clone(),
-            None => {
-                out.push(Value::Object(obj));
-                continue;
-            }
-        };
-        if uuids.is_empty() {
-            out.push(Value::Object(obj));
-            continue;
-        }
-        let mut names = Vec::new();
-        for uuid_val in &uuids {
-            let uuid_str = match uuid_val.as_str() {
-                Some(s) => s,
-                None => continue,
-            };
-            let path = format!("/api/v3/sbom/urn:uuid:{uuid_str}");
-            let resp = app
-                .call_service(TestRequest::get().uri(&path).to_request())
-                .await;
-            let status = resp.status().as_u16();
-            let body = actix_web::test::read_body(resp).await;
-            if status != 200 {
-                names.push(Value::String(uuid_str.to_string()));
-                continue;
-            }
-            if let Ok(json_val) = serde_json::from_slice::<Value>(&body) {
-                if let Some(name) = json_val.get("name").and_then(|v| v.as_str()) {
-                    names.push(Value::String(name.to_string()));
-                } else if let Some(name) = json_val
-                    .get("head")
-                    .and_then(|v| v.get("name"))
-                    .and_then(|v| v.as_str())
-                {
-                    names.push(Value::String(name.to_string()));
-                } else {
-                    names.push(Value::String(uuid_str.to_string()));
-                }
-            } else {
-                names.push(Value::String(uuid_str.to_string()));
-            }
-        }
-        obj.insert("found_in".to_string(), Value::Array(names));
-        out.push(Value::Object(obj));
+type Counts = Vec<(Uuid, usize, usize)>;
+type Pair<T> = (T, T);
+
+fn summaries(
+    expected: &CompactReport,
+    ids: &BTreeMap<String, Uuid>,
+    resp: &RecommendReportResponse,
+) -> (Pair<serde_json::Value>, Pair<Counts>) {
+    let mut wanted: Counts = expected
+        .sboms
+        .iter()
+        .map(|(file, s)| (ids[file], s.addressable_packages, s.vulnerability_count))
+        .collect();
+    let mut actual: Counts = resp
+        .sboms
+        .iter()
+        .map(|s| (s.id, s.addressable_packages, s.vulnerability_count))
+        .collect();
+    // Preserve duplicates and zero-count SBOMs.
+    wanted.sort_unstable();
+    actual.sort_unstable();
+    (
+        (json!(expected.impact_summary), json!(resp.impact_summary)),
+        (wanted, actual),
+    )
+}
+
+#[tokio::test]
+async fn summary_counts_and_sbom_membership_are_exact() -> anyhow::Result<()> {
+    use crate::test::lightwell::fixture::load_scenario;
+    let (compact, _) = load_scenario("lightwell_build_collision_jackson_core").await?;
+    let page = &compact.pages.remediation_report;
+    let ids: BTreeMap<_, _> = page
+        .sboms
+        .keys()
+        .map(|f| (f.clone(), Uuid::new_v4()))
+        .collect();
+    let sboms: Vec<_> = page.sboms.iter().rev().map(|(file, s)| json!({
+        "id":ids[file], "name":file, "addressable_packages":s.addressable_packages, "vulnerability_count":s.vulnerability_count
+    })).collect();
+    let wire = json!({"impact_summary":page.impact_summary,"sboms":sboms,"packages":[]});
+    let matches = |wire| {
+        let resp = serde_json::from_value(wire)?;
+        let ((a, b), (c, d)) = summaries(page, &ids, &resp);
+        Ok::<_, serde_json::Error>(a == b && c == d)
+    };
+    assert!(matches(wire.clone())?);
+    for path in [
+        "/impact_summary/addressable_packages",
+        "/impact_summary/sboms_with_recommendations",
+        "/sboms/0/addressable_packages",
+        "/sboms/0/vulnerability_count",
+    ] {
+        let mut changed = wire.clone();
+        *changed.pointer_mut(path).unwrap() = json!(100);
+        assert!(!matches(changed)?);
     }
-    out
+    let mut changed = wire.clone();
+    changed["sboms"][0] = changed["sboms"][1].clone();
+    assert!(!matches(changed)?);
+    let mut missing = wire;
+    missing["sboms"].as_array_mut().unwrap().pop();
+    assert!(!matches(missing)?);
+    Ok(())
 }
