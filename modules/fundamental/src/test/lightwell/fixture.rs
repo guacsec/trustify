@@ -99,6 +99,20 @@ fn validate_contract(
                         );
                     }
                 }
+                Assertion::NotRelated { cve, advisory, .. } => {
+                    // The endpoint compares exact sets. Reject contradictory exclusions here.
+                    let related = detailed
+                        .vulnerabilities
+                        .get(cve)
+                        .and_then(|v| v.related_advisories.as_ref())
+                        .context("missing related advisory expectation")?;
+                    ensure!(
+                        !related.remediation.contains(advisory)
+                            && !related.upstream.iter().any(|a| &a.id == advisory)
+                            && !related.withdrawn.iter().any(|a| &a.id == advisory),
+                        "{scenario}: {advisory} explicitly excluded for {cve}"
+                    );
+                }
                 Assertion::ReportStatus { status, .. } => {
                     ensure!(
                         ["none", "recommended", "applied"].contains(&status.as_str()),
