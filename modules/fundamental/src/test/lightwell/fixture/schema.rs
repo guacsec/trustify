@@ -13,13 +13,14 @@ pub struct ExpectedCompact {
     pub sboms: BTreeMap<String, BTreeMap<String, ComponentExpected>>,
     #[serde(default)]
     pub scores: BTreeMap<String, CveScores>,
-    #[serde(default)]
     pub pages: Pages,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ComponentExpected {
     pub purl: String,
+    #[serde(default)]
+    pub applied_fixes: BTreeMap<String, String>,
     pub remediation_report: RemediationReport,
     #[serde(default)]
     pub vulnerabilities: BTreeMap<String, VulnExpected>,
@@ -49,7 +50,7 @@ pub struct Recommendation {
     pub carries: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct VulnExpected {
     pub status: String,
     #[serde(default)]
@@ -77,10 +78,24 @@ pub struct Score {
     pub vector: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Pages {
     #[serde(default)]
     pub sbom_list: BTreeMap<String, SeverityCounts>,
+    pub remediation_report: CompactReport,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CompactReport {
+    pub impact_summary: ImpactSummary,
+    pub sboms: BTreeMap<String, SbomSummary>,
+    pub packages: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct SbomSummary {
+    pub addressable_packages: usize,
+    pub vulnerability_count: usize,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -109,8 +124,7 @@ pub struct ExpectedDetailed {
     pub format: Option<String>,
     pub policy: String,
     pub advisories: Vec<String>,
-    #[serde(default)]
-    pub inputs: serde_json::Value,
+    pub inputs: Inputs,
     #[serde(default)]
     pub version_order: BTreeMap<String, VersionOrder>,
     pub sboms: BTreeMap<String, DetailedSbom>,
@@ -118,10 +132,25 @@ pub struct ExpectedDetailed {
     pub packages: BTreeMap<String, BTreeMap<String, DetailedPackage>>,
     #[serde(default)]
     pub vulnerabilities: BTreeMap<String, DetailedVulnerability>,
-    #[serde(default)]
     pub remediation_report: DetailedRemediationReport,
     #[serde(default)]
     pub cases: Vec<DetailedCase>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Inputs {
+    pub lightwell_advisories: Vec<LightwellAdvisory>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LightwellAdvisory {
+    pub id: String,
+    pub file: String,
+    pub purl: String,
+    pub backport_base_version: String,
+    pub remediated_version: String,
+    pub cves: Vec<String>,
+    pub withdrawn: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -189,22 +218,13 @@ pub struct DetailedPackage {
     #[serde(default)]
     pub purpose: Option<String>,
     #[serde(default)]
-    pub vulnerabilities: BTreeMap<String, DetailedPackageVuln>,
+    pub vulnerabilities: BTreeMap<String, VulnExpected>,
     #[serde(default)]
     pub package_list: Option<PackageList>,
     #[serde(default)]
     pub package_details: Vec<PackageDetailRow>,
     #[serde(default)]
     pub recommend: Vec<DetailedRecommendRow>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct DetailedPackageVuln {
-    pub status: String,
-    #[serde(default)]
-    pub lw_fixed: Vec<String>,
-    #[serde(default)]
-    pub upstream_fixed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -302,20 +322,16 @@ pub struct RelatedSbom {
     pub components: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct DetailedRemediationReport {
-    #[serde(default)]
-    pub impact_summary: Option<ImpactSummary>,
-    #[serde(default)]
+    pub impact_summary: ImpactSummary,
     pub rows: Vec<ReportRow>,
 }
 
-#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct ImpactSummary {
-    #[serde(default)]
-    pub sboms_with_recommendations: u64,
-    #[serde(default)]
-    pub addressable_packages: u64,
+    pub sboms_with_recommendations: usize,
+    pub addressable_packages: usize,
 }
 
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
@@ -541,7 +557,6 @@ impl<'de> Deserialize<'de> for ExactReportAssertionRow {
 #[serde(rename_all = "lowercase")]
 pub enum ReportRowStatus {
     Recommended,
-    Applied,
 }
 
 #[derive(Debug, Clone, Deserialize)]

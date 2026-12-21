@@ -100,7 +100,7 @@ pub fn report_rows_equal(expected: &[Value], actual: &[Value]) -> Option<String>
     compare_sets(&expected, &actual)
 }
 
-fn validate_purl(value: &str) -> Result<(), String> {
+fn canonical_purl(value: &str) -> Result<String, String> {
     use std::str::FromStr;
     let purl = trustify_common::purl::Purl::from_str(value)
         .map_err(|e| format!("invalid purl {value:?}: {e}"))?;
@@ -110,7 +110,7 @@ fn validate_purl(value: &str) -> Result<(), String> {
     if purl.version.is_none() {
         return Err(format!("purl missing version: {value:?}"));
     }
-    Ok(())
+    Ok(purl.to_string())
 }
 
 fn canonical_report_row(value: &Value) -> Result<String, String> {
@@ -123,10 +123,7 @@ fn canonical_report_row(value: &Value) -> Result<String, String> {
     let package = obj.remove("package");
     let version = obj.remove("version");
     let (full_key, is_new_shape) = match (&purl, &package, &version) {
-        (Some(Value::String(s)), None, None) => {
-            validate_purl(s)?;
-            (json!([s]), true)
-        }
+        (Some(Value::String(s)), None, None) => (json!([canonical_purl(s)?]), true),
         (None, Some(Value::String(_)), Some(Value::String(_))) => {
             // old shape: package+version
             (json!([package, version]), false)
@@ -154,7 +151,7 @@ fn canonical_report_row(value: &Value) -> Result<String, String> {
         }
         (None, Some(purl_str)) => {
             // new shape: validate recommended_purl as purl
-            validate_purl(purl_str)?;
+            row.recommended_purl = Some(canonical_purl(purl_str)?);
         }
     }
     for values in [&mut row.vulnerabilities, &mut row.found_in] {
@@ -163,8 +160,7 @@ fn canonical_report_row(value: &Value) -> Result<String, String> {
             return Err("duplicate CVE or containing SBOM".into());
         }
     }
-    // Status is intentionally not compared for Lightwell — fixed builds are not in report per product decision.
-    // Normalize to None so missing vs present does not cause mismatch.
+    // The fixture permits only "recommended"; the API has no status field.
     row.status = None;
     // Canonical key includes full identifier plus row details; for new shape purl is already in key,
     // for old shape package/version are in key. This keeps old and new distinct.

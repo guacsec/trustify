@@ -146,7 +146,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
+Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Each affected CVE with a Lightwell fix sits under the lowest eligible build, so one installed version can have several rows. Applied fixes contribute no rows; a newer build can still address a remaining CVE.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
@@ -166,7 +166,7 @@ Impact summary: **2** SBOMs with recommendations, **2** addressable packages. Ea
 ## Cases
 
 - **C-1 — Cross-build report:** `5.6.1` → `5.6.1.rhlw-00012` for CVE-2026-64607 and `5.6.1.rhlw-00026` for CVE-2026-71290 (critical). The report requires both rows even though the ordinary recommendation is `00027`.
-- **C-2 — Report under the lowest build:** `00027` fixes nothing `00026` does not. It is still offered in `lw_fixed` (any carrying build resolves the finding), but no other version gets it as a recommended report row (an SBOM that has `00027` installed keeps its own applied rows).
+- **C-2 — Report under the lowest build:** `00027` fixes nothing `00026` does not. It is still offered in `lw_fixed` (any carrying build resolves the finding), but no other version gets it as a recommended report row.
 - **C-3 — Installed build is offered the next fixes:** `5.6.1.rhlw-00012` → CVE-2026-64607 Applied, CVE-2026-71290 `affected` with `lw_fixed: [5.6.1.rhlw-00026, 5.6.1.rhlw-00027]`; report `recommended` `00026` (the lowest).
 - **C-4 — Not a base:** `5.6.0` and `5.6.2` have one upstream fix: `5.6.3` for CVE-2026-64607. CVE-2026-71290 remains affected without a structured fix.
 

@@ -31,6 +31,8 @@ separate tests. Neither consumes the other test's results.
 | `setup.rs` | Isolated context, required configuration, manifest-only ingestion |
 | `fixture.rs` | Load and validate both expected JSON files |
 | `fixture/schema.rs` | JSON data types, including the closed set of assertion kinds |
+| `fixture/report.rs` | Cross-check report rows, case assertions and counts against component fixes |
+| `fixture/applied.rs` | Check installed fixes against published builds, advisory documents and related SBOMs |
 | `expected.rs` | Translate fixture verdicts/statuses and selected-score references |
 | `endpoints/sbom_advisories.rs` | Request runner and explicit endpoint checks |
 | `endpoints/sbom_advisories/response.rs` | Returned API fields and HTTP/JSON decoding |
@@ -66,16 +68,14 @@ Run all Lightwell tests, including diagnostic endpoint failures:
 env -u EXTERNAL_TEST_DB -u EXTERNAL_TEST_DB_BOOTSTRAP \
   TRUSTD_RECOMMEND_PATTERNS='^(.+)[.+-]rhlw[.-][0-9]+$' \
   cargo test --lib -p trustify-module-fundamental --all-features \
-  test::lightwell:: -- --test-threads=2
+  test::lightwell:: -- --test-threads=1
 ```
 
 Run only the database-free harness checks:
 
 ```bash
-cargo test --lib -p trustify-module-fundamental --all-features \
-  test::lightwell:: -- \
-  --skip lightwell_sbom_advisories_ \
-  --skip lightwell_isolation_contexts_do_not_share_data
+cargo nextest run --all-features --profile ci \
+  -E 'test(/test::lightwell::/) and not test(/test::lightwell::lightwell_[^:]+::case_/) and not test(lightwell_isolation_contexts_do_not_share_data)'
 ```
 
 `TRUSTD_RECOMMEND_PATTERNS` is mandatory for endpoint runs and is injected into
@@ -102,8 +102,14 @@ harness needs correction. Never rewrite actual values to make a test pass.
 
 ## Coverage boundary
 
-Implemented: **136 endpoint cases** — 9 request profiles ×15 scenarios (135) + encoded-PURL focused case (1). Active/resolved advisory (30), SBOM list (15), PURL details (15), PURL encoded (1), vulnerability details (15), SBOM packages (15), PURL list (15), recommend (15), recommend report (15). See `cases.rs` coverage registry for per-field ownership and `LIGHTWELL_ENDPOINT_TEST_PLAN.md` §3 for request definitions.
+CI excludes **145 endpoint diagnostics**: nine profiles across 16 scenarios plus one encoded-PURL case. The profiles cover active and resolved advisories, SBOM lists and packages, PURL lists and details, vulnerability details, recommendations and remediation reports. The independent checks include a database isolation test, which the database-free command above also excludes.
 
-All 19 assertion kinds from the fixture schema are now mapped to endpoint owners; no silent skipped assertions remain. The strict report-row comparator is exercised by `recommend_report` against actual API responses, not just harness unit tests.
+The ordinary recommendation selects the highest eligible cumulative build. The report assigns each outstanding CVE to its lowest eligible fixing build. An installed fix displays as Applied in vulnerability views and contributes no report row. For example, Jackson `00005` only has a report row for the remaining CVE fixed by `00006`.
+
+In `expected-remediation.json`, each installed component's `applied_fixes` maps CVEs to the advisory that first fixed them on the same base and flavor. An omitted map is empty. Jackson `00006` inherits four fixes from `00005` and adds one of its own. The fixture check reconstructs this mapping from the detailed advisory inputs and version order, and checks the Applied verdicts and related SBOMs. A separate test verifies the inputs against the advisory files.
+
+In each compact component's `remediation_report`, `status` is `recommended` when rows exist and `none` otherwise. `fixed_version` is the highest target **among the report rows**. It can differ from the ordinary recommendation when a later rebuild adds no fixes. `fixes` lists the CVEs assigned to that row; `carries` includes earlier fixes carried by the build. `remediated_cves` is the union of row CVEs. `unremediated_cves` contains the remaining affected CVEs.
+
+The report comparator checks both impact counts, each selected SBOM's distinct package and CVE counts (including zeros), and exact package rows. `found_in` uses manifest filenames in both fixtures; ingestion maps these to the API's UUIDs. `cases.rs` lists endpoint coverage. Case descriptions and assertions do not each register a separate endpoint test.
 
 These are API/source-data tests, not browser or UI aggregation tests. Passing input-data tests does not prove the UI selects, deduplicates, counts, or renders those inputs correctly — that limitation is recorded explicitly per plan §1.

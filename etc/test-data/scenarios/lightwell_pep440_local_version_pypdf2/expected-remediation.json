@@ -79,6 +79,9 @@
     "sbom_3_0_1_rhlw_1.cdx.json": {
       "pypdf2-3_0_1_rhlw_1": {
         "purl": "pkg:pypi/pypdf2@3.0.1+rhlw.1",
+        "applied_fixes": {
+          "CVE-2023-36464": "RHLW-2026-821eaab8409c2a61"
+        },
         "remediation_report": {
           "status": "none",
           "remediated_cves": [],
@@ -555,8 +558,8 @@
     },
     "remediation_report": {
       "impact_summary": {
-        "sboms_with_recommendations": 2,
-        "addressable_packages": 2
+        "sboms_with_recommendations": 1,
+        "addressable_packages": 1
       },
       "sboms": {
         "sbom_2_0_0.cdx.json": {
@@ -572,8 +575,8 @@
           "vulnerability_count": 1
         },
         "sbom_3_0_1_rhlw_1.cdx.json": {
-          "addressable_packages": 1,
-          "vulnerability_count": 1
+          "addressable_packages": 0,
+          "vulnerability_count": 0
         },
         "sbom_3_0_2.cdx.json": {
           "addressable_packages": 0,
@@ -592,18 +595,6 @@
             "sbom_3_0_1.cdx.json"
           ],
           "applied": false
-        },
-        {
-          "purl": "pkg:pypi/pypdf2@3.0.1+rhlw.1",
-          "recommended_purl": "pkg:pypi/pypdf2@3.0.1+rhlw.1",
-          "advisory_id": "RHLW-2026-821eaab8409c2a61",
-          "vulnerabilities": [
-            "CVE-2023-36464"
-          ],
-          "found_in": [
-            "sbom_3_0_1_rhlw_1.cdx.json"
-          ],
-          "applied": true
         }
       ]
     }

@@ -268,6 +268,9 @@
     "sbom_1_45_26_rhlw_1.cdx.json": {
       "awscli-1_45_26_rhlw_1": {
         "purl": "pkg:pypi/awscli@1.45.26+rhlw.1",
+        "applied_fixes": {
+          "CVE-2026-18654": "RHLW-2026-f46f3f0d8767776c"
+        },
         "remediation_report": {
           "status": "none",
           "remediated_cves": [],
@@ -1329,8 +1332,8 @@
     },
     "remediation_report": {
       "impact_summary": {
-        "sboms_with_recommendations": 5,
-        "addressable_packages": 5
+        "sboms_with_recommendations": 4,
+        "addressable_packages": 4
       },
       "sboms": {
         "sbom_1_42_46.cdx.json": {
@@ -1358,8 +1361,8 @@
           "vulnerability_count": 0
         },
         "sbom_1_45_26_rhlw_1.cdx.json": {
-          "addressable_packages": 1,
-          "vulnerability_count": 1
+          "addressable_packages": 0,
+          "vulnerability_count": 0
         }
       },
       "packages": [
@@ -1412,18 +1415,6 @@
             "sbom_1_45_26.cdx.json"
           ],
           "applied": false
-        },
-        {
-          "purl": "pkg:pypi/awscli@1.45.26+rhlw.1",
-          "recommended_purl": "pkg:pypi/awscli@1.45.26+rhlw.1",
-          "advisory_id": "RHLW-2026-f46f3f0d8767776c",
-          "vulnerabilities": [
-            "CVE-2026-18654"
-          ],
-          "found_in": [
-            "sbom_1_45_26_rhlw_1.cdx.json"
-          ],
-          "applied": true
         }
       ]
     }

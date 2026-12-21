@@ -1,5 +1,5 @@
 {
-  "_format": "Compact form (2026-12-15), lossless against expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components, recommend entries and report rows give package + version instead of full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows carry status: \"applied\" when version == recommended (the installed build already carries those CVEs), otherwise \"recommended\". (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if any of its rows is \"recommended\", applied if all are \"applied\",     none if it has no rows; fixed_version = highest recommended; remediated_cves = distinct CVEs of its recommended rows when recommended rows exist, otherwise distinct CVEs of its applied rows when applied rows exist, otherwise []; unremediated_cves = its affected CVEs not in its recommended rows;     recommendations = its recommended rows per build (fixes = row CVEs, carries = every CVE that build carries, the same list as its recommend entry). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
+  "_format": "Compact form (2026-12-15), companion to expected-remediation.json: (1) severity counts list only non-zero buckets; total = their sum. (2) packages are keyed by base purl, then version; components and recommend entries use versions; report rows use full purls. (3) a missing list field (lw_fixed, upstream_fixed, absent_cves, remediated_cves, unremediated_cves, lightwell_remediation, vendor, upstream, assertions) means []. (4) recommend entries group CVE ids by status (\"Fixed\": [...]); each lists every CVE the recommended build carries. (5) report rows have status \"recommended\" and found_in lists SBOM filenames. Installed fixes appear as Applied in vulnerability views. The compact component field applied_fixes maps each Applied CVE to its first fixing advisory on the same base, including inherited fixes. An absent map means no applied fixes. (6) a package's SBOMs are the sboms whose components name it. The SBOM Packages tab for a component = packages[package][version].package_list. (7) CVSS: scores list score, version and severity per advisory; the vector is in that advisory's file (CVE record metrics[].cvssV*.vectorString, OSV severity[].score, CSAF scores[]).     selected points at the score every view uses ({advisory, version}; rule B: newest CVSS version, then highest score, over all upstream sources; the highest score of that version in that advisory). severity is its severity. Where one advisory has two scores of the same version the vector is kept on those entries. (8) remediation_report is the only report block. Per SBOM: addressable_packages = distinct package versions in rows whose found_in names the SBOM,     vulnerability_count = distinct CVEs in those rows. Per package version: status = recommended if it has rows, otherwise none; fixed_version = highest target among its report rows; remediated_cves = distinct CVEs of those rows; unremediated_cves = its affected CVEs not in those rows; recommendations = its rows per build (fixes = row CVEs, carries = every CVE that build carries). (9) vulnerabilities[cve].related_sboms = SBOMs where the CVE is affected or Applied. (10) cases: covers = versions the case is about (their expected values are the packages entries); assertions = rules the README states in prose.",
   "policy": "remediation-only",
   "advisories": [
     "advisories/CVE-2020-36518.cve.json",
@@ -1942,7 +1942,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-dd1828f1f23f1ae5",
         "vulnerabilities": ["CVE-2020-36518","CVE-2021-46877","CVE-2022-42004"],
-        "found_in": ["jackson-databind-2_11_3"]
+        "found_in": ["sbom_2_11_3.cdx.json"]
       },
       {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4",
@@ -1950,7 +1950,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-f50c19633c98b180",
         "vulnerabilities": ["CVE-2026-54514"],
-        "found_in": ["jackson-databind-2_13_4"]
+        "found_in": ["sbom_2_13_4.cdx.json"]
       },
       {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.1",
@@ -1958,7 +1958,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-bad5ca0773255e9e",
         "vulnerabilities": ["CVE-2026-50193","CVE-2026-54512","CVE-2026-54513","CVE-2026-54514"],
-        "found_in": ["jackson-databind-2_13_4_1"]
+        "found_in": ["sbom_2_13_4_1.cdx.json"]
       },
       {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2",
@@ -1966,7 +1966,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-bcaf0a0ae0978229",
         "vulnerabilities": ["CVE-2026-91776"],
-        "found_in": ["jackson-databind-2_13_4_2"]
+        "found_in": ["sbom_2_13_4_2.cdx.json"]
       },
       {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.17.3",
@@ -1974,7 +1974,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-09128b29f89dc8ed",
         "vulnerabilities": ["CVE-2026-19032","CVE-2026-54512","CVE-2026-54513","CVE-2026-54514","CVE-2026-54515","CVE-2026-59888","CVE-2026-77310","CVE-2026-83557"],
-        "found_in": ["jackson-databind-2_17_3"]
+        "found_in": ["sbom_2_17_3.cdx.json"]
       },
       {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.0",
@@ -1982,7 +1982,7 @@
         "status": "recommended",
         "advisory_id": "RHLW-2026-804d65df1a73952a",
         "vulnerabilities": ["CVE-2026-19032","CVE-2026-54513","CVE-2026-54514","CVE-2026-54515","CVE-2026-59888","CVE-2026-59889","CVE-2026-83557"],
-        "found_in": ["jackson-databind-2_18_0"]
+        "found_in": ["sbom_2_18_0.cdx.json"]
       }
     ]
   },

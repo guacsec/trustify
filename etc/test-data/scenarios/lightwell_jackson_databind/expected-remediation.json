@@ -813,6 +813,9 @@
     "sbom_2_13_4_2_rhlw_00004.cdx.json": {
       "jackson-databind-2_13_4_2_rhlw_00004": {
         "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2-rhlw-00004",
+        "applied_fixes": {
+          "CVE-2026-91776": "RHLW-2026-bcaf0a0ae0978229"
+        },
         "remediation_report": {
           "status": "none",
           "remediated_cves": [],
@@ -6511,8 +6514,8 @@
     },
     "remediation_report": {
       "impact_summary": {
-        "sboms_with_recommendations": 7,
-        "addressable_packages": 7
+        "sboms_with_recommendations": 6,
+        "addressable_packages": 6
       },
       "sboms": {
         "sbom_2_11_2.cdx.json": {
@@ -6536,8 +6539,8 @@
           "vulnerability_count": 1
         },
         "sbom_2_13_4_2_rhlw_00004.cdx.json": {
-          "addressable_packages": 1,
-          "vulnerability_count": 1
+          "addressable_packages": 0,
+          "vulnerability_count": 0
         },
         "sbom_2_17_3.cdx.json": {
           "addressable_packages": 1,
@@ -6601,18 +6604,6 @@
             "sbom_2_13_4_2.cdx.json"
           ],
           "applied": false
-        },
-        {
-          "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2-rhlw-00004",
-          "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2-rhlw-00004",
-          "advisory_id": "RHLW-2026-bcaf0a0ae0978229",
-          "vulnerabilities": [
-            "CVE-2026-91776"
-          ],
-          "found_in": [
-            "sbom_2_13_4_2_rhlw_00004.cdx.json"
-          ],
-          "applied": true
         },
         {
           "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.17.3",

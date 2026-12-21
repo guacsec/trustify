@@ -75,7 +75,7 @@ Version ordering for `pypi/awscli` (PEP 440): `1.42.46` < `1.42.47` < `1.42.47+r
 | `sbom_1_45_5.cdx.json` | `awscli-1_45_5` | `pkg:pypi/awscli@1.45.5` | `1.45` base: CVE-2026-13769 fixed upstream; `1.45.5+rhlw.1` fixes CVE-2026-18654 |
 | `sbom_1_45_26.cdx.json` | `awscli-1_45_26` | `pkg:pypi/awscli@1.45.26` | Last `1.45` base: `1.45.26+rhlw.1` fixes CVE-2026-18654 |
 | `sbom_1_45_27.cdx.json` | `awscli-1_45_27` | `pkg:pypi/awscli@1.45.27` | Above the last base, below the upstream fix `1.45.28`: Not a base: status and fixes from upstream only, no Lightwell build |
-| `sbom_1_45_26_rhlw_1.cdx.json` | `awscli-1_45_26_rhlw_1` | `pkg:pypi/awscli@1.45.26+rhlw.1` | The build: CVE-2026-18654 Applied, report `applied` |
+| `sbom_1_45_26_rhlw_1.cdx.json` | `awscli-1_45_26_rhlw_1` | `pkg:pypi/awscli@1.45.26+rhlw.1` | The build: CVE-2026-18654 Applied, report `none` |
 
 ## Expected — per component
 
@@ -174,7 +174,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 
 ### Remediation report (all SBOMs selected)
 
-Impact summary: **4** SBOMs with recommendations, **4** addressable packages. Each CVE sits under the lowest build that fixes it, so one installed version can have several rows. Already-applied builds contribute no rows.
+Impact summary: **4** SBOMs with recommendations, **4** addressable packages. Each affected CVE with a Lightwell fix sits under the lowest eligible build, so one installed version can have several rows. Applied fixes contribute no rows; a newer build can still address a remaining CVE.
 
 | SBOM | Addressable packages | Vulnerabilities |
 |---|---|---|
