@@ -117,6 +117,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: ${{ matrix.target }}-${{ matrix.edition }}
+          # Native attribution needs compiler records from the same build.
+          cache-targets: ${{ matrix.target != 'x86_64-unknown-linux-gnu' }}
 
       - name: Export GitHub Actions cache environment variables for vcpkg
         uses: actions/github-script@v9
@@ -191,7 +193,21 @@ jobs:
             OPTS="$OPTS --target=${{ matrix.target }}"
           fi
 
-          ${CMD} build ${OPTS}
+          if [[ "${{ matrix.target }}" == x86_64-unknown-linux-gnu ]]; then
+            evidence="$RUNNER_TEMP/trustd-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            mkdir "$evidence"
+            export TRUSTD_LINK_MAP_V1="$evidence/trustd.map"
+            export TRUSTD_COMPILE_RECORDER="$PWD/tools/sbom/native_inventory.py"
+            export CC_x86_64_unknown_linux_gnu="$evidence/cc"
+            cat > "$CC_x86_64_unknown_linux_gnu" <<'SH'
+          #!/bin/sh
+          exec python3 "$TRUSTD_COMPILE_RECORDER" --record-cc /usr/bin/cc "$@"
+          SH
+            chmod +x "$CC_x86_64_unknown_linux_gnu"
+            ${CMD} build ${OPTS} --message-format=json-render-diagnostics > "$evidence/cargo.jsonl"
+          else
+            ${CMD} build ${OPTS}
+          fi
 
       - name: Install cargo-cyclonedx
         shell: bash
@@ -207,6 +223,36 @@ jobs:
 
           mv trustd/trustd_bin.cdx.json "upload/trustd${{ matrix.edition }}-${{ inputs.version }}-${{ matrix.target }}.cdx.json"
           mv xtask/xtask_bin.cdx.json "upload/xtask${{ matrix.edition }}-${{ inputs.version }}-${{ matrix.target }}.cdx.json"
+
+      - name: Enrich trustd SBOM with linked native libraries
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          EDITION_SUFFIX: ${{ matrix.edition }}
+        run: |
+          evidence="$RUNNER_TEMP/trustd-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          binary="target/$TARGET/release/trustd"
+          revision=$(git rev-parse HEAD)
+          edition=standard
+          features=(--feature trustify-ui --feature ui-console)
+          if [[ "$EDITION_SUFFIX" == -pm ]]; then
+            edition=pm
+            features+=(--feature bundled --feature garage-door --feature pm)
+          fi
+
+          python3 tools/sbom/native_inventory.py --binary "$binary" --map "$evidence/trustd.map" \
+            --cargo-messages "$evidence/cargo.jsonl" --lock Cargo.lock \
+            --registry "${CARGO_HOME:-$HOME/.cargo}/registry" --revision "$revision" \
+            --edition "$edition" --output "$evidence/inventory.json"
+
+          args=(--inventory "$evidence/inventory.json" --binary "$binary" --revision "$revision"
+                --target "$TARGET" --edition "$edition" "${features[@]}")
+          python3 tools/sbom/enrich.py "${args[@]}" --cyclonedx "upload/$dirname.cdx.json" \
+            --output "$evidence/trustd.cdx.json"
+          python3 tools/sbom/enrich.py "${args[@]}" --spdx \
+            --source-date-epoch "$(git show -s --format=%ct HEAD)" --output "upload/$dirname.spdx.json"
+          mv "$evidence/trustd.cdx.json" "upload/$dirname.cdx.json"
 
       - name: Move binary
         shell: bash

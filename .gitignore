@@ -26,3 +26,4 @@ AGENTS.md
 /.codegraph
 /.rtk
 /opencode.json
+__pycache__/

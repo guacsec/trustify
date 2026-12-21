@@ -23,6 +23,19 @@ We also don't publish to crates.io, only release a tag, binary artifacts and con
 
 For `1.0.0` and beyond, this should work differently. Maybe even before. However, there are no plans for that yet.
 
+## Native SBOMs for Linux x86-64
+
+Standalone Linux x86-64 `trustd` and `trustd-pm` releases keep their existing
+CycloneDX 1.5 filenames and publish a supplemental `.spdx.json` alongside them.
+The SBOMs identify bundled native libraries from the actual release link.
+The build fails before uploading its artifacts if required evidence is missing
+or a retained native input cannot be attributed. The embedded `-pm` PostgreSQL
+payload is separate from this linked-library inventory.
+
+Other targets, `xtask`, and Konflux image SBOMs are unchanged. Product builds
+must capture their own evidence rather than reuse an upstream release SBOM.
+See the [native SBOM tooling](tools/sbom/README.md) for scope and limitations.
+
 ## Performing the release
 
 ### 1. Prepare release (automated)
