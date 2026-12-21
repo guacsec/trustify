@@ -123,3 +123,50 @@ async fn read_json<T: serde::de::DeserializeOwned>(
         .with_context(|| format!("read {path}"))?;
     serde_json::from_slice(&bytes).with_context(|| format!("decode {path}"))
 }
+
+#[tokio::test]
+async fn ordinary_recommendations_cover_all_fixes_on_the_highest_build() -> anyhow::Result<()> {
+    for scenario in SCENARIO_REGISTRY {
+        let (_, detailed) = load_scenario(scenario).await?;
+        let compact: serde_json::Value = read_json(scenario, "expected-remediation.json").await?;
+        for (base, versions) in detailed.packages {
+            for (version, package) in versions {
+                // lw_fixed is ordered lowest first. An already applied build with
+                // no outstanding Lightwell fix has no upgrade to select here.
+                let Some(highest) = package
+                    .vulnerabilities
+                    .values()
+                    .find(|v| v.lw_fixed.len() > 1)
+                    .and_then(|v| v.lw_fixed.last())
+                else {
+                    continue;
+                };
+                let input = format!("{base}@{version}");
+                let [target] = package.recommend.as_slice() else {
+                    anyhow::bail!("{input}: expected exactly one ordinary recommendation");
+                };
+                assert_eq!(&target.version, highest, "{input}");
+                for (cve, v) in &package.vulnerabilities {
+                    if !v.lw_fixed.is_empty() {
+                        assert_eq!(v.lw_fixed.last(), Some(highest), "{input}: {cve}");
+                        assert!(target.fixed.contains(cve), "{input}: {cve}");
+                    }
+                }
+                let fixed: Vec<_> = target
+                    .fixed
+                    .iter()
+                    .map(|id| serde_json::json!({"id": id, "status": "Fixed"}))
+                    .collect();
+                assert_eq!(
+                    compact["pages"]["recommend"][&input],
+                    serde_json::json!([{
+                        "package": format!("{base}@{highest}"),
+                        "vulnerabilities": fixed,
+                    }]),
+                    "{input}"
+                );
+            }
+        }
+    }
+    Ok(())
+}

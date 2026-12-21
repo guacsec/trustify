@@ -131,13 +131,13 @@
   "sboms": {
     "sbom_1_5_8.cdx.json": {
       "sbom_list": {
-        "medium": 2,
-        "low": 2
+        "medium": 1,
+        "low": 3
       },
       "vulnerabilities_tab": {
         "donut": {
-          "medium": 2,
-          "low": 2
+          "medium": 1,
+          "low": 3
         },
         "rows": [
           {
@@ -182,8 +182,8 @@
           },
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "version": "4.0",
             "from": "CVE-2026-10532",
             "sources": [
@@ -229,13 +229,13 @@
     },
     "sbom_1_5_9.cdx.json": {
       "sbom_list": {
-        "medium": 2,
-        "low": 2
+        "medium": 1,
+        "low": 3
       },
       "vulnerabilities_tab": {
         "donut": {
-          "medium": 2,
-          "low": 2
+          "medium": 1,
+          "low": 3
         },
         "rows": [
           {
@@ -292,8 +292,8 @@
           },
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "version": "4.0",
             "from": "CVE-2026-10532",
             "sources": [
@@ -382,19 +382,19 @@
     },
     "sbom_1_5_16.cdx.json": {
       "sbom_list": {
-        "medium": 1,
-        "low": 1
+        "medium": 0,
+        "low": 2
       },
       "vulnerabilities_tab": {
         "donut": {
-          "medium": 1,
-          "low": 1
+          "medium": 0,
+          "low": 2
         },
         "rows": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "version": "4.0",
             "from": "CVE-2026-10532",
             "sources": [
@@ -483,19 +483,19 @@
     },
     "sbom_1_5_18.cdx.json": {
       "sbom_list": {
-        "medium": 1,
-        "low": 1
+        "medium": 0,
+        "low": 2
       },
       "vulnerabilities_tab": {
         "donut": {
-          "medium": 1,
-          "low": 1
+          "medium": 0,
+          "low": 2
         },
         "rows": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "version": "4.0",
             "from": "CVE-2026-10532",
             "sources": [
@@ -547,17 +547,19 @@
     },
     "sbom_1_5_18_rhlw_00003.cdx.json": {
       "sbom_list": {
-        "medium": 1
+        "medium": 0,
+        "low": 1
       },
       "vulnerabilities_tab": {
         "donut": {
-          "medium": 1
+          "medium": 0,
+          "low": 1
         },
         "rows": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "version": "4.0",
             "from": "CVE-2026-10532",
             "sources": [
@@ -584,19 +586,19 @@
     },
     "sbom_1_5_19.cdx.json": {
       "sbom_list": {
-        "medium": 1,
-        "low": 1
+        "medium": 0,
+        "low": 2
       },
       "vulnerabilities_tab": {
         "donut": {
-          "medium": 1,
-          "low": 1
+          "medium": 0,
+          "low": 2
         },
         "rows": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "version": "4.0",
             "from": "CVE-2026-10532",
             "sources": [
@@ -675,8 +677,8 @@
         },
         "package_list": {
           "vulnerabilities": {
-            "medium": 2,
-            "low": 2
+            "medium": 1,
+            "low": 3
           },
           "remediations": 4
         },
@@ -701,8 +703,8 @@
           },
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "upstream": [
               "1.5.34"
             ]
@@ -759,8 +761,8 @@
         },
         "package_list": {
           "vulnerabilities": {
-            "medium": 2,
-            "low": 2
+            "medium": 1,
+            "low": 3
           },
           "remediations": 4
         },
@@ -791,8 +793,8 @@
           },
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "vendor": [
               "1.5.9.rhlw-00031"
             ],
@@ -898,16 +900,16 @@
         },
         "package_list": {
           "vulnerabilities": {
-            "medium": 1,
-            "low": 1
+            "medium": 0,
+            "low": 2
           },
           "remediations": 2
         },
         "package_details": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "vendor": [
               "1.5.16.rhlw-00002"
             ],
@@ -1009,16 +1011,16 @@
         },
         "package_list": {
           "vulnerabilities": {
-            "medium": 1,
-            "low": 1
+            "medium": 0,
+            "low": 2
           },
           "remediations": 2
         },
         "package_details": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "upstream": [
               "1.5.34"
             ]
@@ -1068,15 +1070,16 @@
         },
         "package_list": {
           "vulnerabilities": {
-            "medium": 1
+            "medium": 0,
+            "low": 1
           },
           "remediations": 1
         },
         "package_details": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "upstream": [
               "1.5.34"
             ]
@@ -1117,16 +1120,16 @@
         },
         "package_list": {
           "vulnerabilities": {
-            "medium": 1,
-            "low": 1
+            "medium": 0,
+            "low": 2
           },
           "remediations": 2
         },
         "package_details": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "upstream": [
               "1.5.34"
             ]
@@ -1280,21 +1283,21 @@
         "by_advisory": {
           "CVE-2026-10532": [
             {
-              "score": 6.3,
+              "score": 2.9,
               "version": "4.0",
-              "severity": "medium"
+              "severity": "low"
             }
           ],
           "GHSA-jhq6-gfmj-v8fx": [
             {
-              "score": 6.3,
+              "score": 2.9,
               "version": "4.0",
-              "severity": "medium"
+              "severity": "low"
             }
           ]
         }
       },
-      "severity": "medium",
+      "severity": "low",
       "related_advisories": {
         "upstream": [
           {

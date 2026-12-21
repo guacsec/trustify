@@ -9,10 +9,12 @@ Expected results follow the decisions export of 2026-12-14 (`tools/lightwell-dec
 - **Lightwell never marks a package affected.** RHLW advisories only offer remediations. Affected / not affected comes from upstream records, matched the way Trustify's loaders do: OSV/GHSA by purl; a CVE record by `packageURL`, or by a Maven `collectionURL` with a `group:artifact` `packageName`. A CVE record that names only a product affects no package.
 - **Lightwell matches on the base only:** an installed version is on a base when it equals the advisory's `backport_base_version` string, or when it is a build an advisory publishes for that base (mapped back to its base, never matched by range). Every other version, including `X.redhat-N` rebuilds, gets nothing from Lightwell.
 - **What an installed build carries:** if a live advisory publishes it as `remediated_version`, the CVEs of every live advisory on its base whose build is at or below it, ordered by rhlw number; those CVEs are `fixed` (Applied). A build number no live advisory publishes (withdrawn or skipped) carries nothing and is treated as a plain version.
+- **Upstream fixes** require structured evidence for the package and CVE. Never infer a next patch from `lessThanOrEqual` or extract versions from prose. A finding with a vendor fix still counts as remediable.
 - **What is offered:** for each affected CVE, every active build on the same base (and flavour) above the installed version that carries it (`lw_fixed`, lowest first). Any one of them resolves the finding, so a package with several fixing builds still counts as one package with a remediation. This applies to the base and to an installed build alike: an installed build is offered the higher builds for the CVEs it does not carry.
+- **Ordinary recommendation** (`POST /api/v3/purl/recommend`): the light blue chip shows the highest eligible build carrying all applicable fixes. `3.8.3` → `3.8.3.rhlw-00015` (8 Fixed CVEs). Already applied fixes remain applied.
 - **Remediation report:** each CVE sits under the lowest build that fixes it (the first `lw_fixed` entry), so the report lists each such build with the CVEs it is the lowest fix for.
-- **Withdrawn advisories are ignored:** no base, no build, no CVE credit, and not listed under Related Advisories.
-- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` as Trustify does (`cvss-rs`, CVSS 4.0 base metrics only; Trustify ignores CSAF `cvss_v4`). Lightwell never supplies a severity.
+- **Withdrawn advisories remain visible** under Related Advisories for the CVEs they explicitly name, just like withdrawn GHSA records. They establish no base or build and provide no fix credit or recommendation.
+- **One severity per CVE in every view:** across all upstream sources (CVE record, OSV/GHSA, CSAF v2/v3) the newest CVSS version wins, then the highest score within it; a CVE with no score anywhere is `unknown`. Scores are computed from the vectors in the upstream OSV/GHSA `severity`, CVE record `metrics` and CSAF `scores` using `cvss-rs` (CVSS 4.0 includes Exploit Maturity per [TC-5626](https://github.com/guacsec/trustify/pull/2569); excluding CSAF `cvss_v4`). Lightwell never supplies a severity.
 
 ## Data
 
@@ -22,7 +24,7 @@ Lightwell advisories (remediation only):
 
 | Advisory | base | remediated_version | CVEs | withdrawn |
 |---|---|---|---|---|
-| `RHLW-2026-94bfc0f50bbf8711` | `3.4.14` | `3.4.14.rhlw-00001` | CVE-2023-44981 | **2026-12-01** (ignored) |
+| `RHLW-2026-94bfc0f50bbf8711` | `3.4.14` | `3.4.14.rhlw-00001` | CVE-2023-44981 | **2026-12-01** (reference only) |
 | `RHLW-2026-27cc0b801a76f59b` | `3.5.7` | `3.5.7.rhlw-00001` | CVE-2023-44981 | — |
 | `RHLW-2026-ee4b4a9ccfe02127` | `3.5.8` | `3.5.8.rhlw-00001` | CVE-2023-44981 | — |
 | `RHLW-2026-1716354e811dcc0a` | `3.5.9` | `3.5.9.rhlw-00001` | CVE-2023-44981 | — |
@@ -41,11 +43,11 @@ Upstream advisories (decide affected / not affected):
 | CVE-2025-58457 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.4)` | `3.9.4` | `advisories/CVE-2025-58457.cve.json`, `advisories/GHSA-2hmj-97jw-28jh.json` |
 | CVE-2026-24281 | `maven/org.apache.zookeeper/zookeeper` | `[3.8.0, 3.8.6)`, `[3.9.0, 3.9.5)`, `[3.9.0, 3.9.4]`, `[3.8.0, 3.8.5]` | `3.8.6`, `3.9.5` | `advisories/CVE-2026-24281.cve.json`, `advisories/GHSA-7xrh-hqfc-g7qr.json` |
 | CVE-2026-24308 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5)`, `[3.8.0, 3.8.6)`, `[3.9.0, 3.9.4]`, `[3.8.0, 3.8.5]` | `3.8.6`, `3.9.5` | `advisories/CVE-2026-24308.cve.json`, `advisories/GHSA-crhr-qqj8-rpxc.json` |
-| CVE-2026-59739 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | `3.8.7`, `3.9.6` | `advisories/CVE-2026-59739.cve.json` |
-| CVE-2026-59969 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | `3.8.7`, `3.9.6` | `advisories/CVE-2026-59969.cve.json` |
-| CVE-2026-79993 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | `3.8.7`, `3.9.6` | `advisories/CVE-2026-79993.cve.json` |
-| CVE-2026-84439 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | `3.8.7`, `3.9.6` | `advisories/CVE-2026-84439.cve.json` |
-| CVE-2026-84501 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | `3.8.7`, `3.9.6` | `advisories/CVE-2026-84501.cve.json` |
+| CVE-2026-59739 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | — | `advisories/CVE-2026-59739.cve.json` |
+| CVE-2026-59969 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | — | `advisories/CVE-2026-59969.cve.json` |
+| CVE-2026-79993 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | — | `advisories/CVE-2026-79993.cve.json` |
+| CVE-2026-84439 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | — | `advisories/CVE-2026-84439.cve.json` |
+| CVE-2026-84501 | `maven/org.apache.zookeeper/zookeeper` | `[3.9.0, 3.9.5]`, `[3.8.0, 3.8.6]` | — | `advisories/CVE-2026-84501.cve.json` |
 
 CVSS scores as Trustify stores them (computed from the vector; CSAF CVSS 4.0 is not ingested; RHLW scores are filed under the RHLW id). `base_score` is the CVE record's newest-version, highest score.
 
@@ -91,11 +93,11 @@ Version ordering for `maven/org.apache.zookeeper/zookeeper` (Maven): `3.4.14` < 
 | `3.5.9` | `3.5.9` | `3.5.9.rhlw-00001` fixes CVE-2023-44981 (`recommended`) | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `affected` → `lw_fixed: [3.5.9.rhlw-00001]` + `upstream_fixed: [3.7.2, 3.8.3, 3.9.1]`</li><li>`CVE-2024-23944` `fixed` (Not affected (upstream))</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24308` `fixed` (Not affected (upstream))</li><li>`CVE-2026-59739` `fixed` (Not affected (upstream))</li><li>`CVE-2026-59969` `fixed` (Not affected (upstream))</li><li>`CVE-2026-79993` `fixed` (Not affected (upstream))</li><li>`CVE-2026-84439` `fixed` (Not affected (upstream))</li><li>`CVE-2026-84501` `fixed` (Not affected (upstream))</li></ul> |
 | `3.5.9.rhlw-00001` | `3.5.9` | `none` | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Applied)</li><li>`CVE-2024-23944` `fixed` (Not affected (upstream))</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24308` `fixed` (Not affected (upstream))</li><li>`CVE-2026-59739` `fixed` (Not affected (upstream))</li><li>`CVE-2026-59969` `fixed` (Not affected (upstream))</li><li>`CVE-2026-79993` `fixed` (Not affected (upstream))</li><li>`CVE-2026-84439` `fixed` (Not affected (upstream))</li><li>`CVE-2026-84501` `fixed` (Not affected (upstream))</li></ul> |
 | `3.7.2` | — | `none` | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.4, 3.9.2]`</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24308` `fixed` (Not affected (upstream))</li><li>`CVE-2026-59739` `fixed` (Not affected (upstream))</li><li>`CVE-2026-59969` `fixed` (Not affected (upstream))</li><li>`CVE-2026-79993` `fixed` (Not affected (upstream))</li><li>`CVE-2026-84439` `fixed` (Not affected (upstream))</li><li>`CVE-2026-84501` `fixed` (Not affected (upstream))</li></ul> |
-| `3.8.3` | `3.8.3` | `3.8.3.rhlw-00003` fixes CVE-2026-24281<br>`3.8.3.rhlw-00015` fixes CVE-2024-23944, CVE-2026-24308, CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501 (`recommended`) | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.4, 3.9.2]`</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `affected` → `lw_fixed: [3.8.3.rhlw-00003, 3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-24308` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-59739` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li></ul> |
-| `3.8.3.rhlw-00003` | `3.8.3` | `3.8.3.rhlw-00015` fixes CVE-2024-23944, CVE-2026-24308, CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501 (`recommended`) | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.4, 3.9.2]`</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `fixed` (Applied)</li><li>`CVE-2026-24308` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-59739` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.7, 3.9.6]`</li></ul> |
+| `3.8.3` | `3.8.3` | `3.8.3.rhlw-00003` fixes CVE-2026-24281<br>`3.8.3.rhlw-00015` fixes CVE-2024-23944, CVE-2026-24308, CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501 (`recommended`) | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.4, 3.9.2]`</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `affected` → `lw_fixed: [3.8.3.rhlw-00003, 3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-24308` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-59739` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li></ul> |
+| `3.8.3.rhlw-00003` | `3.8.3` | `3.8.3.rhlw-00015` fixes CVE-2024-23944, CVE-2026-24308, CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501 (`recommended`) | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.4, 3.9.2]`</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `fixed` (Applied)</li><li>`CVE-2026-24308` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-59739` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: [3.8.3.rhlw-00015]` + `upstream_fixed: []`</li></ul> |
 | `3.8.3.rhlw-00015` | `3.8.3` | `none` | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `fixed` (Applied)</li><li>`CVE-2024-51504` `fixed` (Not affected (upstream))</li><li>`CVE-2025-58457` `fixed` (Not affected (upstream))</li><li>`CVE-2026-24281` `fixed` (Applied)</li><li>`CVE-2026-24308` `fixed` (Applied)</li><li>`CVE-2026-59739` `fixed` (Applied)</li><li>`CVE-2026-59969` `fixed` (Applied)</li><li>`CVE-2026-79993` `fixed` (Applied)</li><li>`CVE-2026-84439` `fixed` (Applied)</li><li>`CVE-2026-84501` `fixed` (Applied)</li></ul> |
-| `3.9.2` | — | `none` | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `fixed` (Fixed (upstream))</li><li>`CVE-2024-51504` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.3]`</li><li>`CVE-2025-58457` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.4]`</li><li>`CVE-2026-24281` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-24308` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-59739` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.7, 3.9.6]`</li></ul> |
-| `3.9.5` | `3.9.5` | `3.9.5.rhlw-00008` fixes CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501 (`recommended`) | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `fixed` (Fixed (upstream))</li><li>`CVE-2024-51504` `fixed` (Fixed (upstream))</li><li>`CVE-2025-58457` `fixed` (Fixed (upstream))</li><li>`CVE-2026-24281` `fixed` (Fixed (upstream))</li><li>`CVE-2026-24308` `fixed` (Fixed (upstream))</li><li>`CVE-2026-59739` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: [3.8.7, 3.9.6]`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: [3.8.7, 3.9.6]`</li></ul> |
+| `3.9.2` | — | `none` | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `fixed` (Fixed (upstream))</li><li>`CVE-2024-51504` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.3]`</li><li>`CVE-2025-58457` `affected` → `lw_fixed: []` + `upstream_fixed: [3.9.4]`</li><li>`CVE-2026-24281` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-24308` `affected` → `lw_fixed: []` + `upstream_fixed: [3.8.6, 3.9.5]`</li><li>`CVE-2026-59739` `affected` → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: []` + `upstream_fixed: []`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: []` + `upstream_fixed: []`</li></ul> |
+| `3.9.5` | `3.9.5` | `3.9.5.rhlw-00008` fixes CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501 (`recommended`) | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `fixed` (Fixed (upstream))</li><li>`CVE-2024-51504` `fixed` (Fixed (upstream))</li><li>`CVE-2025-58457` `fixed` (Fixed (upstream))</li><li>`CVE-2026-24281` `fixed` (Fixed (upstream))</li><li>`CVE-2026-24308` `fixed` (Fixed (upstream))</li><li>`CVE-2026-59739` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: []`</li><li>`CVE-2026-59969` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: []`</li><li>`CVE-2026-79993` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: []`</li><li>`CVE-2026-84439` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: []`</li><li>`CVE-2026-84501` `affected` → `lw_fixed: [3.9.5.rhlw-00008]` + `upstream_fixed: []`</li></ul> |
 | `3.9.5.rhlw-00008` | `3.9.5` | `none` | <ul><li>`CVE-2019-0201` `fixed` (Fixed (upstream))</li><li>`CVE-2023-44981` `fixed` (Fixed (upstream))</li><li>`CVE-2024-23944` `fixed` (Fixed (upstream))</li><li>`CVE-2024-51504` `fixed` (Fixed (upstream))</li><li>`CVE-2025-58457` `fixed` (Fixed (upstream))</li><li>`CVE-2026-24281` `fixed` (Fixed (upstream))</li><li>`CVE-2026-24308` `fixed` (Fixed (upstream))</li><li>`CVE-2026-59739` `fixed` (Applied)</li><li>`CVE-2026-59969` `fixed` (Applied)</li><li>`CVE-2026-79993` `fixed` (Applied)</li><li>`CVE-2026-84439` `fixed` (Applied)</li><li>`CVE-2026-84501` `fixed` (Applied)</li></ul> |
 
 ## Expected — UI pages
@@ -134,7 +136,7 @@ Full values are under `pages` in `expected-remediation.json`.
 | `sbom_3_8_3.cdx.json` | `3.8.3` | 8 (5 high, 3 medium) | 8 |
 | `sbom_3_8_3_rhlw_00003.cdx.json` | `3.8.3.rhlw-00003` | 7 (4 high, 3 medium) | 7 |
 | `sbom_3_8_3_rhlw_00015.cdx.json` | `3.8.3.rhlw-00015` | 0 (0) | 0 |
-| `sbom_3_9_2.cdx.json` | `3.9.2` | 9 (6 high, 3 medium) | 9 |
+| `sbom_3_9_2.cdx.json` | `3.9.2` | 9 (6 high, 3 medium) | 4 |
 | `sbom_3_9_5.cdx.json` | `3.9.5` | 5 (3 high, 2 medium) | 5 |
 | `sbom_3_9_5_rhlw_00008.cdx.json` | `3.9.5.rhlw-00008` | 0 (0) | 0 |
 
@@ -152,33 +154,33 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 | `sbom_3_8_3.cdx.json` | 8 (5 high, 3 medium) | CVE-2024-23944 | 5.3 medium (3.1, CVE-2024-23944) | CVE-2024-23944, GHSA-r978-9m6m-6gm6 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream `3.8.4`, `3.9.2` |
 |  |  | CVE-2026-24281 | 7.4 high (3.1, CVE-2026-24281) | CVE-2026-24281, GHSA-7xrh-hqfc-g7qr | RHLW-2026-67695bc80de4b2e2 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00003`, `3.8.3.rhlw-00015`, upstream `3.8.6`, `3.9.5` |
 |  |  | CVE-2026-24308 | 8.7 high (4.0, GHSA-crhr-qqj8-rpxc) | CVE-2026-24308, GHSA-crhr-qqj8-rpxc | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream `3.8.6`, `3.9.5` |
-|  |  | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
+|  |  | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3`: vendor `3.8.3.rhlw-00015`, upstream — |
 | `sbom_3_8_3_rhlw_00003.cdx.json` | 7 (4 high, 3 medium) | CVE-2024-23944 | 5.3 medium (3.1, CVE-2024-23944) | GHSA-r978-9m6m-6gm6 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream `3.8.4`, `3.9.2` |
 |  |  | CVE-2026-24308 | 8.7 high (4.0, GHSA-crhr-qqj8-rpxc) | CVE-2026-24308, GHSA-crhr-qqj8-rpxc | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream `3.8.6`, `3.9.5` |
-|  |  | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream `3.8.7`, `3.9.6` |
+|  |  | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream — |
+|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | RHLW-2026-19f4511248f79d69 | 1 | 1 | `3.8.3.rhlw-00003`: vendor `3.8.3.rhlw-00015`, upstream — |
 | `sbom_3_8_3_rhlw_00015.cdx.json` | 0 | — | | | | | | |
 | `sbom_3_9_2.cdx.json` | 9 (6 high, 3 medium) | CVE-2024-51504 | 8.8 high (4.0, GHSA-g93m-8x6h-g5gv) | CVE-2024-51504, GHSA-g93m-8x6h-g5gv | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.9.3` |
 |  |  | CVE-2025-58457 | 4.3 medium (3.1, CVE-2025-58457) | CVE-2025-58457, GHSA-2hmj-97jw-28jh | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.9.4` |
 |  |  | CVE-2026-24281 | 7.4 high (3.1, CVE-2026-24281) | CVE-2026-24281, GHSA-7xrh-hqfc-g7qr | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.8.6`, `3.9.5` |
 |  |  | CVE-2026-24308 | 8.7 high (4.0, GHSA-crhr-qqj8-rpxc) | CVE-2026-24308, GHSA-crhr-qqj8-rpxc | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.8.6`, `3.9.5` |
-|  |  | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | — | 1 | 1 | `3.9.2`: vendor —, upstream `3.8.7`, `3.9.6` |
-| `sbom_3_9_5.cdx.json` | 5 (3 high, 2 medium) | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream `3.8.7`, `3.9.6` |
-|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream `3.8.7`, `3.9.6` |
+|  |  | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | — | 1 | 0 | `3.9.2`: vendor —, upstream — |
+|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | — | 1 | 0 | `3.9.2`: vendor —, upstream — |
+|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | — | 1 | 0 | `3.9.2`: vendor —, upstream — |
+|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | — | 1 | 0 | `3.9.2`: vendor —, upstream — |
+|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | — | 1 | 0 | `3.9.2`: vendor —, upstream — |
+| `sbom_3_9_5.cdx.json` | 5 (3 high, 2 medium) | CVE-2026-59739 | 7.5 high (3.1, CVE-2026-59739) | CVE-2026-59739 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream — |
+|  |  | CVE-2026-59969 | 7.5 high (3.1, CVE-2026-59969) | CVE-2026-59969 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream — |
+|  |  | CVE-2026-79993 | 7.5 high (3.1, CVE-2026-79993) | CVE-2026-79993 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream — |
+|  |  | CVE-2026-84439 | 5.3 medium (3.1, CVE-2026-84439) | CVE-2026-84439 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream — |
+|  |  | CVE-2026-84501 | 5.3 medium (3.1, CVE-2026-84501) | CVE-2026-84501 | RHLW-2026-29290bdc0b7d8664 | 1 | 1 | `3.9.5`: vendor `3.9.5.rhlw-00008`, upstream — |
 | `sbom_3_9_5_rhlw_00008.cdx.json` | 0 | — | | | | | | |
 
 ### Package list
@@ -193,7 +195,7 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.8.3` | 8 (5 high, 3 medium) | 8 |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003` | 7 (4 high, 3 medium) | 7 |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00015` | 0 (0) | 0 |
-| `pkg:maven/org.apache.zookeeper/zookeeper@3.9.2` | 9 (6 high, 3 medium) | 9 |
+| `pkg:maven/org.apache.zookeeper/zookeeper@3.9.2` | 9 (6 high, 3 medium) | 4 |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.9.5` | 5 (3 high, 2 medium) | 5 |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.9.5.rhlw-00008` | 0 (0) | 0 |
 
@@ -209,41 +211,41 @@ Donut = the SBOM's total. One row per affected CVE: Sources are the upstream adv
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.8.3` | CVE-2024-23944 | 5.3 medium | `3.8.3.rhlw-00015` | `3.8.4`, `3.9.2` |
 |  | CVE-2026-24281 | 7.4 high | `3.8.3.rhlw-00003`, `3.8.3.rhlw-00015` | `3.8.6`, `3.9.5` |
 |  | CVE-2026-24308 | 8.7 high | `3.8.3.rhlw-00015` | `3.8.6`, `3.9.5` |
-|  | CVE-2026-59739 | 7.5 high | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-59969 | 7.5 high | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-79993 | 7.5 high | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84439 | 5.3 medium | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84501 | 5.3 medium | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
+|  | CVE-2026-59739 | 7.5 high | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-59969 | 7.5 high | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-79993 | 7.5 high | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-84439 | 5.3 medium | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-84501 | 5.3 medium | `3.8.3.rhlw-00015` | — |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00003` | CVE-2024-23944 | 5.3 medium | `3.8.3.rhlw-00015` | `3.8.4`, `3.9.2` |
 |  | CVE-2026-24308 | 8.7 high | `3.8.3.rhlw-00015` | `3.8.6`, `3.9.5` |
-|  | CVE-2026-59739 | 7.5 high | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-59969 | 7.5 high | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-79993 | 7.5 high | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84439 | 5.3 medium | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84501 | 5.3 medium | `3.8.3.rhlw-00015` | `3.8.7`, `3.9.6` |
+|  | CVE-2026-59739 | 7.5 high | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-59969 | 7.5 high | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-79993 | 7.5 high | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-84439 | 5.3 medium | `3.8.3.rhlw-00015` | — |
+|  | CVE-2026-84501 | 5.3 medium | `3.8.3.rhlw-00015` | — |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.8.3.rhlw-00015` | none affected | | | |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.9.2` | CVE-2024-51504 | 8.8 high | — | `3.9.3` |
 |  | CVE-2025-58457 | 4.3 medium | — | `3.9.4` |
 |  | CVE-2026-24281 | 7.4 high | — | `3.8.6`, `3.9.5` |
 |  | CVE-2026-24308 | 8.7 high | — | `3.8.6`, `3.9.5` |
-|  | CVE-2026-59739 | 7.5 high | — | `3.8.7`, `3.9.6` |
-|  | CVE-2026-59969 | 7.5 high | — | `3.8.7`, `3.9.6` |
-|  | CVE-2026-79993 | 7.5 high | — | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84439 | 5.3 medium | — | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84501 | 5.3 medium | — | `3.8.7`, `3.9.6` |
-| `pkg:maven/org.apache.zookeeper/zookeeper@3.9.5` | CVE-2026-59739 | 7.5 high | `3.9.5.rhlw-00008` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-59969 | 7.5 high | `3.9.5.rhlw-00008` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-79993 | 7.5 high | `3.9.5.rhlw-00008` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84439 | 5.3 medium | `3.9.5.rhlw-00008` | `3.8.7`, `3.9.6` |
-|  | CVE-2026-84501 | 5.3 medium | `3.9.5.rhlw-00008` | `3.8.7`, `3.9.6` |
+|  | CVE-2026-59739 | 7.5 high | — | — |
+|  | CVE-2026-59969 | 7.5 high | — | — |
+|  | CVE-2026-79993 | 7.5 high | — | — |
+|  | CVE-2026-84439 | 5.3 medium | — | — |
+|  | CVE-2026-84501 | 5.3 medium | — | — |
+| `pkg:maven/org.apache.zookeeper/zookeeper@3.9.5` | CVE-2026-59739 | 7.5 high | `3.9.5.rhlw-00008` | — |
+|  | CVE-2026-59969 | 7.5 high | `3.9.5.rhlw-00008` | — |
+|  | CVE-2026-79993 | 7.5 high | `3.9.5.rhlw-00008` | — |
+|  | CVE-2026-84439 | 5.3 medium | `3.9.5.rhlw-00008` | — |
+|  | CVE-2026-84501 | 5.3 medium | `3.9.5.rhlw-00008` | — |
 | `pkg:maven/org.apache.zookeeper/zookeeper@3.9.5.rhlw-00008` | none affected | | | |
 
 ### Vulnerability details
 
-| CVE | Severity | Related advisories (upstream) | Related advisories (Lightwell remediation) | Related SBOMs |
+| CVE | Severity | Related advisories (upstream) | Related advisories (Lightwell) | Related SBOMs |
 |---|---|---|---|---|
 | CVE-2019-0201 | 5.9 medium (3.0, GHSA-2hw2-62cp-p9p7) | CVE-2019-0201 (CVE record), GHSA-2hw2-62cp-p9p7 (OSV) | — | — |
-| CVE-2023-44981 | 9.1 critical (3.1, CVE-2023-44981) | CVE-2023-44981 (CVE record), GHSA-7286-pgfv-vxvh (OSV) | RHLW-2026-1716354e811dcc0a, RHLW-2026-27cc0b801a76f59b, RHLW-2026-ee4b4a9ccfe02127 (withdrawn, must not be listed: RHLW-2026-94bfc0f50bbf8711) | `sbom_3_4_14.cdx.json` affected<br>`sbom_3_4_14_rhlw_00001.cdx.json` affected<br>`sbom_3_5_9.cdx.json` affected<br>`sbom_3_5_9_rhlw_00001.cdx.json` fixed |
+| CVE-2023-44981 | 9.1 critical (3.1, CVE-2023-44981) | CVE-2023-44981 (CVE record), GHSA-7286-pgfv-vxvh (OSV) | RHLW-2026-1716354e811dcc0a, RHLW-2026-27cc0b801a76f59b, RHLW-2026-ee4b4a9ccfe02127, RHLW-2026-94bfc0f50bbf8711 (withdrawn) | `sbom_3_4_14.cdx.json` affected<br>`sbom_3_4_14_rhlw_00001.cdx.json` affected<br>`sbom_3_5_9.cdx.json` affected<br>`sbom_3_5_9_rhlw_00001.cdx.json` fixed |
 | CVE-2024-23944 | 5.3 medium (3.1, CVE-2024-23944) | CVE-2024-23944 (CVE record), GHSA-r978-9m6m-6gm6 (OSV) | RHLW-2026-19f4511248f79d69 | `sbom_3_7_2.cdx.json` affected<br>`sbom_3_8_3.cdx.json` affected<br>`sbom_3_8_3_rhlw_00003.cdx.json` affected<br>`sbom_3_8_3_rhlw_00015.cdx.json` fixed |
 | CVE-2024-51504 | 8.8 high (4.0, GHSA-g93m-8x6h-g5gv) | CVE-2024-51504 (CVE record), GHSA-g93m-8x6h-g5gv (OSV) | — | `sbom_3_9_2.cdx.json` affected |
 | CVE-2025-58457 | 4.3 medium (3.1, CVE-2025-58457) | CVE-2025-58457 (CVE record), GHSA-2hmj-97jw-28jh (OSV) | — | `sbom_3_9_2.cdx.json` affected |
@@ -288,11 +290,11 @@ Impact summary: **4** SBOMs with recommendations, **4** addressable packages. Ea
 - **C-3 — Cross-build report:** `3.8.3` → `3.8.3.rhlw-00003` for CVE-2026-24281 and `3.8.3.rhlw-00015` for CVE-2024-23944, CVE-2026-24308, CVE-2026-59739, CVE-2026-59969, CVE-2026-79993, CVE-2026-84439, CVE-2026-84501.
 - **C-4 — Installed build is offered the next fix:** `3.8.3.rhlw-00003` → CVE-2026-24281 `fixed` (Applied); the seven CVEs only `00015` carries are `affected` with `lw_fixed: [3.8.3.rhlw-00015]`; report `recommended` `00015`.
 - **C-5 — `introduced: 0` no longer counts:** `3.4.14`, `3.5.9` and `3.7.2` sit inside the `[0, …)` ranges of the `3.8.3` / `3.9.5` advisories, but upstream says not affected, so those CVEs are `fixed` (Not affected (upstream)). This removes the 39 false positives recorded in `lightwell_CLARIFICATION.md` §9.
-- **C-6 — Not a base:** `3.9.2` is affected by 9 CVEs, all with upstream fixes only. CVE-2024-51504 and CVE-2025-58457 are named by no RHLW advisory.
+- **C-6 — Not a base:** `3.9.2` is affected by 9 CVEs. Four have upstream fixes and five have no structured fix. CVE-2024-51504 and CVE-2025-58457 are named by no RHLW advisory.
 
 ## Notes and open questions
 
-- Several CVE records give `lessThanOrEqual: 3.8.6` / `3.9.5`. The core turns these into the next patch (`3.8.7`, `3.9.6`) as fix bounds, so `upstream_fixed` shows versions that are not published (`upstream_bug.md`).
+- Five CVE records end affected ranges at `3.8.6` and `3.9.5` inclusive. Their descriptions mention `3.8.7` and `3.9.6`, but no structured advisory field supplies either fix.
 - The `3.5.7` / `3.5.8` advisories have no SBOM here; they are vendored for completeness.
 - `RHLW-2026-94bfc0f50bbf8711.json` carries the `withdrawn` field.
 

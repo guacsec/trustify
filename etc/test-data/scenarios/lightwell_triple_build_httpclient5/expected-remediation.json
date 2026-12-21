@@ -31,9 +31,7 @@
           "CVE-2026-71290": {
             "status": "affected",
             "lw_fixed": [],
-            "upstream_fixed": [
-              "5.6.4"
-            ]
+            "upstream_fixed": []
           }
         }
       }
@@ -89,9 +87,7 @@
               "5.6.1.rhlw-00026",
               "5.6.1.rhlw-00027"
             ],
-            "upstream_fixed": [
-              "5.6.4"
-            ]
+            "upstream_fixed": []
           }
         }
       }
@@ -132,9 +128,7 @@
               "5.6.1.rhlw-00026",
               "5.6.1.rhlw-00027"
             ],
-            "upstream_fixed": [
-              "5.6.4"
-            ]
+            "upstream_fixed": []
           }
         }
       }
@@ -209,9 +203,7 @@
           "CVE-2026-71290": {
             "status": "affected",
             "lw_fixed": [],
-            "upstream_fixed": [
-              "5.6.4"
-            ]
+            "upstream_fixed": []
           }
         }
       }
@@ -333,7 +325,7 @@
             "unknown": 0,
             "total": 2
           },
-          "remediations": 2
+          "remediations": 1
         }
       },
       "sbom_5_6_1.cdx.json": {
@@ -408,7 +400,7 @@
             "unknown": 0,
             "total": 2
           },
-          "remediations": 2
+          "remediations": 1
         }
       }
     },
@@ -457,13 +449,11 @@
             ],
             "lightwell_remediation": [],
             "affected_dependencies": 1,
-            "remediations": 1,
+            "remediations": 0,
             "fixes": {
               "httpclient5-5_6_0": {
                 "vendor": [],
-                "upstream": [
-                  "5.6.4"
-                ]
+                "upstream": []
               }
             }
           }
@@ -531,9 +521,7 @@
                   "5.6.1.rhlw-00026",
                   "5.6.1.rhlw-00027"
                 ],
-                "upstream": [
-                  "5.6.4"
-                ]
+                "upstream": []
               }
             }
           }
@@ -571,9 +559,7 @@
                   "5.6.1.rhlw-00026",
                   "5.6.1.rhlw-00027"
                 ],
-                "upstream": [
-                  "5.6.4"
-                ]
+                "upstream": []
               }
             }
           }
@@ -647,13 +633,11 @@
             ],
             "lightwell_remediation": [],
             "affected_dependencies": 1,
-            "remediations": 1,
+            "remediations": 0,
             "fixes": {
               "httpclient5-5_6_2": {
                 "vendor": [],
-                "upstream": [
-                  "5.6.4"
-                ]
+                "upstream": []
               }
             }
           }
@@ -671,7 +655,7 @@
           "unknown": 0,
           "total": 2
         },
-        "remediations": 2
+        "remediations": 1
       },
       "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1": {
         "vulnerabilities": {
@@ -731,7 +715,7 @@
           "unknown": 0,
           "total": 2
         },
-        "remediations": 2
+        "remediations": 1
       }
     },
     "package_details": {
@@ -750,9 +734,7 @@
           "severity": "critical",
           "score": 9.1,
           "vendor": [],
-          "upstream": [
-            "5.6.4"
-          ]
+          "upstream": []
         }
       ],
       "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1": [
@@ -777,9 +759,7 @@
             "5.6.1.rhlw-00026",
             "5.6.1.rhlw-00027"
           ],
-          "upstream": [
-            "5.6.4"
-          ]
+          "upstream": []
         }
       ],
       "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00012": [
@@ -791,9 +771,7 @@
             "5.6.1.rhlw-00026",
             "5.6.1.rhlw-00027"
           ],
-          "upstream": [
-            "5.6.4"
-          ]
+          "upstream": []
         }
       ],
       "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00026": [],
@@ -813,9 +791,7 @@
           "severity": "critical",
           "score": 9.1,
           "vendor": [],
-          "upstream": [
-            "5.6.4"
-          ]
+          "upstream": []
         }
       ]
     },
@@ -990,16 +966,7 @@
       "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.0": [],
       "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1": [
         {
-          "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00012",
-          "vulnerabilities": [
-            {
-              "id": "CVE-2026-64607",
-              "status": "Fixed"
-            }
-          ]
-        },
-        {
-          "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00026",
+          "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00027",
           "vulnerabilities": [
             {
               "id": "CVE-2026-64607",
@@ -1014,7 +981,7 @@
       ],
       "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00012": [
         {
-          "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00026",
+          "package": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.6.1.rhlw-00027",
           "vulnerabilities": [
             {
               "id": "CVE-2026-64607",

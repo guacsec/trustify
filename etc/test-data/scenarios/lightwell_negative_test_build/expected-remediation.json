@@ -111,26 +111,26 @@
     },
     "CVE-2026-10532": {
       "base_score": {
-        "score": 6.3,
-        "severity": "medium",
+        "score": 2.9,
+        "severity": "low",
         "version": "4.0",
         "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green"
       },
       "by_advisory": {
         "CVE-2026-10532": [
           {
-            "score": 6.3,
+            "score": 2.9,
             "version": "4.0",
             "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green",
-            "severity": "medium"
+            "severity": "low"
           }
         ],
         "GHSA-jhq6-gfmj-v8fx": [
           {
-            "score": 6.3,
+            "score": 2.9,
             "version": "4.0",
             "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:L/SI:L/SA:N/E:P/RE:M/U:Green",
-            "severity": "medium"
+            "severity": "low"
           }
         ]
       }
@@ -167,8 +167,8 @@
       "sbom_1_5_16_rhlw_00022.cdx.json": {
         "critical": 0,
         "high": 0,
-        "medium": 1,
-        "low": 1,
+        "medium": 0,
+        "low": 2,
         "none": 0,
         "unknown": 0,
         "total": 2
@@ -181,8 +181,8 @@
           "vulnerabilities": {
             "critical": 0,
             "high": 0,
-            "medium": 1,
-            "low": 1,
+            "medium": 0,
+            "low": 2,
             "none": 0,
             "unknown": 0,
             "total": 2
@@ -196,8 +196,8 @@
         "donut": {
           "critical": 0,
           "high": 0,
-          "medium": 1,
-          "low": 1,
+          "medium": 0,
+          "low": 2,
           "none": 0,
           "unknown": 0,
           "total": 2
@@ -205,8 +205,8 @@
         "rows": [
           {
             "id": "CVE-2026-10532",
-            "severity": "medium",
-            "score": 6.3,
+            "severity": "low",
+            "score": 2.9,
             "version": "4.0",
             "from": "CVE-2026-10532",
             "sources": [
@@ -253,8 +253,8 @@
         "vulnerabilities": {
           "critical": 0,
           "high": 0,
-          "medium": 1,
-          "low": 1,
+          "medium": 0,
+          "low": 2,
           "none": 0,
           "unknown": 0,
           "total": 2
@@ -266,8 +266,8 @@
       "pkg:maven/ch.qos.logback/logback-core@1.5.16.rhlw-00022": [
         {
           "id": "CVE-2026-10532",
-          "severity": "medium",
-          "score": 6.3,
+          "severity": "low",
+          "score": 2.9,
           "vendor": [],
           "upstream": [
             "1.5.34"
@@ -287,28 +287,28 @@
     "vulnerability_details": {
       "CVE-2026-10532": {
         "base_score": {
-          "score": 6.3,
-          "severity": "medium",
+          "score": 2.9,
+          "severity": "low",
           "version": "4.0"
         },
-        "severity": "medium",
+        "severity": "low",
         "selected": {
-          "score": 6.3,
+          "score": 2.9,
           "version": "4.0",
           "source": "CVE-2026-10532"
         },
         "scores": [
           {
             "advisory": "CVE-2026-10532",
-            "score": 6.3,
+            "score": 2.9,
             "version": "4.0",
-            "severity": "medium"
+            "severity": "low"
           },
           {
             "advisory": "GHSA-jhq6-gfmj-v8fx",
-            "score": 6.3,
+            "score": 2.9,
             "version": "4.0",
-            "severity": "medium"
+            "severity": "low"
           }
         ],
         "related_advisories": {
