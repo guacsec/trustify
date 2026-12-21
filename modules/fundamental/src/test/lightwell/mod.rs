@@ -329,7 +329,7 @@ async fn lightwell_fixture_contract() -> anyhow::Result<()> {
 }
 
 /// Verify actual runner discovery, not a second manually maintained registration list.
-/// Covers all 9 profiles ×15 + 1 encoded =136 expected endpoint entries per §3.
+/// Check each registered scenario for all nine profiles plus one encoded PURL case.
 #[test]
 fn lightwell_registration_manifest_guard() -> anyhow::Result<()> {
     let output = std::process::Command::new(std::env::current_exe()?)

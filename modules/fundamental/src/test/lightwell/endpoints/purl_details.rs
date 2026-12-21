@@ -7,101 +7,86 @@ use actix_web::test::TestRequest;
 use serde::Deserialize;
 use trustify_common::purl::Purl;
 use trustify_test_context::{TrustifyContext, call::CallService};
+use uuid::Uuid;
 
 use crate::test::lightwell::{
+    compare::{SelectedScore, compare_selected_score},
     evidence::{EvidenceCollector, FindingClass},
+    expected::{ExpectedScore, SbomAdvisoriesExpectation},
     setup::{caller_with_patterns, ingest_scenario},
 };
 
-#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+pub(super) struct QualifiedIdentity {
+    purl: Purl,
+    uuid: Uuid,
+}
+
+impl QualifiedIdentity {
+    pub(super) fn matches(&self, expected: &Purl) -> bool {
+        &self.purl == expected && self.uuid == expected.qualifier_uuid()
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct PurlDetailsResponse {
-    #[serde(default)]
-    purl: Option<String>,
-    #[serde(default)]
-    uuid: Option<String>,
+    #[serde(flatten)]
+    identity: QualifiedIdentity,
     #[serde(default)]
     vulnerabilities: Vec<PurlVuln>,
     #[serde(default)]
     advisories: Vec<Advisory>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct Advisory {
-    #[serde(default)]
-    identifier: Option<String>,
     #[serde(default)]
     status: Vec<AdvisoryStatus>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct AdvisoryStatus {
     vulnerability: VulnRef,
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    base_score: Option<serde_json::Value>,
-    #[serde(default)]
-    scores: Vec<serde_json::Value>,
-    #[serde(default)]
-    advisory: Option<AdvisoryRef>,
+    status: String,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct VulnRef {
-    #[serde(default)]
-    identifier: Option<String>,
-    #[serde(default)]
-    title: Option<String>,
+    identifier: String,
+    base_score: Option<SelectedScore>,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Deserialize)]
-struct AdvisoryRef {
-    #[serde(default)]
-    identifier: Option<String>,
-}
-
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct PurlVuln {
     #[serde(rename = "cve")]
     id: Option<String>,
     #[serde(alias = "vulnerability_id")]
     identifier: Option<String>,
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    base_score: Option<serde_json::Value>,
-    #[serde(default)]
-    scores: Vec<serde_json::Value>,
+    status: String,
+    base_score: Option<SelectedScore>,
 }
 
-fn find_vuln<'a>(cve: &str, resp: &'a PurlDetailsResponse) -> Option<&'a AdvisoryStatus> {
-    // Primary shape: advisories[].status[].vulnerability.identifier == cve
-    // (real response at /api/v3/purl/{uuid} uses advisories; see test-results/jackson_core_purl.json)
-    if let Some(v) = resp
-        .advisories
-        .iter()
-        .flat_map(|a| &a.status)
-        .find(|s| s.vulnerability.identifier.as_deref() == Some(cve))
-    {
-        return Some(v);
-    }
-    // Legacy/fallback shape: vulnerabilities[] with cve/vulnerability_id
-    // (kept for backwards compat; not used by current service but harmless)
-    None
-}
-
-fn has_vuln(cve: &str, resp: &PurlDetailsResponse) -> bool {
-    find_vuln(cve, resp).is_some()
-        || resp
-            .vulnerabilities
+impl PurlDetailsResponse {
+    fn findings(&self, cve: &str) -> impl Iterator<Item = (&str, Option<&SelectedScore>)> {
+        self.advisories
             .iter()
-            .any(|v| v.id.as_deref() == Some(cve) || v.identifier.as_deref() == Some(cve))
+            .flat_map(|a| &a.status)
+            .filter(move |s| s.vulnerability.identifier == cve)
+            .map(|s| (s.status.as_str(), s.vulnerability.base_score.as_ref()))
+            .chain(
+                self.vulnerabilities
+                    .iter()
+                    .filter(move |v| {
+                        v.id.as_deref() == Some(cve) || v.identifier.as_deref() == Some(cve)
+                    })
+                    .map(|v| (v.status.as_str(), v.base_score.as_ref())),
+            )
+    }
+
+    fn score_mismatch(&self, cve: &str, selected: Option<&ExpectedScore>) -> Option<String> {
+        self.findings(cve)
+            .find_map(|(_, score)| compare_selected_score(selected, score))
+    }
 }
 
 pub async fn run(ctx: &TrustifyContext, scenario: &str) -> anyhow::Result<()> {
@@ -125,6 +110,7 @@ async fn check_scenario(
     evidence: &mut EvidenceCollector,
 ) -> anyhow::Result<()> {
     let inputs = ingest_scenario(ctx, scenario, evidence).await?;
+    let expectations = SbomAdvisoriesExpectation::from_fixtures(&inputs.compact, &inputs.detailed)?;
     let app = caller_with_patterns(ctx, inputs.recommend_patterns).await?;
 
     // Iterate over all components' qualified PURLs — each is an independent finding source
@@ -174,47 +160,27 @@ async fn check_scenario(
                 }
             };
 
-            // Exact qualified identity — must match fixture PURL's string (including repository_url, type)
-            if let Some(returned_purl) = resp.purl.as_ref() {
-                let returned = Purl::from_str(returned_purl).ok();
-                if let Some(rp) = returned {
-                    evidence.check_equal(
-                        &loc,
-                        "purl_details.purl",
-                        &purl.to_string(),
-                        &rp.to_string(),
-                    );
-                    // Distinct qualified UUIDs for jar vs pom — verified via helper in setup.rs
-                    evidence.check_equal(
-                        &loc,
-                        "purl_details.qualifiers",
-                        &purl.qualifiers,
-                        &rp.qualifiers,
-                    );
-                }
-            } else {
-                evidence.mismatch(&loc, "purl_details.purl", "present", "absent");
+            if !resp.identity.matches(&purl) {
+                evidence.mismatch(
+                    &loc,
+                    "purl_details.identity",
+                    (&purl, qualified_uuid),
+                    &resp.identity,
+                );
             }
 
-            // Per-CVE statuses and base_score vs native scores separation (§5)
-            // Correlation via advisories[].status[].vulnerability.identifier (see test-results/jackson_core_purl.json)
-            for (cve, expected) in &comp.vulnerabilities {
+            for (cve, expected) in &expectations.sboms[file][component_id].vulnerabilities {
                 let mut entry = loc.clone();
                 entry.cve = Some(cve.clone());
-                if let Some(v) = find_vuln(cve, &resp) {
-                    if let Some(s) = &v.status {
-                        evidence.check_equal(&entry, "purl_details.status", &expected.status, s);
-                    }
-                    if v.base_score.is_some() {
-                        entry.coverage_class = Some("direct-response".into());
-                    }
-                    // Also check legacy flat shape if present (backwards compat)
-                } else if let Some(v) = resp.vulnerabilities.iter().find(|v| {
-                    v.id.as_deref() == Some(cve.as_str())
-                        || v.identifier.as_deref() == Some(cve.as_str())
-                }) {
-                    if let Some(s) = &v.status {
-                        evidence.check_equal(&entry, "purl_details.status", &expected.status, s);
+                if let Some((status, _)) = resp.findings(cve).next() {
+                    evidence.check_equal(&entry, "purl_details.status", expected.status, status);
+                    if let Some(reason) = resp.score_mismatch(cve, expected.selected.as_ref()) {
+                        evidence.mismatch(
+                            &entry,
+                            "purl_details.base_score",
+                            &expected.selected,
+                            reason,
+                        );
                     }
                 } else if expected.status == "affected" {
                     evidence.mismatch(&entry, "purl_details.missing_affected", "present", "absent");
@@ -225,11 +191,70 @@ async fn check_scenario(
             for absent in &comp.absent_cves {
                 let mut entry = loc.clone();
                 entry.cve = Some(absent.clone());
-                if has_vuln(absent, &resp) {
+                if resp.findings(absent).next().is_some() {
                     evidence.mismatch(&entry, "purl_details.absent", "absent", "present");
                 }
             }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn qualified_identity_requires_valid_purl_and_matching_uuid() {
+        let jar: Purl = "pkg:maven/org.example/a@1?type=jar".parse().unwrap();
+        let pom: Purl = "pkg:maven/org.example/a@1?type=pom".parse().unwrap();
+        assert_ne!(jar.qualifier_uuid(), pom.qualifier_uuid());
+        let decode = serde_json::from_value::<QualifiedIdentity>;
+        assert!(decode(json!({"purl":jar})).is_err());
+        assert!(decode(json!({"purl":"invalid","uuid":jar.qualifier_uuid()})).is_err());
+        assert!(
+            decode(json!({"purl":jar,"uuid":jar.qualifier_uuid()}))
+                .unwrap()
+                .matches(&jar)
+        );
+        assert!(
+            !decode(json!({"purl":pom,"uuid":jar.qualifier_uuid()}))
+                .unwrap()
+                .matches(&pom)
+        );
+        assert!(
+            !decode(json!({"purl":jar,"uuid":pom.qualifier_uuid()}))
+                .unwrap()
+                .matches(&pom)
+        );
+    }
+
+    #[test]
+    fn selected_score_is_nested_on_every_vulnerability() {
+        let cve = "CVE-2023-20863";
+        let expected = ExpectedScore {
+            advisory: "GHSA-wxqc-pxw9-g2p8".into(),
+            version: "3.1".into(),
+            score: 7.5,
+            severity: "high".into(),
+        };
+        let score = json!({"type":"3.1","score":7.5,"severity":"high"});
+        let status = json!({"status":"affected","vulnerability":{"identifier":cve,"base_score":score},"base_score":score});
+        let mut wire = json!({"purl":"pkg:maven/org.springframework/spring-expression@5.3.18","uuid":Uuid::nil(),"advisories":[{"status":[status,status]}]});
+        let mismatch = |wire| {
+            serde_json::from_value::<PurlDetailsResponse>(wire)
+                .unwrap()
+                .score_mismatch(cve, Some(&expected))
+        };
+        assert!(mismatch(wire.clone()).is_none());
+        for bad in [
+            json!(null),
+            json!({"type":"3.1","score":6.5,"severity":"medium"}),
+            json!({"type":"3.0","score":7.5,"severity":"high"}),
+        ] {
+            wire["advisories"][0]["status"][1]["vulnerability"]["base_score"] = bad;
+            assert!(mismatch(wire.clone()).is_some());
+        }
+    }
 }

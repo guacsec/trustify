@@ -135,4 +135,3 @@ Impact summary: **0** SBOMs with recommendations, **0** addressable packages. Ea
 - Upstream CVE/GHSA/CSAF: `advisories/CVE-2024-12798.cve.json`, `advisories/CVE-2024-12801.cve.json`, `advisories/CVE-2026-10532.cve.json`, `advisories/CVE-2026-1225.cve.json`, `advisories/GHSA-6v67-2wr5-gvf4.json`, `advisories/GHSA-jhq6-gfmj-v8fx.json`, `advisories/GHSA-pr98-23f8-jwxv.json`, `advisories/GHSA-qqpg-mvqg-649v.json`
 - SBOMs: `sbom_1_5_16_rhlw_00022.cdx.json`
 - Source: RHLW advisories vendored verbatim from `project-lightwell/lightwell-osv`; upstream records from cvelistV5 (`CVE-*.cve.json`) and github/advisory-database (`GHSA-*.json`)
-
