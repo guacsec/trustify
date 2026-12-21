@@ -1,4 +1,4 @@
-//! Endpoint profiles — 9 request profiles + encoded PURL per LIGHTWELL_ENDPOINT_TEST_PLAN.md §3.
+//! Nine request profiles across all scenarios plus the Debezium encoded PURL lookup.
 
 pub mod purl_details;
 pub mod purl_details_encoded;
