@@ -88,6 +88,7 @@ mod m0002400_base_purl_name_index;
 mod m0002560_vulnerability_upstream;
 mod m0002740_preload_nist_crypto_remediation;
 mod m0002750_legacy_context_purl;
+mod m0002760_select_base_score_across_sources;
 
 pub trait MigratorExt: Send {
     fn build_migrations() -> Migrations;
@@ -191,6 +192,7 @@ impl MigratorExt for Migrator {
             .normal(m0002560_vulnerability_upstream::Migration)
             .normal(m0002740_preload_nist_crypto_remediation::Migration)
             .normal(m0002750_legacy_context_purl::Migration)
+            .normal(m0002760_select_base_score_across_sources::Migration)
     }
 }
 

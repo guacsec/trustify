@@ -4,7 +4,8 @@ Date: 2026-04-15
 
 ## Status
 
-ACCEPTED
+ACCEPTED — the selection of `base_score` is amended by
+[ADR 00023](00023-base-score-across-upstream-sources.md)
 
 ## Context
 

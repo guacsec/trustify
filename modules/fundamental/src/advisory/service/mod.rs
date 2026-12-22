@@ -21,7 +21,10 @@ use trustify_common::{
     model::{PaginatedResults, Pagination},
 };
 use trustify_entity::{advisory, labels::Labels, organization, source_document};
-use trustify_module_ingestor::common::{Deprecation, DeprecationExt};
+use trustify_module_ingestor::{
+    common::{Deprecation, DeprecationExt},
+    graph::cvss::{scored_by_advisory_versions, select_base_scores},
+};
 use uuid::Uuid;
 
 pub struct AdvisoryService {
@@ -111,6 +114,10 @@ impl AdvisoryService {
         id: Uuid,
         connection: &C,
     ) -> Result<bool, Error> {
+        // The vulnerabilities whose aggregate base score may depend on this advisory or on the
+        // version of it that becomes current once it is gone.
+        let rescored = scored_by_advisory_versions(connection, id).await?;
+
         let stmt = Statement::from_sql_and_values(
             connection.get_database_backend(),
             r#"DELETE FROM advisory WHERE id=$1 RETURNING identifier, source_document_id"#,
@@ -131,6 +138,10 @@ impl AdvisoryService {
                     .exec(connection)
                     .await?;
             }
+        }
+
+        if !result.is_empty() {
+            select_base_scores(connection, rescored).await?;
         }
 
         Ok(result.len() == 1)
