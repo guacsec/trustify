@@ -142,6 +142,51 @@ fn add_lightwell_assessments(entry: &mut RecommendEntry, fixed: &[(String, Strin
     }
 }
 
+/// The ordinary recommendation for an installed `version` of a package that active Lightwell
+/// evidence covers (TC-7959):
+///
+/// * the highest build carrying every outstanding Lightwell fix of the `affected` CVEs (later
+///   builds on a line carry the earlier fixes);
+/// * otherwise the installed version itself when it is a published build, listing the fixes it
+///   has applied;
+/// * otherwise nothing: a version on no published line (another flavor, an unlisted or withdrawn
+///   build) is offered no build, whatever its spelling.
+fn lightwell_target<'a>(
+    evidence: &lightwell::Evidence,
+    base_purl_id: Uuid,
+    version: &str,
+    affected: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
+    affected
+        .into_iter()
+        .filter_map(|cve| match evidence.resolve(base_purl_id, version, cve) {
+            lightwell::Resolution::Remaining { fixes } => fixes.last().cloned(),
+            lightwell::Resolution::Resolved => None,
+        })
+        .max()
+        .or_else(|| {
+            evidence
+                .builds(base_purl_id)
+                .contains(version)
+                .then(|| version.to_string())
+        })
+}
+
+/// The upstream (non-Lightwell) CVEs assessed as affected among `statuses`.
+fn upstream_affected(statuses: &[StatusInfo]) -> BTreeSet<&str> {
+    statuses
+        .iter()
+        .filter(|status| {
+            status.status() == VexStatus::Affected
+                && !status
+                    .advisory_id
+                    .as_deref()
+                    .is_some_and(lightwell::is_record_key)
+        })
+        .map(|status| status.vuln_id.as_str())
+        .collect()
+}
+
 /// The database spelling of a VEX status, the inverse of `VexStatus::from(&str)`.
 fn vex_slug(status: Option<&VexStatus>) -> &str {
     match status {
@@ -875,13 +920,47 @@ impl PurlService {
             return Ok(recommendations);
         }
 
-        let versioned_by_base =
+        let mut versioned_by_base =
             Self::fetch_versioned_purls_by_base(&base_purls, connection).await?;
 
         let base_purl_map: HashMap<_, _> = base_purls
             .iter()
             .map(|bp| (PurlKey::from_base_purl(bp), bp))
             .collect();
+
+        // In a package active Lightwell evidence covers, only that evidence recommends a
+        // Lightwell build (any version spelled like a build of one of the package's records,
+        // including withdrawn ones), and only when a configured pattern matches it. Other vendor
+        // builds, and packages the evidence does not cover, keep the pattern-based selection.
+        let evidence =
+            lightwell::Evidence::load(base_purls.iter().map(|bp| bp.id), connection).await?;
+        let namings =
+            lightwell::build_namings(base_purls.iter().map(|bp| bp.id), connection).await?;
+        let covered_inputs = input_purls
+            .iter()
+            .filter_map(|ip| {
+                let base = base_purl_map.get(&PurlKey::from_purl(&ip.purl))?;
+                let version = ip.purl.version.as_deref()?;
+                evidence
+                    .covers(base.id)
+                    .then(|| (base.id, version, Uuid::new_v5(&base.id, version.as_bytes())))
+            })
+            .collect::<Vec<_>>();
+        let input_statuses =
+            Self::fetch_vulnerability_statuses(covered_inputs.iter().copied(), connection).await?;
+        // A published build may exist only in its record: list it like an advisory version.
+        for base in base_purls.iter().filter(|bp| evidence.covers(bp.id)) {
+            let known = versioned_by_base.entry(base.id).or_default();
+            for build in evidence.builds(base.id) {
+                if !known.iter().any(|vp| vp.version == build) {
+                    known.push(versioned_purl::Model {
+                        id: Uuid::new_v5(&base.id, build.as_bytes()),
+                        base_purl_id: base.id,
+                        version: build.to_string(),
+                    });
+                }
+            }
+        }
 
         let mut winners = Vec::new();
 
@@ -892,16 +971,51 @@ impl PurlService {
                 continue;
             };
 
-            let highest = self
+            let known = versioned_by_base.get(&base.id);
+            let lightwell = evidence
+                .covers(base.id)
+                .then(|| {
+                    let version = ip.purl.version.as_deref().unwrap_or_default();
+                    let statuses = input_statuses
+                        .get(&Uuid::new_v5(&base.id, version.as_bytes()))
+                        .map(Vec::as_slice)
+                        .unwrap_or_default();
+                    lightwell_target(&evidence, base.id, version, upstream_affected(statuses))
+                })
+                .flatten()
+                .filter(|target| {
+                    self.recommend_patterns
+                        .iter()
+                        .any(|pattern| pattern.is_match(target))
+                })
+                .and_then(|target| known?.iter().find(|vp| vp.version == target));
+            // Other vendor builds: where active evidence covers the package, never a Lightwell
+            // build it did not select.
+            let covered_namings = namings.get(&base.id).filter(|_| evidence.covers(base.id));
+            let vendor_candidates = covered_namings.map(|namings| {
+                known
+                    .into_iter()
+                    .flatten()
+                    .filter(|vp| !lightwell::is_lightwell_build(namings, &vp.version))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            });
+            let vendor_id = self
                 .recommend_patterns
                 .iter()
                 .filter_map(|pattern| {
                     Self::find_highest_vendor_patch(
                         pattern,
                         &ip.input_version,
-                        versioned_by_base.get(&base.id),
+                        vendor_candidates.as_ref().or(known),
                     )
                 })
+                .max_by(|a, b| a.version.cmp(&b.version))
+                .map(|vp| vp.id);
+            let vendor = vendor_id.and_then(|id| known?.iter().find(|vp| vp.id == id));
+            let highest = lightwell
+                .into_iter()
+                .chain(vendor)
                 .max_by(|a, b| a.version.cmp(&b.version));
 
             if let Some(winner_vp) = highest {
@@ -932,8 +1046,7 @@ impl PurlService {
         )
         .await?;
 
-        let lightwell_fixed =
-            Self::lightwell_assessments(&winners, &statuses_by_vp, connection).await?;
+        let lightwell_fixed = Self::lightwell_assessments(&winners, &evidence, connection).await?;
 
         // Assemble recommendations from per-winner statuses
         for winner in winners {
@@ -948,20 +1061,17 @@ impl PurlService {
     }
 
     /// The Lightwell assessments of each recommended target, by versioned PURL: `(CVE, record
-    /// identifier)` for every CVE that another source assesses as affected on the target and
-    /// that active, applicable Lightwell evidence resolves there (TC-7959). Each fix is credited
-    /// to the record it is attributed to: the record naming the CVE that lists the target, or
-    /// the nearest earlier same-line record naming the CVE whose fix the target carries forward.
-    /// Lightwell evidence alone never adds a CVE.
+    /// identifier)` for every CVE an active record of the package names that the target
+    /// resolves (TC-7959), as the vulnerability views list it Applied on that build, whether or
+    /// not an upstream range spells the build as affected. Each fix is credited to the record it
+    /// is attributed to: the record naming the CVE that lists the target, or the nearest earlier
+    /// same-line record naming the CVE whose fix the target carries forward.
     #[instrument(skip_all, err(level = tracing::Level::INFO))]
     async fn lightwell_assessments<C: ConnectionTrait>(
         winners: &[Winner<'_>],
-        statuses_by_vp: &HashMap<Uuid, Vec<StatusInfo>>,
+        evidence: &lightwell::Evidence,
         connection: &C,
     ) -> Result<HashMap<Uuid, Vec<(String, String)>>, Error> {
-        let evidence =
-            lightwell::Evidence::load(winners.iter().map(|winner| winner.base.id), connection)
-                .await?;
         let mut credited = HashMap::<Uuid, Vec<(String, Uuid)>>::new();
         for winner in winners {
             let base = winner.base.id;
@@ -969,20 +1079,12 @@ impl PurlService {
                 continue;
             }
             let target = winner.versioned_purl.version.as_str();
-            let findings = statuses_by_vp
-                .get(&winner.versioned_purl.id)
+            let named = evidence
+                .named_cves(base)
                 .into_iter()
-                .flatten()
-                .filter(|status| {
-                    status.status() == VexStatus::Affected
-                        && !status
-                            .advisory_id
-                            .as_deref()
-                            .is_some_and(lightwell::is_record_key)
-                })
-                .map(|status| status.vuln_id.as_str())
+                .map(|(_, cve)| cve)
                 .collect::<BTreeSet<_>>();
-            for cve in findings {
+            for cve in named {
                 if evidence.resolve(base, target, cve) != lightwell::Resolution::Resolved {
                     continue;
                 }
