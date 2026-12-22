@@ -365,7 +365,8 @@ const LOGBACK_SCORE: ScoreCase = ScoreCase {
 };
 
 /// Spring Expression / CVE-2023-20863: the GHSA (CVSS 3.1 7.5 high) is the only package
-/// provider, while the base score is the authoritative CVE record's own CVSS 3.1 6.5 medium.
+/// provider. The base score is selected across all upstream sources (ADR 00023): both the GHSA
+/// and the CVE record (CVSS 3.1 6.5 medium) score CVSS 3.1, so the higher 7.5 high wins.
 const fn spring_score(sbom: &'static str, component: &'static str) -> ScoreCase {
     ScoreCase {
         scenario: SPRING_EXPRESSION,
@@ -384,7 +385,7 @@ const fn spring_score(sbom: &'static str, component: &'static str) -> ScoreCase 
             "high",
             "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
         ),
-        base_score: ("3.1", 6.5, "medium"),
+        base_score: ("3.1", 7.5, "high"),
     }
 }
 
@@ -2860,9 +2861,9 @@ async fn debezium_rebuilds_have_no_lightwell_effects(ctx: &TrustifyContext) -> a
             .any(|s| s.starts_with("Red Hat") && s.contains("CVE-2026-55856 affected")),
         "{statuses:#?}"
     );
-    // And CVE-2026-55856 is provided by the GHSA and the Red Hat CSAF, whose identifier is the
-    // publisher namespace and tracking ID, with the bare tracking ID as its document ID. The CVE
-    // record names only a product (no `collectionURL`), so it provides no package finding.
+    // And CVE-2026-55856 is provided by the GHSA and the Red Hat CSAF, which the SBOM advisory
+    // response identifies by its bare tracking ID, also its document ID. The CVE record names
+    // only a product (no `collectionURL`), so it provides no package finding.
     assert_eq!(
         advisory_identities(&app, &sbom, "CVE-2026-55856").await,
         BTreeSet::from([
@@ -2870,10 +2871,7 @@ async fn debezium_rebuilds_have_no_lightwell_effects(ctx: &TrustifyContext) -> a
                 "GHSA-g9jj-cgmh-9f38".to_string(),
                 "GHSA-g9jj-cgmh-9f38".to_string()
             ),
-            (
-                "https://www.redhat.com/#CVE-2026-55856".to_string(),
-                "CVE-2026-55856".to_string()
-            ),
+            ("CVE-2026-55856".to_string(), "CVE-2026-55856".to_string()),
         ])
     );
 

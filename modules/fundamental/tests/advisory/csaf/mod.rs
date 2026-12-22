@@ -9,8 +9,20 @@ use csaf_rs::schema::csaf2_0::schema::{
     CommonSecurityAdvisoryFramework as Csaf, ProductIdT, Revision,
 };
 use time::format_description::well_known::Rfc3339;
+use trustify_module_fundamental::{
+    common::model::{ScoreType, Severity},
+    vulnerability::model::BaseScore,
+};
 use trustify_module_ingestor::model::IngestResult;
 use trustify_test_context::{TrustifyContext, document_bytes};
+
+/// The base score of CVE-2023-33201, which only the CSAF scores: its CVSS 3.1 5.3 (medium),
+/// selected across upstream sources (ADR 00023).
+const CSAF_BASE_SCORE: BaseScore = BaseScore {
+    r#type: ScoreType::V3_1,
+    severity: Severity::Medium,
+    score: 5.3,
+};
 
 /// Ingest a document twice, mutating it using the provided closure.
 async fn twice<M1, M2>(
