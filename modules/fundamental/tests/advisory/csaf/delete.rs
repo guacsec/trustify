@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used)]
 
-use super::prepare_ps_state_change;
+use super::{CSAF_BASE_SCORE, prepare_ps_state_change};
 use test_context::test_context;
 use test_log::test;
 use time::OffsetDateTime;
@@ -154,6 +154,8 @@ async fn delete_check_vulns(ctx: &TrustifyContext) -> anyhow::Result<()> {
             vulnerability: VulnerabilityHead {
                 normative: true,
                 identifier: "CVE-2023-33201".to_string(),
+                // selected across upstream sources (ADR 00023): the CSAF's own score
+                base_score: Some(CSAF_BASE_SCORE),
                 ..Default::default()
             },
             scores: vec![ScoredVector {
