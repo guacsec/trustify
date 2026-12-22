@@ -225,17 +225,24 @@ pub fn batch_severity_counts_sql() -> String {
         SELECT * FROM cpe_version_matches
     ),
 
-    -- One row per (sbom, vulnerability), bucketed by the vulnerability's
-    -- severity: the severity of its selected base score (ADR 00015, amended
-    -- by TC-7959), the same value every vulnerability view reports.
-    -- Unknown when no upstream source scores it.
+    -- One row per (sbom, vulnerability), collapsing the scores of the
+    -- advisories establishing the finding with the selection rule of the base
+    -- score (ADR 00023): the newest CVSS version, then the highest score in it.
+    -- A Lightwell record never supplies a severity. Unknown when none scores it.
     scored AS (
-        SELECT DISTINCT
+        SELECT DISTINCT ON (a.sbom_id, a.vulnerability_id)
             a.sbom_id,
-            a.vulnerability_id,
-            COALESCE(v.base_severity::text, 'unknown') AS severity
+            COALESCE(avs.severity::text, 'unknown') AS severity
         FROM all_affected a
-        JOIN vulnerability v ON v.id = a.vulnerability_id
+        LEFT JOIN advisory_vulnerability_score avs
+            ON avs.advisory_id = a.advisory_id
+            AND avs.vulnerability_id = a.vulnerability_id
+            AND NOT EXISTS (
+                SELECT 1 FROM advisory lw
+                WHERE lw.id = avs.advisory_id AND lw.document_id LIKE '{record_prefix}%'
+            )
+        ORDER BY a.sbom_id, a.vulnerability_id,
+            avs.type DESC NULLS LAST, avs.score DESC NULLS LAST
     )
 
     SELECT
@@ -249,6 +256,7 @@ pub fn batch_severity_counts_sql() -> String {
         "{not_lightwell_record}",
         &lightwell::not_record_key_sql("pm.vulnerability_id"),
     )
+    .replace("{record_prefix}", lightwell::RECORD_PREFIX)
     .replace(
         "{purl_context}",
         &legacy_context::filter(
