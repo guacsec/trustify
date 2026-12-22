@@ -2,6 +2,7 @@
 
 use patternfly_yew::prelude::*;
 use std::cell::RefCell;
+use url::Url;
 use yew::prelude::*;
 use yew_oauth2::{openid, prelude::*};
 
@@ -51,11 +52,19 @@ struct SessionActions {
     logout: Callback<()>,
 }
 
+#[derive(Clone, Copy)]
+enum SessionEnd {
+    Logout,
+    RejectedToken,
+}
+
 /// Content protected by the authenticated console session.
 #[derive(PartialEq, Properties)]
 pub struct SessionProps {
     /// The console shown while authenticated.
     pub children: Html,
+    /// The console mount to return to after sign-out.
+    pub mount_url: Url,
 }
 
 /// End rejected sessions and offer an explicit login after logout, including after an IdP redirect.
@@ -66,25 +75,41 @@ pub fn session(props: &SessionProps) -> Html {
     let logged_out = use_state_eq(is_logged_out);
     let signing_out = use_mut_ref(|| false);
 
-    let logout = use_callback(
-        (agent.clone(), logged_out.clone(), signing_out.clone()),
-        |(), (agent, logged_out, signing_out)| {
+    let end_session = use_callback(
+        (
+            agent.clone(),
+            logged_out.clone(),
+            signing_out.clone(),
+            props.mount_url.clone(),
+        ),
+        |reason, (agent, logged_out, signing_out, mount_url)| {
             if signing_out.replace(true) {
                 return;
             }
             remember_logout(true);
             logged_out.set(true);
-            if let Some(agent) = agent
-                && let Err(err) = agent.logout()
-            {
-                tracing::warn!("Failed to log out: {err}");
+            match reason {
+                SessionEnd::Logout => {
+                    if let Some(agent) = agent
+                        && let Err(err) = agent.logout()
+                    {
+                        tracing::warn!("Failed to log out: {err}");
+                    }
+                }
+                SessionEnd::RejectedToken => {
+                    // Reload the console to discard the in-memory OIDC session.
+                    if let Err(err) = gloo_utils::window().location().replace(mount_url.as_str()) {
+                        tracing::warn!("Failed to reset the console session: {err:?}");
+                    }
+                }
             }
         },
     );
 
-    use_effect_with((latest_token, logout.clone()), |(latest_token, logout)| {
+    let recover = end_session.reform(|()| SessionEnd::RejectedToken);
+    use_effect_with((latest_token, recover), |(latest_token, recover)| {
         let latest_token = latest_token.clone();
-        let logout = logout.clone();
+        let recover = recover.clone();
         AUTHENTICATION_FAILED.with_borrow_mut(|handler| {
             *handler = Some(Callback::from(move |rejected: String| {
                 // An old request must not end a session whose token was already refreshed.
@@ -94,7 +119,7 @@ pub fn session(props: &SessionProps) -> Html {
                     .as_deref()
                     == Some(rejected.as_str())
                 {
-                    logout.emit(());
+                    recover.emit(());
                 }
             }));
         });
@@ -121,6 +146,7 @@ pub fn session(props: &SessionProps) -> Html {
         };
     }
 
+    let logout = end_session.reform(|()| SessionEnd::Logout);
     html! {
         <ContextProvider<SessionActions> context={SessionActions { logout }}>
             <openid::RouterRedirect<AppRoute> logout={AppRoute::SbomList}>

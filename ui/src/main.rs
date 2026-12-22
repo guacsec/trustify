@@ -184,13 +184,23 @@ fn app() -> Html {
                     .with_redirect_url(redirect_url.clone())
                     .with_nested_router_redirect();
                 let config = config.with_after_logout_url(redirect_url.as_str());
+                let config = if let Some(url) = &oidc.end_session_url {
+                    config.with_end_session_url(url)
+                } else {
+                    config
+                };
+                let config = if let Some(name) = &oidc.post_logout_redirect_name {
+                    config.with_post_logout_redirect_name(name)
+                } else {
+                    config
+                };
                 html! {
                     <Router<AppRoute> default={AppRoute::SbomList}>
                         <openid::OAuth2 {config} {scopes} login_options={login_options}>
                             <Failure>
                                 <AuthError />
                             </Failure>
-                            <Session>
+                            <Session mount_url={redirect_url}>
                                 <AppShell />
                             </Session>
                         </openid::OAuth2>

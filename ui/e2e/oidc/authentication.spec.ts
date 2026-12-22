@@ -62,13 +62,63 @@ test('user menu logs out, stays logged out after reload, and allows login again'
   await expect(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible();
 });
 
+test('user menu uses the configured Cognito sign-out endpoint and returns to the console', async ({ page, request }) => {
+  const discovery = await request.get(`${apiURL}/.well-known/trustify`);
+  const trustify = await discovery.json();
+  const logout = 'https://trustify-test.auth.eu-west-1.amazoncognito.com/logout';
+  const endSessionUrl = new URL(logout);
+  endSessionUrl.searchParams.set('client_id', trustify.frontend.oidc.clientId);
+  await page.route('**/.well-known/trustify', route => {
+    const oidc = { ...trustify.frontend.oidc, endSessionUrl: endSessionUrl.href, postLogoutRedirectName: 'logout_uri' };
+    return route.fulfill({ json: { ...trustify, frontend: { ...trustify.frontend, oidc } } });
+  });
+  await page.goto('/');
+  const userMenu = page.getByRole('button', { name: 'User menu', exact: true });
+  await expect(userMenu).toBeVisible({ timeout: 25_000 });
+
+  const consoleUrl = new URL('/', page.url()).href;
+  await page.route(`${logout}?**`, route => {
+    const { searchParams } = new URL(route.request().url());
+    if (searchParams.get('client_id') === trustify.frontend.oidc.clientId
+      && searchParams.get('logout_uri') === consoleUrl) {
+      return route.fulfill({ status: 302, headers: { Location: consoleUrl } });
+    }
+    return route.fulfill({ status: 400, body: 'Invalid Cognito sign-out parameters' });
+  });
+  const logoutRequest = page.waitForRequest(`${logout}?**`);
+  const consoleReturn = page.waitForResponse(response => response.url() === consoleUrl && response.request().isNavigationRequest());
+  await userMenu.click();
+  await page.getByRole('menuitem', { name: 'Log out', exact: true }).click();
+  const { searchParams } = new URL((await logoutRequest).url());
+  expect(searchParams.get('client_id')).toBe(trustify.frontend.oidc.clientId);
+  expect(searchParams.get('logout_uri')).toBe(consoleUrl);
+  expect(searchParams.has('post_logout_redirect_uri')).toBe(false);
+  await consoleReturn;
+  await expect(page).toHaveURL(consoleUrl);
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeEnabled({ timeout: 25_000 });
+  await expect(userMenu).toHaveCount(0);
+});
+
 for (const kind of ['read', 'json', 'upload'] as const) {
-  test(`a rejected ${kind} request ends the session and allows login again`, async ({ page, allowedApiErrors }) => {
+  test(`a rejected ${kind} request returns to the console and allows login again`, async ({ page, allowedApiErrors }) => {
+    if (kind === 'read') {
+      const issuer = process.env.E2E_OIDC_URL!;
+      const logoutUrl = new URL('/logout', issuer).href;
+      await page.route(`${issuer}/.well-known/openid-configuration`, async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), end_session_endpoint: logoutUrl } });
+      });
+      await page.route(url => url.origin + url.pathname === logoutUrl, route =>
+        route.fulfill({ status: 400, body: 'Client does not exist' }));
+    }
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible();
+    const userMenu = page.getByRole('button', { name: 'User menu', exact: true });
+    await expect(userMenu).toBeVisible({ timeout: 25_000 });
+    const consoleUrl = new URL('/', page.url()).href;
     const path = kind === 'read' ? '/api/v3/sbom' : kind === 'json' ? '/api/v3/upload/from-url' : '/api/v3/upload';
     allowedApiErrors.push(path);
     await page.route(`**${path}${kind === 'read' ? '?**' : ''}`, route => route.fulfill({ status: 401, body: 'Token rejected' }), { times: 1 });
+    const recoveryNavigation = page.waitForRequest(request => request.isNavigationRequest());
     if (kind === 'read') {
       await page.getByPlaceholder('Search SBOMs...').fill('expired-session');
     } else {
@@ -82,10 +132,11 @@ for (const kind of ['read', 'json', 'upload'] as const) {
         await page.getByRole('button', { name: 'Upload', exact: true }).click();
       }
     }
+    expect((await recoveryNavigation).url()).toBe(consoleUrl);
     await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'User menu', exact: true })).toHaveCount(0);
+    await expect(userMenu).toHaveCount(0);
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible();
+    await expect(userMenu).toBeVisible({ timeout: 25_000 });
     await expect(page.getByPlaceholder('Search SBOMs...')).toBeVisible();
   });
 }

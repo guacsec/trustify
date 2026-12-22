@@ -233,6 +233,17 @@ ingress:
 authenticator:
   type: cognito
 
+modules:
+  server:
+    extraEnv:
+      - name: UI_END_SESSION_URL
+        valueFrom:
+          configMapKeyRef:
+            name: aws-oidc
+            key: end-session-url
+      - name: UI_POST_LOGOUT_REDIRECT_NAME
+        value: logout_uri
+
 storage:
   type: s3
   region:
