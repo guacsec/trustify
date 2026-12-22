@@ -196,6 +196,9 @@ fn add_lightwell_builds(
     }
 }
 
+/// The `(CVE, record identifier)` fixes a report row lists.
+type ReportFixes = HashSet<(String, Option<String>)>;
+
 /// The report's Lightwell targets in the packages active Lightwell evidence covers (TC-7959).
 #[derive(Default)]
 struct LightwellReportRows {
@@ -203,7 +206,7 @@ struct LightwellReportRows {
     covered: HashMap<Uuid, BTreeSet<String>>,
     /// By `(package, installed version)`: each lowest eligible fixing build, with the
     /// `(CVE, record identifier)` fixes it is the lowest of.
-    targets: HashMap<(Uuid, String), HashMap<String, HashSet<(String, Option<String>)>>>,
+    targets: HashMap<(Uuid, String), HashMap<String, ReportFixes>>,
 }
 
 impl LightwellReportRows {
@@ -219,12 +222,7 @@ impl LightwellReportRows {
     }
 
     /// The fixes a Lightwell target lists for an installed version, if it is one.
-    fn fixes(
-        &self,
-        base_purl_id: Uuid,
-        installed: &str,
-        target: &str,
-    ) -> Option<&HashSet<(String, Option<String>)>> {
+    fn fixes(&self, base_purl_id: Uuid, installed: &str, target: &str) -> Option<&ReportFixes> {
         self.targets
             .get(&(base_purl_id, installed.to_string()))?
             .get(target)

@@ -895,6 +895,7 @@ pub struct SbomAdvisory {
 
 impl SbomAdvisory {
     #[allow(deprecated)]
+    #[allow(clippy::too_many_arguments)]
     #[instrument(skip_all, err(level=tracing::Level::INFO))]
     pub async fn from_models<C: ConnectionTrait>(
         statuses: Vec<QueryCatcher>,

@@ -8782,6 +8782,10 @@ components:
         properties:
           purl_statuses:
             type: object
+            description: |-
+              The SBOM's matching components by status. Each `purl` is spelled the way SBOMs spell it,
+              with `+` in the version and `/` in `repository_url` unescaped; the other fields are those
+              of every PURL summary.
             additionalProperties:
               type: array
               items:
