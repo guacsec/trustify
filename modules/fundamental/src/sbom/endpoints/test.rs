@@ -1479,7 +1479,10 @@ async fn get_advisories(ctx: &TrustifyContext) -> Result<(), anyhow::Error> {
     log::debug!("{v:#?}");
 
     // assert expected fields
-    assert_eq!(v[0]["identifier"], "https://www.redhat.com/#CVE-2023-0044");
+    // The SBOM advisory response identifies a CSAF advisory by its tracking ID (TC-7959); the
+    // stored identifier keeps the publisher namespace.
+    assert_eq!(v[0]["identifier"], "CVE-2023-0044");
+    assert_eq!(v[0]["document_id"], "CVE-2023-0044");
     assert_eq!(
         v[0]["status"][0]["scores"],
         json!([{"type": "3.1", "value": 5.3, "severity": "medium", "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"}])
@@ -1487,6 +1490,21 @@ async fn get_advisories(ctx: &TrustifyContext) -> Result<(), anyhow::Error> {
     // Deprecated average fields must not appear.
     assert_eq!(v[0]["status"][0]["average_score"], Value::Null);
     assert_eq!(v[0]["status"][0]["average_severity"], Value::Null);
+
+    // Only the SBOM advisory response shows the tracking ID: the advisory itself keeps its
+    // namespaced identifier.
+    let uuid = v[0]["uuid"].as_str().expect("advisory uuid");
+    let advisory: Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!("/api/v3/advisory/{uuid}"))
+                .to_request(),
+        )
+        .await;
+    assert_eq!(
+        advisory["identifier"],
+        "https://www.redhat.com/#CVE-2023-0044"
+    );
 
     Ok(())
 }

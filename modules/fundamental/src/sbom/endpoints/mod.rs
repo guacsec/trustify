@@ -429,9 +429,23 @@ pub async fn get_sbom_advisories(
         vec!["affected".to_string()]
     };
     match fetcher.fetch_sbom_details(id, statuses, &tx).await? {
-        Some(v) => Ok(HttpResponse::Ok().json(v.advisories)),
+        Some(v) => Ok(HttpResponse::Ok().json(with_csaf_tracking_ids(v.advisories))),
         None => Ok(HttpResponse::NotFound().finish()),
     }
+}
+
+/// In this response, a CSAF advisory is identified by its tracking ID (the document ID), the ID
+/// users know it by, rather than by its stored identifier, which also carries the publisher
+/// namespace (`https://www.redhat.com/#CVE-2023-0044`). Display only: advisories stay keyed by
+/// their UUID, so two publishers sharing a tracking ID remain separate entries, and storage,
+/// ingestion, deprecation and every other endpoint keep the namespaced identifier.
+fn with_csaf_tracking_ids(mut advisories: Vec<SbomAdvisory>) -> Vec<SbomAdvisory> {
+    for advisory in &mut advisories {
+        if advisory.head.labels.get("type").map(String::as_str) == Some("csaf") {
+            advisory.head.identifier = advisory.head.document_id.clone();
+        }
+    }
+    advisories
 }
 
 all!(GetSbomAdvisories -> ReadSbom, ReadAdvisory);
