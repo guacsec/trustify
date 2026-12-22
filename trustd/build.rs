@@ -1,5 +1,6 @@
 use std::{
     env::{var, var_os},
+    error,
     io::{Error, ErrorKind},
     path::PathBuf,
 };
@@ -8,7 +9,7 @@ use std::{
 // silently reuse a final link for which the caller no longer has the map.
 const MAP_ENV: &str = "TRUSTD_LINK_MAP_V1";
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn error::Error>> {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-env-changed={MAP_ENV}");
     let Some(path) = var_os(MAP_ENV).map(PathBuf::from) else {

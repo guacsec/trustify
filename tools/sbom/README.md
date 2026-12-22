@@ -1,13 +1,25 @@
 # Native SBOM tooling
 
 This standalone Rust CLI uses Rust 1.96 or later and does not depend on the
-application workspace. Build and test from the repository root:
+application workspace. Build and test from the repository root on Linux x86-64
+with `clang`, `ar`, and the OpenSSL development package installed (the real-link
+test uses the Rust toolchain's LLD and dynamically linked system OpenSSL):
 
 ```sh
 cargo build --locked --manifest-path tools/sbom/Cargo.toml --target-dir target/native-sbom --release
 cargo test --locked --manifest-path tools/sbom/Cargo.toml --target-dir target/native-sbom
 tool="$PWD/target/native-sbom/release/trustify-native-sbom"
 ```
+
+The Linux x86-64 release jobs check this tool separately because the root
+`cargo xtask precommit` does not cover its standalone workspace. Run
+`cargo fmt --manifest-path tools/sbom/Cargo.toml -- --check`,
+`cargo clippy --locked --manifest-path tools/sbom/Cargo.toml --target-dir target/native-sbom --all-targets -- -D warnings`,
+and `cargo deny --locked --manifest-path tools/sbom/Cargo.toml check` as well.
+Tool compilation can fetch its locked dependencies; `inventory` and `enrich`
+cannot fetch anything and use only local build inputs. On macOS, the fixture
+uses a stand-in shared library, LLVM `clang` and `llvm-ar` on `PATH`, and the
+Rust sysroot's `lib` in `DYLD_LIBRARY_PATH` for its ELF linker.
 
 Edit [`source-rules.json`](source-rules.json) when the source layout changes.
 The CLI embeds this versioned file at build time and validates it before
@@ -18,7 +30,7 @@ unrecognized nested libraries from being attributed to a parent rule.
 `trustify-native-sbom inventory` checks a local `.crate` against the expected
 `Cargo.lock` hash, then checks the native source subtree in the build against
 the archive. The rules read native headers for AWS-LC, Zstandard, libgit2,
-libssh2, XZ/liblzma, PCRE2, and llhttp. For xdiff, psm assembly, ring's
+libssh2, XZ/liblzma, PCRE2, and llhttp. For xdiff, SHA1DC, psm assembly, ring's
 BoringSSL-derived code and Fiat Cryptography, and AWS-LC's s2n-bignum and
 jitterentropy subsets, the identity is the crate archive checksum
 and source path, not a guessed upstream version. Source identity **does not**
@@ -42,28 +54,40 @@ existing `.cdx.json` and add a supplemental `.spdx.json`. The other release
 targets and `xtask` retain their existing outputs. Only the final SBOMs are
 published, not the linker map or build records.
 
-Set `TRUSTD_LINK_MAP_V1` to a fresh absolute path in an existing directory. Run
-the standalone standard build once, with the same options as the release job:
+Use stable compiler and linker wrapper paths so Cargo can reuse native build
+outputs. Set `TRUSTD_LINK_MAP_V1` to a fresh absolute path in an existing
+directory for each link. Run the standalone standard build once, with the
+same options as the release job:
 
 ```sh
+capture="$PWD/target/native-sbom/capture-v1"
+mkdir -p "$capture"
 evidence=$(mktemp -d)
 export TRUSTD_COMPILE_RECORDER="$tool"
-export CC_x86_64_unknown_linux_gnu="$evidence/cc"
+export CC_x86_64_unknown_linux_gnu="$capture/cc"
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$capture/linker"
 cat > "$CC_x86_64_unknown_linux_gnu" <<'SH'
 #!/bin/sh
 exec "$TRUSTD_COMPILE_RECORDER" record-cc /usr/bin/cc "$@"
 SH
-chmod +x "$CC_x86_64_unknown_linux_gnu"
+cat > "$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER" <<'SH'
+#!/bin/sh
+exec "$TRUSTD_COMPILE_RECORDER" record-link /usr/bin/cc "$@"
+SH
+chmod +x "$CC_x86_64_unknown_linux_gnu" "$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"
 TRUSTD_LINK_MAP_V1="$evidence/trustd.map" cargo build \
   --no-default-features --features trustify-trustd/trustify-ui,trustify-trustd/ui-console \
   --release --target=x86_64-unknown-linux-gnu \
   --message-format=json-render-diagnostics > "$evidence/cargo.jsonl"
 ```
 
-This opt-in only adds map flags to `trustd`. Use a different map path for each
-evidence run, even when reusing the Cargo cache. Keep the map, Cargo messages,
-source revision, and hash of that run's executable together before moving or
-overwriting the executable. Do not rebuild it separately to obtain the map.
+This opt-in only adds map flags to `trustd`. The linker wrapper forwards all
+links unchanged. After the selected link succeeds it records both hashes in
+`trustd.map.native-v1.json`. Collection rejects missing receipts, modified maps,
+and executables whose bytes differ from the linker output. Keep the receipt,
+map, Cargo messages, and executable together. The receipt pairs build inputs;
+it is not a signed attestation. Do not rebuild the binary separately or strip
+it again after capture.
 
 The collector reads retained linker inputs in a 64-bit ELF
 LLD map and matches these inputs to exact target archive
@@ -100,5 +124,25 @@ change. A rule that isn't used in one build does not fail that build. Do not
 create an inventory from Cargo dependency names, headers, or archived source alone.
 
 For an x86-64 `-pm` build, add `--features pm` to the build and `--edition pm`
-to the inventory command. The link inventory does not describe the separate
-PostgreSQL payload. The collector requires an x86-64 ELF LLD map.
+to both the inventory and enrichment commands. The link inventory does not
+describe the separate PostgreSQL payload.
+
+Before release enablement, run both editions on the fork. For each edition,
+build a second time against the same target directory and wrapper paths, changing
+only the evidence directory. Check that Cargo reports the native dependencies
+as `fresh`, collect both inventories, and compare their component identities,
+versions, and source checksums. Save the staged file listing and the two
+inventories with the run. Do not compare raw map hashes from different links.
+
+## Separately built products
+
+Use the product checkout, lockfile and effective features, not the upstream
+release SBOM. Build with the same capture wrappers, the opt-in build hook and
+explicit `--target=x86_64-unknown-linux-gnu` to separate target and host outputs.
+Pass `--edition product` and one `--feature` per **effective** `trustd` feature
+to both commands; a no-feature build has no `--feature` options. For a vendored
+build, pass `--vendor VENDOR_DIR --registry REGISTRY_DIR` to `inventory` and
+keep the original prefetched `.crate` archives under `REGISTRY_DIR/cache/<index>/`.
+The tool compares the
+actual vendored files to the checksum-locked archives, rather than trusting
+the vendor directory name. This does not enable capture in the product pipeline.

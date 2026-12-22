@@ -119,13 +119,15 @@ jobs:
         uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-rust
+        with:
+          components: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 'clippy,rustfmt' || '' }}
 
       - name: Setup | Cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: ${{ matrix.target }}-${{ matrix.edition }}
-          # Native attribution needs compiler records from the same build.
-          cache-targets: ${{ matrix.target != 'x86_64-unknown-linux-gnu' }}
+          # Do not reuse pre-capture target caches, which lack compiler sidecars.
+          key: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 'native-sbom-v1' || '' }}
 
       - name: Export GitHub Actions cache environment variables for vcpkg
         uses: actions/github-script@v9
@@ -148,6 +150,18 @@ jobs:
       - name: Setup Rust target
         run: |
           rustup target add ${{ matrix.target }}
+
+      - name: Check native SBOM tool
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          manifest=tools/sbom/Cargo.toml
+          target_dir="$RUNNER_TEMP/trustd-native-v1/tool"
+          cargo fmt --manifest-path "$manifest" -- --check
+          cargo clippy --locked --manifest-path "$manifest" --target-dir "$target_dir" --all-targets -- \
+            -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic \
+            -D clippy::todo -D clippy::unimplemented -W clippy::absolute_paths
+          cargo test --locked --manifest-path "$manifest" --target-dir "$target_dir"
 
       - name: Setup cargo-binstall (Linux)
         if: runner.os != 'Windows'
@@ -201,17 +215,26 @@ jobs:
           fi
 
           if [[ "${{ matrix.target }}" == x86_64-unknown-linux-gnu ]]; then
-            evidence="$RUNNER_TEMP/trustd-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-            mkdir "$evidence"
+            capture="$RUNNER_TEMP/trustd-native-v1"
+            evidence=$(mktemp -d "$RUNNER_TEMP/trustd-native.XXXXXX")
+            mkdir -p "$capture"
             export TRUSTD_LINK_MAP_V1="$evidence/trustd.map"
-            cargo build --locked --release --manifest-path tools/sbom/Cargo.toml --target-dir "$evidence/tool"
-            export TRUSTD_COMPILE_RECORDER="$evidence/tool/release/trustify-native-sbom"
-            export CC_x86_64_unknown_linux_gnu="$evidence/cc"
+            cargo build --locked --release --manifest-path tools/sbom/Cargo.toml --target-dir "$capture/tool"
+            export TRUSTD_COMPILE_RECORDER="$capture/tool/release/trustify-native-sbom"
+            export CC_x86_64_unknown_linux_gnu="$capture/cc"
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$capture/linker"
+            echo "TRUSTD_NATIVE_EVIDENCE=$evidence" >> "$GITHUB_ENV"
+            echo "TRUSTD_NATIVE_TOOL=$TRUSTD_COMPILE_RECORDER" >> "$GITHUB_ENV"
+            echo "TRUSTD_NATIVE_BINARY=target/${{ matrix.target }}/release/trustd" >> "$GITHUB_ENV"
             cat > "$CC_x86_64_unknown_linux_gnu" <<'SH'
           #!/bin/sh
           exec "$TRUSTD_COMPILE_RECORDER" record-cc /usr/bin/cc "$@"
           SH
-            chmod +x "$CC_x86_64_unknown_linux_gnu"
+            cat > "$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER" <<'SH'
+          #!/bin/sh
+          exec "$TRUSTD_COMPILE_RECORDER" record-link /usr/bin/cc "$@"
+          SH
+            chmod +x "$CC_x86_64_unknown_linux_gnu" "$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"
             ${CMD} build ${OPTS} --message-format=json-render-diagnostics > "$evidence/cargo.jsonl"
           else
             ${CMD} build ${OPTS}
@@ -239,24 +262,22 @@ jobs:
           TARGET: ${{ matrix.target }}
           EDITION_SUFFIX: ${{ matrix.edition }}
         run: |
-          evidence="$RUNNER_TEMP/trustd-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          binary="target/$TARGET/release/trustd"
+          evidence="$TRUSTD_NATIVE_EVIDENCE"
+          binary="$TRUSTD_NATIVE_BINARY"
           revision=$(git rev-parse HEAD)
           edition=standard
-          features=(--feature trustify-ui --feature ui-console)
           if [[ "$EDITION_SUFFIX" == -pm ]]; then
             edition=pm
-            features+=(--feature bundled --feature garage-door --feature pm)
           fi
 
-          tool="$evidence/tool/release/trustify-native-sbom"
+          tool="$TRUSTD_NATIVE_TOOL"
           "$tool" inventory --binary "$binary" --map "$evidence/trustd.map" \
             --cargo-messages "$evidence/cargo.jsonl" --lock Cargo.lock \
             --registry "${CARGO_HOME:-$HOME/.cargo}/registry" --revision "$revision" \
             --edition "$edition" --output "$evidence/inventory.json"
 
           args=(--inventory "$evidence/inventory.json" --binary "$binary" --revision "$revision"
-                --target "$TARGET" --edition "$edition" "${features[@]}")
+                --target "$TARGET" --edition "$edition")
           "$tool" enrich "${args[@]}" --cyclonedx "upload/$dirname.cdx.json" \
             --output "$evidence/trustd.cdx.json"
           "$tool" enrich "${args[@]}" --spdx \
@@ -275,7 +296,9 @@ jobs:
             mkdir -p "pack/$dirname"
 
             # if we have an alternate target, there is a sub-directory
-            if [[ -f "target/release/${output_binary_name}${{ matrix.ext }}" ]]; then
+            if [[ "$output_binary_name" == trustd && -n "${TRUSTD_NATIVE_BINARY:-}" ]]; then
+              SRC="$TRUSTD_NATIVE_BINARY"
+            elif [[ -f "target/release/${output_binary_name}${{ matrix.ext }}" ]]; then
               SRC="target/release/${output_binary_name}${{ matrix.ext }}"
             elif [[ -f "target/${{ matrix.target }}/release/${output_binary_name}${{ matrix.ext }}" ]]; then
               SRC="target/${{ matrix.target }}/release/${output_binary_name}${{ matrix.ext }}"

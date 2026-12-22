@@ -1,12 +1,15 @@
 //! Build-bound native inventory and offline SBOM composition.
 
 mod compose;
+mod error;
 mod inventory;
+mod link;
 mod source;
 
-use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
-use serde::{Deserialize, Serialize};
+use error::{Context, Result, ensure};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
     ffi::OsString,
@@ -24,6 +27,27 @@ const TARGET: &str = "x86_64-unknown-linux-gnu";
 enum Edition {
     Standard,
     Pm,
+    Product,
+}
+
+impl Edition {
+    /// Resolve the effective Cargo features expected for this build profile.
+    fn features(self, explicit: &[String]) -> Result<Vec<String>> {
+        let mut features = match self {
+            Self::Standard => vec!["trustify-ui".to_owned(), "ui-console".to_owned()],
+            Self::Pm => ["bundled", "garage-door", "pm", "trustify-ui", "ui-console"]
+                .map(str::to_owned)
+                .to_vec(),
+            Self::Product => explicit.to_vec(),
+        };
+        ensure!(
+            explicit.is_empty() || self == Self::Product,
+            "--feature is only supported for --edition product"
+        );
+        features.sort();
+        features.dedup();
+        Ok(features)
+    }
 }
 
 /// CLI operations; build capture and composition remain separately runnable.
@@ -32,6 +56,12 @@ enum Operation {
     /// Forward compiler arguments and record supported source/object pairs.
     RecordCc {
         compiler: PathBuf,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        arguments: Vec<OsString>,
+    },
+    /// Forward linker arguments; capture a receipt for the opted-in trustd link.
+    RecordLink {
+        linker: PathBuf,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         arguments: Vec<OsString>,
     },
@@ -78,7 +108,7 @@ struct Component {
     #[serde(default)]
     source_qualified: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    crate_vcs: Option<serde_json::Map<String, serde_json::Value>>,
+    crate_vcs: Option<Map<String, Value>>,
     description: String,
     members: Vec<String>,
 }
@@ -114,15 +144,15 @@ fn hex(value: &str, size: usize) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn revision(value: &str) -> Result<()> {
-    ensure!(
-        hex(value, 40) || hex(value, 64),
-        "expected a full source revision"
-    );
-    Ok(())
+fn parse_revision(value: &str) -> std::result::Result<String, &'static str> {
+    if hex(value, 40) || hex(value, 64) {
+        Ok(value.to_owned())
+    } else {
+        Err("expected a full source revision")
+    }
 }
 
-fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let read = || Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?);
     let result: Result<T> = read();
     result.with_context(|| format!("read {}", path.display()))
@@ -137,12 +167,13 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
-fn run() -> Result<ExitCode> {
+fn run() -> anyhow::Result<ExitCode> {
     match Cli::parse().operation {
         Operation::RecordCc {
             compiler,
             arguments,
-        } => inventory::record(&compiler, &arguments),
+        } => Ok(inventory::record(&compiler, &arguments)?),
+        Operation::RecordLink { linker, arguments } => Ok(link::record(&linker, &arguments)?),
         Operation::Inventory(args) => {
             let inventory = inventory::collect(&args)?;
             write_json(&args.output, &inventory)?;

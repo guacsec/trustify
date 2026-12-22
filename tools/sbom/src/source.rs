@@ -1,15 +1,16 @@
 //! Reviewed source layouts and checksum-verified native identities.
 
+use crate::error::{Context, Result, ToolError, ensure};
 use crate::{Component, file_hash, hex, sha256};
-use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
-use regex::Regex;
+use regex::{Regex, escape};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::{
     collections::BTreeSet,
     fs::{self, File},
     io::Read,
+    iter::once,
     path::{Component as Part, Path, PathBuf},
     sync::LazyLock,
 };
@@ -52,7 +53,7 @@ struct Config {
 
 impl Rule {
     fn paths(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(self.subtree.as_str()).chain(self.additional.iter().map(String::as_str))
+        once(self.subtree.as_str()).chain(self.additional.iter().map(String::as_str))
     }
 }
 
@@ -114,11 +115,15 @@ fn rules() -> Result<&'static [Rule]> {
         LazyLock::new(|| parse_rules(include_str!("../source-rules.json")));
     RULES
         .as_deref()
-        .map_err(|error| anyhow::anyhow!("invalid source-rules.json: {error:#}"))
+        .map_err(|error| ToolError::InvalidEvidence(format!("invalid source-rules.json: {error}")))
 }
 
+/// Identifies a rule from the validated, embedded source table.
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct RuleId(usize);
+
 /// Select the most specific reviewed source rule for an observed translation unit.
-pub(crate) fn identify(crate_name: &str, path: &Path) -> Result<usize> {
+pub(crate) fn identify(crate_name: &str, path: &Path) -> Result<RuleId> {
     let unknown = || {
         format!(
             "unrecognized retained source: {crate_name}/{}",
@@ -157,13 +162,13 @@ pub(crate) fn identify(crate_name: &str, path: &Path) -> Result<usize> {
         "{}",
         unknown()
     );
-    Ok(selected)
+    Ok(RuleId(selected))
 }
 
 fn definition(header: &str, name: &str, pattern: &str) -> Result<String> {
     let define = Regex::new(&format!(
         r"(?m)^[ \t]*#[ \t]*define[ \t]+{}(?:[ \t]+([^\r\n]*)|$)",
-        regex::escape(name)
+        escape(name)
     ))?;
     let value = Regex::new(&format!(r"\A{pattern}\z"))?;
     let mut definitions = define.captures_iter(header);
@@ -238,33 +243,35 @@ fn version(rule: &Rule, header: &str) -> Result<String> {
 
 /// Visit files beneath a directory without following directory symlinks.
 pub(crate) fn visit_files(root: &Path, visit: &mut impl FnMut(&Path) -> Result<()>) -> Result<()> {
-    for entry in fs::read_dir(root).with_context(|| format!("read directory {}", root.display()))? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            visit_files(&entry.path(), visit)?;
-        } else {
-            visit(&entry.path())?;
+    let mut pending = vec![root.to_owned()];
+    while let Some(dir) = pending.pop() {
+        for entry in
+            fs::read_dir(&dir).with_context(|| format!("read directory {}", dir.display()))?
+        {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                pending.push(entry.path());
+            } else {
+                visit(&entry.path())?;
+            }
         }
     }
     Ok(())
 }
 
-/// Verify the selected source subtree against its locked archive before reading identity metadata.
-pub(crate) fn resolve(
-    index: usize,
-    crate_version: &str,
-    checksum: &str,
+/// Files and identity metadata read from the checksum-locked crate.
+struct VerifiedSource {
+    files: BTreeSet<PathBuf>,
+    header: Option<String>,
+    vcs: Map<String, Value>,
+}
+
+fn verify_archive_files(
+    rule: &Rule,
+    crate_dir: &str,
     archive: &Path,
     root: &Path,
-    members: Vec<String>,
-) -> Result<Component> {
-    let rule = &rules()?[index];
-    ensure!(
-        hex(checksum, 64) && file_hash(archive)? == checksum,
-        "Cargo.lock source checksum mismatch for {}",
-        archive.display()
-    );
-    let crate_dir = format!("{}-{crate_version}", rule.crate_name);
+) -> Result<VerifiedSource> {
     let header_path = rule
         .header
         .as_deref()
@@ -276,7 +283,7 @@ pub(crate) fn resolve(
     for entry in archive.entries()? {
         let mut entry = entry?;
         let path = entry.path()?.into_owned();
-        let Ok(path) = path.strip_prefix(&crate_dir) else {
+        let Ok(path) = path.strip_prefix(crate_dir) else {
             continue;
         };
         if path == Path::new(".cargo_vcs_info.json") {
@@ -330,6 +337,14 @@ pub(crate) fn resolve(
         "unsupported source layout for {}",
         rule.name
     );
+    Ok(VerifiedSource {
+        files: found,
+        header,
+        vcs,
+    })
+}
+
+fn verify_local_layout(rule: &Rule, root: &Path, files: &BTreeSet<PathBuf>) -> Result<()> {
     let mut local_files = BTreeSet::<PathBuf>::new();
     for subtree in rule.paths() {
         let dir = root.join(subtree);
@@ -341,11 +356,33 @@ pub(crate) fn resolve(
         }
     }
     ensure!(
-        found == local_files,
+        files == &local_files,
         "unexpected or missing source files for {}",
         rule.name
     );
-    let version = header
+    Ok(())
+}
+
+/// Verify the selected source subtree against its locked archive before reading identity metadata.
+pub(crate) fn resolve(
+    id: RuleId,
+    crate_version: &str,
+    checksum: &str,
+    archive: &Path,
+    root: &Path,
+    members: Vec<String>,
+) -> Result<Component> {
+    let rule = &rules()?[id.0];
+    ensure!(
+        hex(checksum, 64) && file_hash(archive)? == checksum,
+        "Cargo.lock source checksum mismatch for {}",
+        archive.display()
+    );
+    let crate_dir = format!("{}-{crate_version}", rule.crate_name);
+    let verified = verify_archive_files(rule, &crate_dir, archive, root)?;
+    verify_local_layout(rule, root, &verified.files)?;
+    let version = verified
+        .header
         .as_deref()
         .map(|header| version(rule, header))
         .transpose()?;
@@ -364,7 +401,7 @@ pub(crate) fn resolve(
         source_path,
         source_sha256: checksum.to_owned(),
         source_qualified,
-        crate_vcs: Some(vcs),
+        crate_vcs: Some(verified.vcs),
         description,
         members,
     })
@@ -381,9 +418,16 @@ mod config_tests {
         assert!(parse_rules(r#"{"schema_version":1,"rules":[{"crate_name":"test","name":"test","subtree":"../wrong"}]}"#).is_err());
         assert!(identify("libgit2-sys", Path::new("libgit2/deps/zlib/zutil.c")).is_err());
         let rules = rules()?;
-        let fiat = &rules[identify("ring", Path::new("third_party/fiat/asm/example.S"))?];
+        let fiat = &rules[identify("ring", Path::new("third_party/fiat/asm/example.S"))?.0];
         assert_eq!(fiat.name, "Fiat Cryptography");
         assert!(fiat.header.is_none());
+        let sha1dc = &rules[identify(
+            "libgit2-sys",
+            Path::new("libgit2/src/util/hash/sha1dc/sha1.c"),
+        )?
+        .0];
+        assert_eq!(sha1dc.name, "SHA1DC (libgit2 subset)");
+        assert!(sha1dc.header.is_none());
         Ok(())
     }
 }

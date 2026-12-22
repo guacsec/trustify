@@ -1,14 +1,33 @@
 //! Compose SBOMs without deserializing away unknown fields in the base document.
 
-use crate::{Build, Component, Edition, Inventory, file_hash, hex, read_json, revision, sha256};
-use anyhow::{Context, Result, ensure};
-use chrono::{DateTime, SecondsFormat};
+use crate::error::{Context, Result, bail, ensure};
+use crate::{
+    Build, Component, Edition, Inventory, file_hash, hex, parse_revision, read_json, sha256,
+};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
 };
+
+const MAX_CYCLONEDX_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_COMPONENT_DEPTH: usize = 32;
+
+fn read_cyclonedx(path: &Path) -> Result<Value> {
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(MAX_CYCLONEDX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 <= MAX_CYCLONEDX_BYTES,
+        "CycloneDX document exceeds 64 MiB"
+    );
+    Ok(serde_json::from_slice(&bytes)?)
+}
 
 /// Build binding and output choices for offline composition.
 #[derive(clap::Args)]
@@ -17,7 +36,7 @@ pub(crate) struct Args {
     inventory: PathBuf,
     #[arg(long)]
     binary: PathBuf,
-    #[arg(long)]
+    #[arg(long, value_parser = parse_revision)]
     revision: String,
     #[arg(long)]
     target: String,
@@ -29,18 +48,24 @@ pub(crate) struct Args {
     cyclonedx: Option<PathBuf>,
     #[arg(long, group = "format", requires = "source_date_epoch")]
     spdx: bool,
-    #[arg(long)]
-    source_date_epoch: Option<u64>,
+    #[arg(long, value_parser = parse_epoch)]
+    source_date_epoch: Option<DateTime<Utc>>,
     #[arg(long)]
     pub(crate) output: PathBuf,
+}
+
+fn parse_epoch(value: &str) -> std::result::Result<DateTime<Utc>, &'static str> {
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|epoch| *epoch >= 0)
+        .and_then(|epoch| DateTime::from_timestamp(epoch, 0))
+        .ok_or("expected a representable non-negative Unix timestamp")
 }
 
 /// Bind the inventory to an independent executable and compose the requested format.
 pub(crate) fn enrich(args: &Args) -> Result<Value> {
     let mut inventory: Inventory = read_json(&args.inventory)?;
-    let mut features = args.features.clone();
-    features.sort();
-    features.dedup();
     validate(
         &inventory,
         &Build {
@@ -48,18 +73,16 @@ pub(crate) fn enrich(args: &Args) -> Result<Value> {
             revision: args.revision.clone(),
             target: args.target.clone(),
             edition: args.edition,
-            features,
+            features: args.edition.features(&args.features)?,
         },
     )?;
     inventory.components.sort_by_cached_key(purl);
     if let Some(path) = &args.cyclonedx {
-        cyclonedx(read_json(path)?, &inventory)
+        cyclonedx(read_cyclonedx(path)?, &inventory)
     } else {
-        let epoch = args
+        let timestamp = args
             .source_date_epoch
             .context("expected --source-date-epoch")?;
-        let timestamp =
-            DateTime::from_timestamp(i64::try_from(epoch)?, 0).context("invalid epoch")?;
         spdx(
             &inventory,
             &timestamp.to_rfc3339_opts(SecondsFormat::Secs, true),
@@ -72,7 +95,6 @@ fn validate(inventory: &Inventory, expected: &Build) -> Result<()> {
         inventory.schema_version == 1,
         "unsupported native inventory schema"
     );
-    revision(&expected.revision)?;
     ensure!(
         &inventory.build == expected,
         "inventory build binding does not match the requested binary, revision, target, edition or features"
@@ -157,34 +179,57 @@ fn objects<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value>> {
     Ok(items)
 }
 
-fn inspect(
-    component: &Value,
-    refs: &mut BTreeSet<String>,
-    purls: &mut BTreeMap<String, usize>,
-) -> Result<()> {
-    ensure!(component.is_object(), "expected a CycloneDX component");
-    if let Some(reference) = component.get("bom-ref").filter(|v| !v.is_null()) {
-        let reference = reference
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .context("invalid CycloneDX bom-ref")?;
+/// Identity index and structural checks before mutable component traversal.
+#[derive(Default)]
+struct ComponentIndex {
+    refs: BTreeSet<String>,
+    purls: BTreeMap<String, usize>,
+}
+
+impl ComponentIndex {
+    fn inspect(&mut self, root: &Value) -> Result<()> {
+        let mut pending = vec![(root, 1)];
+        while let Some((component, depth)) = pending.pop() {
+            ensure!(
+                depth <= MAX_COMPONENT_DEPTH,
+                "CycloneDX component nesting exceeds {MAX_COMPONENT_DEPTH}"
+            );
+            ensure!(component.is_object(), "expected a CycloneDX component");
+            self.index(component)?;
+            if let Some(children) = component.get("components") {
+                pending.extend(
+                    children
+                        .as_array()
+                        .context("nested components is not an array")?
+                        .iter()
+                        .map(|child| (child, depth + 1)),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn index(&mut self, component: &Value) -> Result<()> {
+        if let Some(reference) = component.get("bom-ref") {
+            let reference = reference
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .context("invalid CycloneDX bom-ref")?;
+            self.reserve(reference)?;
+        }
+        if let Some(purl) = component["purl"].as_str() {
+            *self.purls.entry(purl.to_owned()).or_default() += 1;
+        }
+        Ok(())
+    }
+
+    fn reserve(&mut self, reference: &str) -> Result<()> {
         ensure!(
-            refs.insert(reference.to_owned()),
+            self.refs.insert(reference.to_owned()),
             "duplicate CycloneDX bom-ref: {reference}"
         );
+        Ok(())
     }
-    if let Some(purl) = component["purl"].as_str() {
-        *purls.entry(purl.to_owned()).or_default() += 1;
-    }
-    if let Some(children) = component.get("components") {
-        for child in children
-            .as_array()
-            .context("nested components is not an array")?
-        {
-            inspect(child, refs, purls)?;
-        }
-    }
-    Ok(())
 }
 
 fn matches<'a>(component: &'a mut Value, purl: &str, found: &mut Vec<&'a mut Value>) {
@@ -212,27 +257,28 @@ fn bind(root: &mut Value, inv: &Inventory) -> Result<()> {
             );
         }
     }
-    let properties = objects(root, "properties")?;
     let evidence =
         canonical(&json!({"link_map_sha256": inv.link_map_sha256, "components": inv.components}))?;
-    for (name, value) in [
-        ("trustify:native:build", canonical(&inv.build)?),
-        (
-            "trustify:native:evidence-sha256",
-            sha256(evidence.as_bytes())?,
-        ),
-    ] {
-        let recorded: Vec<_> = properties.iter().filter(|p| p["name"] == name).collect();
-        match recorded.as_slice() {
-            [] => properties.push(json!({"name": name, "value": value})),
-            [record] if record["value"] == value => (),
-            _ => anyhow::bail!("CycloneDX document conflicts with {name}"),
-        }
+    set_property(root, "trustify:native:build", &canonical(&inv.build)?)?;
+    set_property(
+        root,
+        "trustify:native:evidence-sha256",
+        &sha256(evidence.as_bytes())?,
+    )
+}
+
+fn set_property(component: &mut Value, name: &str, value: &str) -> Result<()> {
+    let properties = objects(component, "properties")?;
+    let recorded: Vec<_> = properties.iter().filter(|p| p["name"] == name).collect();
+    match recorded.as_slice() {
+        [] => properties.push(json!({"name": name, "value": value})),
+        [record] if record["value"] == value => (),
+        _ => bail!("CycloneDX document conflicts with {name}"),
     }
     Ok(())
 }
 
-fn cyclonedx(mut document: Value, inv: &Inventory) -> Result<Value> {
+fn index_cyclonedx(document: &mut Value, inv: &Inventory) -> Result<(String, ComponentIndex)> {
     ensure!(
         document["bomFormat"] == "CycloneDX" && document["specVersion"] == "1.5",
         "expected a CycloneDX 1.5 JSON document"
@@ -249,18 +295,25 @@ fn cyclonedx(mut document: Value, inv: &Inventory) -> Result<Value> {
         .filter(|s| !s.is_empty())
         .context("missing root bom-ref")?
         .to_owned();
-    let mut refs = BTreeSet::new();
-    let mut purls = BTreeMap::new();
-    inspect(root, &mut refs, &mut purls)?;
+    let mut index = ComponentIndex::default();
+    index.inspect(root)?;
     bind(root, inv)?;
-    for component in objects(&mut document, "components")? {
-        inspect(component, &mut refs, &mut purls)?;
+    for component in objects(document, "components")? {
+        index.inspect(component)?;
     }
+    Ok((root_ref, index))
+}
+
+fn merge_components(
+    document: &mut Value,
+    index: &mut ComponentIndex,
+    components: &[Component],
+) -> Result<Vec<String>> {
     let mut links = Vec::new();
-    for c in &inv.components {
+    for c in components {
         let purl = purl(c);
         ensure!(
-            purls.get(&purl).copied().unwrap_or_default() < 2,
+            index.purls.get(&purl).copied().unwrap_or_default() < 2,
             "ambiguous existing CycloneDX component: {purl}"
         );
         ensure!(
@@ -284,10 +337,7 @@ fn cyclonedx(mut document: Value, inv: &Inventory) -> Result<Value> {
         let reference = format!("native:{}", sha256(purl.as_bytes())?);
         match found.as_mut_slice() {
             [] => {
-                ensure!(
-                    refs.insert(reference.clone()),
-                    "CycloneDX bom-ref collision: {reference}"
-                );
+                index.reserve(&reference)?;
                 let mut value = json!({"type":"library", "bom-ref":reference, "name":c.name,
                     "purl":purl, "description":c.description, "properties":[
                         {"name":"trustify:native:source-path","value":c.source_path},
@@ -295,25 +345,28 @@ fn cyclonedx(mut document: Value, inv: &Inventory) -> Result<Value> {
                 if let Some(version) = &c.version {
                     value["version"] = json!(version);
                 }
-                objects(&mut document, "components")?.push(value);
+                objects(document, "components")?.push(value);
                 links.push(reference);
             }
             [component] => {
+                set_property(component, "trustify:native:source-path", &c.source_path)?;
+                set_property(component, "trustify:native:source-sha256", &c.source_sha256)?;
                 if let Some(existing) = component["bom-ref"].as_str() {
                     links.push(existing.to_owned());
                 } else {
-                    ensure!(
-                        refs.insert(reference.clone()),
-                        "CycloneDX bom-ref collision: {reference}"
-                    );
+                    index.reserve(&reference)?;
                     component["bom-ref"] = json!(reference);
                     links.push(reference);
                 }
             }
-            _ => anyhow::bail!("ambiguous existing CycloneDX component: {purl}"),
+            _ => bail!("ambiguous existing CycloneDX component: {purl}"),
         }
     }
-    let deps = objects(&mut document, "dependencies")?;
+    Ok(links)
+}
+
+fn link_components(document: &mut Value, root_ref: &str, links: Vec<String>) -> Result<()> {
+    let deps = objects(document, "dependencies")?;
     let positions: Vec<_> = deps
         .iter()
         .enumerate()
@@ -325,7 +378,7 @@ fn cyclonedx(mut document: Value, inv: &Inventory) -> Result<Value> {
             deps.push(json!({"ref":root_ref}));
             deps.len() - 1
         }
-        _ => anyhow::bail!("multiple dependency entries for the CycloneDX root"),
+        _ => bail!("multiple dependency entries for the CycloneDX root"),
     };
     let depends_on = deps[index]
         .as_object_mut()
@@ -346,6 +399,13 @@ fn cyclonedx(mut document: Value, inv: &Inventory) -> Result<Value> {
             depends_on.push(json!(reference));
         }
     }
+    Ok(())
+}
+
+fn cyclonedx(mut document: Value, inv: &Inventory) -> Result<Value> {
+    let (root_ref, mut index) = index_cyclonedx(&mut document, inv)?;
+    let links = merge_components(&mut document, &mut index, &inv.components)?;
+    link_components(&mut document, &root_ref, links)?;
     Ok(document)
 }
 
@@ -382,11 +442,14 @@ fn spdx(inv: &Inventory, created: &str) -> Result<Value> {
         // The downstream scanner retains DEPENDS_ON, but not STATIC_LINK.
         relationships.push(json!({"spdxElementId":root,"relationshipType":"DEPENDS_ON","relatedSpdxElement":id,"comment":"Statically linked"}));
     }
-    Ok(
-        json!({"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT",
-        "name":"trustd-native","documentNamespace":format!("https://guacsec.github.io/trustify/sbom/native/{}", sha256(binding.as_bytes())?),
-        "creationInfo":{"created":created,"creators":["Tool: trustify-native-sbom-1"]},"packages":packages,"relationships":relationships}),
-    )
+    let mut document = json!({"spdxVersion":"SPDX-2.3","dataLicense":"CC0-1.0","SPDXID":"SPDXRef-DOCUMENT",
+        "name":"trustd-native","creationInfo":{"created":created,"creators":["Tool: trustify-native-sbom-1"]},
+        "packages":packages,"relationships":relationships});
+    let identity = sha256(canonical(&document)?.as_bytes())?;
+    document["documentNamespace"] = json!(format!(
+        "https://guacsec.github.io/trustify/sbom/native/{identity}"
+    ));
+    Ok(document)
 }
 
 #[cfg(test)]
@@ -422,6 +485,17 @@ mod tests {
             enriched["components"][1]["bom-ref"]
         );
         assert_eq!(cyclonedx(enriched.clone(), &inv)?, enriched);
+        let mut stale = base;
+        stale["components"]
+            .as_array_mut()
+            .context("fixture components")?
+            .push(json!({
+                "type":"library", "name":"llhttp", "purl":"pkg:generic/llhttp@9.2.1",
+                "properties":[{"name":"trustify:native:source-sha256","value":"stale"}]
+            }));
+        assert!(
+            cyclonedx(stale, &inv).is_err_and(|error| error.to_string().contains("source-sha256"))
+        );
         let other = Build {
             binary_sha256: "e".repeat(64),
             ..serde_json::from_value(serde_json::to_value(&inv.build)?)?
@@ -437,6 +511,10 @@ mod tests {
     fn spdx_has_build_digest_and_native_dependency() -> Result<()> {
         let inv = fixture()?;
         let sbom = spdx(&inv, "2025-01-01T00:00:00Z")?;
+        assert_ne!(
+            sbom["documentNamespace"],
+            spdx(&inv, "2025-01-02T00:00:00Z")?["documentNamespace"]
+        );
         assert_eq!(sbom["spdxVersion"], "SPDX-2.3");
         assert_eq!(
             sbom["packages"][0]["checksums"][0]["checksumValue"],

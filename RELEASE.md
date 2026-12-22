@@ -27,9 +27,10 @@ For `1.0.0` and beyond, this should work differently. Maybe even before. However
 
 Standalone Linux x86-64 `trustd` and `trustd-pm` releases keep their existing
 CycloneDX 1.5 filenames and publish a supplemental `.spdx.json` alongside them.
-The SBOMs identify bundled native libraries from the actual release link.
-The build fails before uploading its artifacts if required evidence is missing
-or a retained native input cannot be attributed. The embedded `-pm` PostgreSQL
+The SBOMs identify bundled native libraries from the actual release link. The
+capture wrapper records the executable and linker map checksums together, and
+the build fails before upload if that pair fails verification or a retained
+native input cannot be attributed. The embedded `-pm` PostgreSQL
 payload is separate from this linked-library inventory.
 
 Other targets, `xtask`, and Konflux image SBOMs are unchanged. Product builds

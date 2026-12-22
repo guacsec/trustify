@@ -1,13 +1,12 @@
 //! Join retained LLD inputs to target Cargo archives and compiler records.
 
+use crate::error::{Context, Result, bail, ensure};
 use crate::{
-    Build, Component, Edition, Inventory, TARGET, file_hash, read_json, revision, sha256, source,
-    write_json,
+    Build, Component, Edition, Inventory, TARGET, file_hash, link, parse_revision, read_json,
+    sha256, source, write_json,
 };
-use anyhow::{Context, Result, ensure};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsString,
@@ -31,9 +30,13 @@ pub(crate) struct Args {
     #[arg(long)]
     registry: PathBuf,
     #[arg(long)]
+    vendor: Option<PathBuf>,
+    #[arg(long, value_parser = parse_revision)]
     revision: String,
     #[arg(long, default_value = "standard")]
     edition: Edition,
+    #[arg(long = "feature")]
+    features: Vec<String>,
     #[arg(long)]
     pub(crate) output: PathBuf,
 }
@@ -54,10 +57,7 @@ pub(crate) fn record(compiler: &Path, args: &[OsString]) -> Result<ExitCode> {
         .status()
         .with_context(|| format!("run {}", compiler.display()))?;
     if !status.success() {
-        return Ok(status
-            .code()
-            .and_then(|code| u8::try_from(code).ok())
-            .map_or(ExitCode::FAILURE, ExitCode::from));
+        return Ok(link::exit_code(status));
     }
     let Some(index) = args.iter().position(|a| a == "-o").map(|i| i + 1) else {
         return Ok(ExitCode::SUCCESS);
@@ -102,9 +102,8 @@ pub(crate) fn record(compiler: &Path, args: &[OsString]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn retained(path: &Path) -> Result<BTreeSet<String>> {
-    let file = File::open(path).with_context(|| format!("open linker map {}", path.display()))?;
-    let mut lines = BufReader::new(file).lines();
+fn retained(map: &[u8]) -> Result<BTreeSet<String>> {
+    let mut lines = map.lines();
     let header = lines.next().context("empty linker map")??;
     ensure!(
         header
@@ -122,14 +121,13 @@ fn retained(path: &Path) -> Result<BTreeSet<String>> {
             .zip(row.get(49..))
             .map(|((a, s), l)| (a, s, l))
         else {
-            anyhow::bail!("{}:{}: malformed ELF LLD row", path.display(), line + 2);
+            bail!("line {}: malformed ELF LLD row", line + 2);
         };
         let size = u64::from_str_radix(size.trim(), 16)
-            .with_context(|| format!("{}:{}: malformed ELF LLD size", path.display(), line + 2))?;
+            .with_context(|| format!("line {}: malformed ELF LLD size", line + 2))?;
         ensure!(
             !label.is_empty(),
-            "{}:{}: malformed ELF LLD row",
-            path.display(),
+            "line {}: malformed ELF LLD row",
             line + 2
         );
         if !label.starts_with(' ') {
@@ -144,11 +142,20 @@ fn retained(path: &Path) -> Result<BTreeSet<String>> {
             && live
             && size > 0
             && u64::from_str_radix(address.trim(), 16)? > 0
-            && let Some((name, section)) = input.rsplit_once(":(.")
-            && section.ends_with(')')
-            && name != "<internal>"
         {
-            inputs.insert(name.to_owned());
+            let (name, _) = input
+                .strip_suffix(')')
+                .and_then(|label| label.rsplit_once(":("))
+                .filter(|(name, section)| !name.is_empty() && !section.is_empty())
+                .with_context(|| {
+                    format!(
+                        "line {}: unrecognized retained ELF LLD input: {input}",
+                        line + 2
+                    )
+                })?;
+            if name != "<internal>" {
+                inputs.insert(name.to_owned());
+            }
         }
     }
     ensure!(!inputs.is_empty(), "no retained ELF LLD input sections");
@@ -163,62 +170,108 @@ struct CargoBuild {
     features: Vec<String>,
 }
 
-fn field<'a>(event: &'a Value, name: &str) -> Result<&'a str> {
-    event[name]
-        .as_str()
-        .filter(|v| !v.is_empty())
-        .with_context(|| format!("missing Cargo message field {name}"))
+/// The Cargo message kinds needed to reconcile the final link with its build.
+#[derive(Deserialize)]
+#[serde(tag = "reason", rename_all = "kebab-case")]
+enum CargoMessage {
+    BuildFinished {
+        success: bool,
+    },
+    CompilerArtifact {
+        package_id: String,
+        target: CargoTarget,
+        executable: Option<PathBuf>,
+        features: Vec<String>,
+        filenames: Vec<PathBuf>,
+    },
+    BuildScriptExecuted {
+        package_id: String,
+        out_dir: PathBuf,
+    },
+    #[serde(other)]
+    Other,
 }
 
-fn cargo_build(path: &Path) -> Result<CargoBuild> {
-    let mut archives = BTreeMap::new();
-    let mut outputs = Vec::new();
-    let mut executable = None;
-    let mut finished = false;
+/// Cargo's artifact target identity.
+#[derive(Deserialize)]
+struct CargoTarget {
+    name: String,
+}
+
+/// Cargo evidence before restricting paths to the target's output directory.
+#[derive(Default)]
+struct CargoCapture {
+    archives: BTreeMap<PathBuf, String>,
+    outputs: Vec<(String, PathBuf)>,
+    executable: Option<(PathBuf, Vec<String>)>,
+    finished: Option<bool>,
+}
+
+fn read_cargo_capture(path: &Path) -> Result<CargoCapture> {
+    let mut capture = CargoCapture::default();
     for (line, event) in BufReader::new(File::open(path)?).lines().enumerate() {
-        let event: Value = serde_json::from_str(&event?)
+        let event: CargoMessage = serde_json::from_str(&event?)
             .with_context(|| format!("invalid Cargo JSON at {}:{}", path.display(), line + 1))?;
-        match field(&event, "reason")? {
-            "build-finished" => finished = event["success"] == true,
-            "compiler-artifact" => {
-                let name = field(&event["target"], "name")?;
-                if name == "trustd" && !event["executable"].is_null() {
-                    let features: Vec<String> = serde_json::from_value(event["features"].clone())?;
+        ensure!(
+            capture.finished.is_none(),
+            "Cargo capture contains records after build-finished"
+        );
+        match event {
+            CargoMessage::BuildFinished { success } => capture.finished = Some(success),
+            CargoMessage::CompilerArtifact {
+                package_id,
+                target,
+                executable,
+                features,
+                filenames,
+            } => {
+                ensure!(
+                    !package_id.is_empty() && !target.name.is_empty(),
+                    "missing Cargo package or target name"
+                );
+                if target.name == "trustd"
+                    && let Some(path) = executable
+                {
                     ensure!(
-                        executable
-                            .replace((PathBuf::from(field(&event, "executable")?), features))
-                            .is_none(),
+                        capture.executable.replace((path, features)).is_none(),
                         "multiple trustd executables in Cargo evidence"
                     );
                 }
-                for name in event["filenames"]
-                    .as_array()
-                    .context("missing Cargo artifact filenames")?
-                {
-                    let name = name.as_str().context("invalid Cargo artifact filename")?;
-                    if name.ends_with(".rlib") {
-                        let owner = field(&event, "package_id")?;
+                for name in filenames {
+                    if name.extension().is_some_and(|ext| ext == "rlib") {
                         ensure!(
-                            archives
-                                .entry(PathBuf::from(name))
-                                .or_insert_with(|| owner.to_owned())
-                                == owner,
-                            "ambiguous Cargo owner for {name}"
+                            capture
+                                .archives
+                                .entry(name.clone())
+                                .or_insert_with(|| package_id.clone())
+                                == &package_id,
+                            "ambiguous Cargo owner for {}",
+                            name.display()
                         );
                     }
                 }
             }
-            "build-script-executed" => outputs.push((
-                field(&event, "package_id")?.to_owned(),
-                PathBuf::from(field(&event, "out_dir")?),
-            )),
-            _ => (),
+            CargoMessage::BuildScriptExecuted {
+                package_id,
+                out_dir,
+            } => capture.outputs.push((package_id, out_dir)),
+            CargoMessage::Other => (),
         }
     }
+    Ok(capture)
+}
+
+fn cargo_build(path: &Path) -> Result<CargoBuild> {
+    let CargoCapture {
+        mut archives,
+        outputs,
+        executable,
+        finished,
+    } = read_cargo_capture(path)?;
     let (executable, mut features) =
         executable.context("missing trustd executable in Cargo evidence")?;
     ensure!(
-        finished && executable.is_absolute(),
+        finished == Some(true) && executable.is_absolute(),
         "expected one successful trustd build"
     );
     let release = executable
@@ -263,8 +316,26 @@ fn toolchain(input: &str, allowed: &Regex) -> bool {
     path.to_str().is_some_and(|p| allowed.is_match(p))
 }
 
-fn ar(command: &str, archive: &Path, member: Option<&str>) -> Result<Vec<u8>> {
-    let output = Command::new("ar")
+/// Archive operations needed to verify retained linker members.
+enum ArchiveOperation<'a> {
+    List,
+    Read(&'a str),
+}
+
+// macOS's default ar treats the trailing slash in GNU archive member names as
+// part of the name. Linux's ar and llvm-ar both read GNU archives correctly.
+const AR: &str = if cfg!(target_os = "macos") {
+    "llvm-ar"
+} else {
+    "ar"
+};
+
+fn ar(operation: ArchiveOperation<'_>, archive: &Path) -> Result<Vec<u8>> {
+    let (command, member) = match operation {
+        ArchiveOperation::List => ("t", None),
+        ArchiveOperation::Read(member) => ("p", Some(member)),
+    };
+    let output = Command::new(AR)
         .arg(command)
         .arg(archive)
         .args(member)
@@ -290,7 +361,7 @@ fn resolve_archive(
         "expected a regular archive: {}",
         archive.display()
     );
-    let listed = String::from_utf8(ar("t", archive, None)?)?;
+    let listed = String::from_utf8(ar(ArchiveOperation::List, archive)?)?;
     let mut counts = BTreeMap::new();
     for name in listed.lines() {
         *counts.entry(name).or_insert(0usize) += 1;
@@ -318,7 +389,7 @@ fn resolve_archive(
             "expected exactly one supported archive member {}({member})",
             archive.display()
         );
-        let hash = sha256(ar("p", archive, Some(member))?.as_slice())?;
+        let hash = sha256(ar(ArchiveOperation::Read(member), archive)?.as_slice())?;
         let mut sources = BTreeSet::new();
         for path in records.get(member).into_iter().flatten() {
             let record: Record = read_json(path)?;
@@ -367,66 +438,105 @@ struct Lock {
 
 type ArchiveMembers = BTreeMap<PathBuf, BTreeSet<String>>;
 
+impl Lock {
+    fn package(&self, owner: &str) -> Result<&LockPackage> {
+        const INDEX: &str = "registry+https://github.com/rust-lang/crates.io-index";
+        let (crate_name, version) = owner
+            .strip_prefix(INDEX)
+            .and_then(|s| s.strip_prefix('#'))
+            .and_then(|s| s.split_once('@'))
+            .with_context(|| format!("unsupported Cargo source: {owner}"))?;
+        let package = Regex::new(r"\A[A-Za-z0-9_-]+\z")?;
+        let semver = Regex::new(r"\A[0-9A-Za-z.+-]+\z")?;
+        ensure!(
+            package.is_match(crate_name) && semver.is_match(version),
+            "invalid registry package identity: {owner}"
+        );
+        let matching = self
+            .package
+            .iter()
+            .filter(|p| {
+                p.name == crate_name && p.version == version && p.source.as_deref() == Some(INDEX)
+            })
+            .collect::<Vec<_>>();
+        let [package] = matching.as_slice() else {
+            bail!("expected one checksum-locked package for {owner}")
+        };
+        Ok(package)
+    }
+}
+
+/// The archive authenticates either the original registry tree or a vendored copy.
+struct LockedSource {
+    root: PathBuf,
+    archive: PathBuf,
+}
+
+fn locked_source(
+    package: &LockPackage,
+    registry: &Path,
+    vendor: Option<&Path>,
+) -> Result<LockedSource> {
+    let crate_dir = format!("{}-{}", package.name, package.version);
+    let archive_name = format!("{crate_dir}.crate");
+    let mut roots = Vec::new();
+    let mut archives = Vec::new();
+    if let Some(vendor) = vendor {
+        for root in [vendor.join(&crate_dir), vendor.join(&package.name)] {
+            if root.is_dir() {
+                roots.push(root.canonicalize()?);
+            }
+        }
+    } else {
+        for dir in fs::read_dir(registry.join("src"))? {
+            let root = dir?.path().join(&crate_dir);
+            if root.is_dir() {
+                roots.push(root.canonicalize()?);
+            }
+        }
+    }
+    for dir in fs::read_dir(registry.join("cache"))? {
+        let archive = dir?.path().join(&archive_name);
+        if archive.is_file() {
+            archives.push(archive.canonicalize()?);
+        }
+    }
+    let [root] = roots.as_slice() else {
+        bail!("expected one unpacked or vendored source for {crate_dir}")
+    };
+    let [archive] = archives.as_slice() else {
+        bail!(
+            "expected one prefetched {archive_name} under {}/cache",
+            registry.display()
+        )
+    };
+    Ok(LockedSource {
+        root: root.clone(),
+        archive: archive.clone(),
+    })
+}
+
 fn components(
-    owner: &str,
+    package: &LockPackage,
     archive_members: ArchiveMembers,
     out: &Path,
-    lock: &Lock,
-    registry: &Path,
+    locked: &LockedSource,
 ) -> Result<Vec<Component>> {
-    const INDEX: &str = "registry+https://github.com/rust-lang/crates.io-index";
-    let (crate_name, version) = owner
-        .strip_prefix(INDEX)
-        .and_then(|s| s.strip_prefix('#'))
-        .and_then(|s| s.split_once('@'))
-        .with_context(|| format!("unsupported Cargo source: {owner}"))?;
-    let package = Regex::new(r"\A[A-Za-z0-9_-]+\z")?;
-    let semver = Regex::new(r"\A[0-9A-Za-z.+-]+\z")?;
-    ensure!(
-        package.is_match(crate_name) && semver.is_match(version),
-        "invalid registry package identity: {owner}"
-    );
-    let matching = lock
-        .package
-        .iter()
-        .filter(|p| {
-            p.name == crate_name && p.version == version && p.source.as_deref() == Some(INDEX)
-        })
-        .collect::<Vec<_>>();
-    let [package] = matching.as_slice() else {
-        anyhow::bail!("expected one checksum-locked package for {owner}")
-    };
     let checksum = package
         .checksum
         .as_deref()
         .context("missing registry checksum")?;
-    let crate_dir = format!("{crate_name}-{version}");
-    let mut roots = Vec::new();
-    for dir in fs::read_dir(registry.join("src"))? {
-        let dir = dir?;
-        let root = dir.path().join(&crate_dir);
-        if root.is_dir() {
-            roots.push((root.canonicalize()?, dir.file_name()));
-        }
-    }
-    let [(root, cache)] = roots.as_slice() else {
-        anyhow::bail!("expected one unpacked source for {owner}")
-    };
-    let crate_archive = registry
-        .join("cache")
-        .join(cache)
-        .join(format!("{crate_dir}.crate"));
-    let mut groups = BTreeMap::<usize, Vec<String>>::new();
+    let mut groups = BTreeMap::<source::RuleId, Vec<String>>::new();
     for (archive, members) in archive_members {
         for (member, source) in resolve_archive(&archive, &members, out)? {
-            let relative = source.strip_prefix(root).with_context(|| {
+            let relative = source.strip_prefix(&locked.root).with_context(|| {
                 format!(
                     "compiled source outside the locked crate: {}",
                     source.display()
                 )
             })?;
             groups
-                .entry(source::identify(crate_name, relative)?)
+                .entry(source::identify(&package.name, relative)?)
                 .or_default()
                 .push(format!("{}({member})", archive.display()));
         }
@@ -435,32 +545,26 @@ fn components(
         .into_iter()
         .map(|(rule, mut members)| {
             members.sort();
-            source::resolve(rule, version, checksum, &crate_archive, root, members)
+            source::resolve(
+                rule,
+                &package.version,
+                checksum,
+                &locked.archive,
+                &locked.root,
+                members,
+            )
         })
         .collect()
 }
 
-/// Collect retained native inputs from exactly one supported release build.
-pub(crate) fn collect(args: &Args) -> Result<Inventory> {
-    revision(&args.revision)?;
-    let cargo = cargo_build(&args.cargo_messages)?;
-    let digest = file_hash(&args.binary)?;
-    let expected = match args.edition {
-        Edition::Standard => &["trustify-ui", "ui-console"][..],
-        Edition::Pm => &["bundled", "garage-door", "pm", "trustify-ui", "ui-console"][..],
-    };
-    ensure!(
-        cargo.features == expected && file_hash(&cargo.executable)? == digest,
-        "expected the executable from the {:?} release build with {expected:?}",
-        args.edition
-    );
+fn attribute(args: &Args, cargo: &CargoBuild, inputs: BTreeSet<String>) -> Result<Vec<Component>> {
     let lock: Lock = toml::from_str(&fs::read_to_string(&args.lock)?)?;
     let allowed = Regex::new(
         r"\A/usr/lib/(?:x86_64-linux-gnu/(?:Scrt1\.o|crti\.o|crtn\.o|libc_nonshared\.a\((?:atexit|pthread_atfork)\.oS\))|gcc/x86_64-linux-gnu/[0-9]+/crt(?:begin|end)S\.o)\z",
     )?;
     let mut owners = BTreeMap::<String, ArchiveMembers>::new();
     let mut issues = Vec::new();
-    for input in retained(&args.map)? {
+    for input in inputs {
         let archive = input
             .strip_suffix(')')
             .and_then(|s| s.rsplit_once('('))
@@ -486,14 +590,18 @@ pub(crate) fn collect(args: &Args) -> Result<Inventory> {
     }
     let mut inventory = Vec::new();
     for (owner, members) in owners {
-        let result = cargo
-            .outputs
-            .get(&owner)
-            .context("missing target build output")
-            .and_then(|out| components(&owner, members, out, &lock, &args.registry));
+        let result = (|| {
+            let out = cargo
+                .outputs
+                .get(&owner)
+                .context("missing target build output")?;
+            let package = lock.package(&owner)?;
+            let locked = locked_source(package, &args.registry, args.vendor.as_deref())?;
+            components(package, members, out, &locked)
+        })();
         match result {
             Ok(found) => inventory.extend(found),
-            Err(error) => issues.push(format!("{owner}: {error:#}")),
+            Err(error) => issues.push(format!("{owner}: {:#}", anyhow::Error::new(error))),
         }
     }
     if inventory.is_empty() {
@@ -504,7 +612,23 @@ pub(crate) fn collect(args: &Args) -> Result<Inventory> {
         "unverified native attribution:\n{}",
         issues.join("\n")
     );
+    Ok(inventory)
+}
+
+/// Collect retained native inputs from exactly one supported release build.
+pub(crate) fn collect(args: &Args) -> Result<Inventory> {
+    let cargo = cargo_build(&args.cargo_messages)?;
+    let digest = file_hash(&args.binary)?;
+    let expected = args.edition.features(&args.features)?;
+    ensure!(
+        cargo.features == expected && file_hash(&cargo.executable)? == digest,
+        "expected the executable from the {:?} release build with {expected:?}",
+        args.edition
+    );
+    let (map, link_map_sha256) = link::verified_map(&args.map, &digest)?;
+    let inputs = retained(&map).with_context(|| format!("parse {}", args.map.display()))?;
     Ok(Inventory {
+        components: attribute(args, &cargo, inputs)?,
         schema_version: 1,
         build: Build {
             binary_sha256: digest,
@@ -513,8 +637,7 @@ pub(crate) fn collect(args: &Args) -> Result<Inventory> {
             edition: args.edition,
             features: cargo.features,
         },
-        link_map_sha256: file_hash(&args.map)?,
-        components: inventory,
+        link_map_sha256,
     })
 }
 
@@ -522,9 +645,60 @@ pub(crate) fn collect(args: &Args) -> Result<Inventory> {
 mod tests {
     use super::*;
     use flate2::{Compression, write::GzEncoder};
-    use serde_json::json;
+    use serde_json::{Value, json};
 
-    /// Exercise the same-build join with a real compiler and archive, including nested identity.
+    fn lld_flag() -> Result<OsString> {
+        let info = |args: &[&str]| -> Result<String> {
+            let output = Command::new("rustc").args(args).output()?;
+            ensure!(output.status.success(), "rustc fixture query failed");
+            Ok(String::from_utf8(output.stdout)?)
+        };
+        let version = info(&["-vV"])?;
+        let host = version
+            .lines()
+            .find_map(|line| line.strip_prefix("host: "))
+            .context("missing rustc host")?;
+        let sysroot = info(&["--print", "sysroot"])?;
+        let linker = Path::new(sysroot.trim())
+            .join("lib/rustlib")
+            .join(host)
+            .join("bin/gcc-ld/ld.lld");
+        let mut flag = OsString::from("--ld-path=");
+        flag.push(linker);
+        Ok(flag)
+    }
+
+    fn dynamic_ssl(root: &Path) -> Result<OsString> {
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            return Ok("-lssl".into());
+        }
+        // Other hosts can test the ELF evidence path without Linux system libraries.
+        let shared_source = root.join("system.c");
+        let shared = root.join("libssl.so");
+        fs::write(
+            &shared_source,
+            "const void *TLS_method(void) { return 0; }\n",
+        )?;
+        ensure!(
+            Command::new("clang")
+                .args([
+                    "--target=x86_64-unknown-linux-gnu",
+                    "-nostdlib",
+                    "-shared",
+                    "-fPIC"
+                ])
+                .arg(lld_flag()?)
+                .arg(&shared_source)
+                .arg("-o")
+                .arg(&shared)
+                .status()?
+                .success(),
+            "shared-library fixture failed"
+        );
+        Ok(shared.into_os_string())
+    }
+
+    /// Reports nested bundled code but not dynamic OpenSSL, and requires its compile evidence.
     #[test]
     fn collects_retained_object_and_rejects_missing_evidence() -> Result<()> {
         // Given a locked source snapshot, a recorded object, and the Cargo/linker records.
@@ -533,10 +707,14 @@ mod tests {
         let registry = root.join("registry");
         let name = "libgit2-sys-0.1.0";
         let relative = "libgit2/deps/llhttp";
-        let crate_root = registry.join("src/index").join(name);
+        let vendor = root.join("vendor");
+        let crate_root = vendor.join(name);
         let source = crate_root.join(relative).join("http.c");
         fs::create_dir_all(source.parent().context("source parent")?)?;
-        fs::write(&source, "int bundled(void) { return 42; }\n")?;
+        fs::write(
+            &source,
+            "extern const void *TLS_method(void);\nconst void *bundled(void) { return TLS_method(); }\n",
+        )?;
         fs::write(
             source.with_file_name("llhttp.h"),
             "#define LLHTTP_VERSION_MAJOR 9\n#define LLHTTP_VERSION_MINOR 2\n#define LLHTTP_VERSION_PATCH 1\n",
@@ -567,15 +745,16 @@ mod tests {
         fs::create_dir_all(release.join("deps"))?;
         let object = out.join("http.o");
         let compile = [
+            OsString::from("--target=x86_64-unknown-linux-gnu"),
             OsString::from("-c"),
             source.into_os_string(),
             OsString::from("-o"),
             object.clone().into_os_string(),
         ];
-        assert_eq!(record(Path::new("cc"), &compile)?, ExitCode::SUCCESS);
+        assert_eq!(record(Path::new("clang"), &compile)?, ExitCode::SUCCESS);
         let rlib = release.join("deps/liblibgit2_sys.rlib");
         ensure!(
-            Command::new("ar")
+            Command::new(AR)
                 .arg("rcs")
                 .arg(&rlib)
                 .arg(&object)
@@ -584,13 +763,34 @@ mod tests {
             "ar fixture failed"
         );
         let binary = release.join("trustd");
-        fs::copy(&object, &binary)?;
+        let map = root.join("trustd.map");
+        let mut arguments = [
+            "--target=x86_64-unknown-linux-gnu".into(),
+            lld_flag()?,
+            "-nostdlib".into(),
+            "-Wl,-e,bundled".into(),
+            "-Xlinker".into(),
+            "-Map".into(),
+            "-Xlinker".into(),
+            map.clone().into_os_string(),
+            "-o".into(),
+            binary.clone().into_os_string(),
+            "-Wl,--whole-archive".into(),
+            rlib.clone().into_os_string(),
+            "-Wl,--no-whole-archive".into(),
+            "-Wl,-Bdynamic".into(),
+            dynamic_ssl(&root)?,
+        ];
+        assert_eq!(
+            link::record_link(Path::new("clang"), &arguments, Some(&map))?,
+            ExitCode::SUCCESS
+        );
         let owner = format!("{index}#libgit2-sys@0.1.0");
         let messages = root.join("cargo.jsonl");
         let events = [
             json!({"reason":"build-script-executed","package_id":owner,"out_dir":out}),
-            json!({"reason":"compiler-artifact","package_id":owner,"target":{"name":"libgit2_sys"},"filenames":[rlib],"fresh":true}),
-            json!({"reason":"compiler-artifact","target":{"name":"trustd"},"executable":binary,"features":["trustify-ui","ui-console"],"filenames":[binary]}),
+            json!({"reason":"compiler-artifact","package_id":owner,"target":{"name":"libgit2_sys"},"features":[],"filenames":[rlib],"fresh":true}),
+            json!({"reason":"compiler-artifact","package_id":"path+file:///fixture#trustd","target":{"name":"trustd"},"executable":binary,"features":[],"filenames":[binary]}),
             json!({"reason":"build-finished","success":true}),
         ];
         fs::write(
@@ -601,41 +801,54 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n"),
         )?;
-        let map = root.join("trustd.map");
-        let map_row = |label: &str| {
-            format!(
-                "{:>16} {:>16} {:>8} {:>5} {label}\n",
-                "1000", "1000", "8", "4"
-            )
-        };
         let live = format!("{}(http.o)", rlib.display());
-        fs::write(
-            &map,
-            format!(
-                "VMA LMA Size Align Out In Symbol\n{}{}",
-                map_row(".text"),
-                map_row(&format!("        {live}:(.text)"))
-            ),
-        )?;
-        let args = Args {
+        let mut args = Args {
             binary,
             map,
             cargo_messages: messages,
             lock,
             registry,
+            vendor: Some(vendor),
             revision: "a".repeat(40),
-            edition: Edition::Standard,
+            edition: Edition::Product,
+            features: Vec::new(),
             output: root.join("inventory.json"),
         };
 
         // When collecting the linked members, then use the nested library's header.
         let inventory = collect(&args)?;
         let [component] = inventory.components.as_slice() else {
-            anyhow::bail!("expected only llhttp")
+            bail!("expected only llhttp")
         };
         assert_eq!(component.name, "llhttp");
         assert_eq!(component.version.as_deref(), Some("9.2.1"));
         assert_eq!(component.members, [live]);
+
+        // Relink against the same cached archive and compiler sidecar, using a new map path.
+        let warm_map = root.join("warm.map");
+        let old_map = arguments
+            .iter_mut()
+            .find(|arg| *arg == args.map.as_os_str())
+            .context("expected the previous linker map argument")?;
+        *old_map = warm_map.clone().into_os_string();
+        assert_eq!(
+            link::record_link(Path::new("clang"), &arguments, Some(&warm_map))?,
+            ExitCode::SUCCESS
+        );
+        args.map = warm_map;
+        assert_eq!(
+            serde_json::to_value(collect(&args)?.components)?,
+            serde_json::to_value(&inventory.components)?
+        );
+
+        // A changed vendor header cannot supply a different native identity.
+        let header = crate_root.join(relative).join("llhttp.h");
+        let original_header = fs::read(&header)?;
+        fs::write(&header, "#define LLHTTP_VERSION_MAJOR 10\n")?;
+        assert!(
+            collect(&args).is_err_and(|error| error.to_string().contains("build source differs"))
+        );
+        fs::write(&header, original_header)?;
 
         // Removing a required sidecar must stop attribution, not drop llhttp.
         fs::remove_file(object.with_extension("o.native-v1.json"))?;
