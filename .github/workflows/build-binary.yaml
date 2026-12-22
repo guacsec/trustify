@@ -22,9 +22,16 @@ jobs:
         id: audit
         with:
           command: check
+      - name: Audit native SBOM CLI dependencies
+        uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        id: native-sbom-audit
+        with:
+          manifest-path: tools/sbom/Cargo.toml
+          arguments: --all-features --locked --config deny.toml
+          command: check
       - name: Notify Matrix of supply chain audit failure
         if: >-
-          failure() && steps.audit.outcome == 'failure' &&
+          failure() && (steps.audit.outcome == 'failure' || steps.native-sbom-audit.outcome == 'failure') &&
           github.event_name == 'push' && github.ref_type == 'branch' &&
           !github.event.deleted && env.PASSWORD
         continue-on-error: true
