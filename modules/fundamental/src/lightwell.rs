@@ -6,16 +6,18 @@
 //! installed component is resolved here, per component and CVE, before any view groups or counts.
 //!
 //! All evidence comes from the active record itself: its package, its unambiguous base, its exact
-//! fixed version and the CVEs it names. No build naming scheme is assumed:
+//! fixed version and the CVEs it names. No build naming scheme is assumed, and membership is
+//! never granted from a version prefix alone:
 //!
 //! * an installed version equal to a record's fixed version has that record's CVEs resolved;
+//! * an installed version equal to an active record's fixed version is a published build of that
+//!   record's line (same package, base and flavor): it also carries the fixes of the earlier
+//!   builds published on the line, so their CVEs are resolved too (cumulative fixes);
 //! * an installed version equal to the base keeps the finding and is offered the fixed versions
 //!   of that line (from the earliest one fixing the CVE onwards, as later builds carry the fix);
-//! * an unlisted installed build joins a line only if it is a recorded fix's literal prefix
-//!   followed by a different terminal number (the record demonstrates the naming), for example
-//!   `1.5.16.rhlw-00022` against the recorded `1.5.16.rhlw-00002`. Revisions on that line are
-//!   compared only after membership is established;
-//! * any other version (another base, flavor or vendor build) is left unchanged, with no fixes.
+//! * any other version — an unlisted build such as `1.5.16.rhlw-00022` next to the recorded
+//!   `1.5.16.rhlw-00002`, a withdrawn record's build, another base, flavor or vendor build — is
+//!   left unchanged, with no fixes.
 //!
 //! `backport_base_version` is not stored on this branch. A record's base is the single distinct
 //! exact `affected` version of the generic scheme, which the loader creates from the record's
@@ -95,16 +97,6 @@ fn naming(fixed: &str) -> Option<(&str, u64)> {
         return None;
     }
     Some((prefix, digits.parse().ok()?))
-}
-
-/// The revision of `version` under a demonstrated naming prefix: the prefix followed only by a
-/// terminal number.
-fn revision(prefix: &str, version: &str) -> Option<u64> {
-    let digits = version.strip_prefix(prefix)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
 }
 
 /// A stored status row of a Lightwell record, as needed to establish its base and fix.
@@ -482,13 +474,14 @@ impl Evidence {
             return Resolution::Resolved;
         }
 
-        // The installed version is an (unlisted) build on exactly one demonstrated line.
+        // The installed version is a build published on exactly one line: an active record's
+        // fixed version. An unlisted version never joins a line, whatever its spelling.
         let lines = records
             .iter()
+            .filter(|record| record.fix_version == version)
             .filter_map(|record| {
-                let (prefix, _) = record.naming.as_ref()?;
-                let installed = revision(prefix, version)?;
-                Some((record.base.as_str(), prefix.as_str(), installed))
+                let (prefix, installed) = record.naming.as_ref()?;
+                Some((record.base.as_str(), prefix.as_str(), *installed))
             })
             .collect::<BTreeSet<_>>();
         if !lines.is_empty() {
