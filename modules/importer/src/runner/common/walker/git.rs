@@ -294,7 +294,7 @@ where
         let mut builder = RepoBuilder::new();
 
         if let Some(branch) = &self.branch {
-            builder.branch(branch);
+            builder.branch(branch)?;
         }
 
         let mut fo = self.create_fetch_options();
