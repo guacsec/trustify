@@ -197,11 +197,12 @@ jobs:
             evidence="$RUNNER_TEMP/trustd-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             mkdir "$evidence"
             export TRUSTD_LINK_MAP_V1="$evidence/trustd.map"
-            export TRUSTD_COMPILE_RECORDER="$PWD/tools/sbom/native_inventory.py"
+            cargo build --locked --release --manifest-path tools/sbom/Cargo.toml --target-dir "$evidence/tool"
+            export TRUSTD_COMPILE_RECORDER="$evidence/tool/release/trustify-native-sbom"
             export CC_x86_64_unknown_linux_gnu="$evidence/cc"
             cat > "$CC_x86_64_unknown_linux_gnu" <<'SH'
           #!/bin/sh
-          exec python3 "$TRUSTD_COMPILE_RECORDER" --record-cc /usr/bin/cc "$@"
+          exec "$TRUSTD_COMPILE_RECORDER" record-cc /usr/bin/cc "$@"
           SH
             chmod +x "$CC_x86_64_unknown_linux_gnu"
             ${CMD} build ${OPTS} --message-format=json-render-diagnostics > "$evidence/cargo.jsonl"
@@ -241,16 +242,17 @@ jobs:
             features+=(--feature bundled --feature garage-door --feature pm)
           fi
 
-          python3 tools/sbom/native_inventory.py --binary "$binary" --map "$evidence/trustd.map" \
+          tool="$evidence/tool/release/trustify-native-sbom"
+          "$tool" inventory --binary "$binary" --map "$evidence/trustd.map" \
             --cargo-messages "$evidence/cargo.jsonl" --lock Cargo.lock \
             --registry "${CARGO_HOME:-$HOME/.cargo}/registry" --revision "$revision" \
             --edition "$edition" --output "$evidence/inventory.json"
 
           args=(--inventory "$evidence/inventory.json" --binary "$binary" --revision "$revision"
                 --target "$TARGET" --edition "$edition" "${features[@]}")
-          python3 tools/sbom/enrich.py "${args[@]}" --cyclonedx "upload/$dirname.cdx.json" \
+          "$tool" enrich "${args[@]}" --cyclonedx "upload/$dirname.cdx.json" \
             --output "$evidence/trustd.cdx.json"
-          python3 tools/sbom/enrich.py "${args[@]}" --spdx \
+          "$tool" enrich "${args[@]}" --spdx \
             --source-date-epoch "$(git show -s --format=%ct HEAD)" --output "upload/$dirname.spdx.json"
           mv "$evidence/trustd.cdx.json" "upload/$dirname.cdx.json"
 

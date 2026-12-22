@@ -1,13 +1,21 @@
 # Native SBOM tooling
 
-These standalone helpers require Python 3.11 or later and use only the standard
-library. Run their tests from the repository root:
+This standalone Rust CLI uses Rust 1.96 or later and does not depend on the
+application workspace. Build and test from the repository root:
 
 ```sh
-python3 -m unittest discover -s tools/sbom/tests -v
+cargo build --locked --manifest-path tools/sbom/Cargo.toml --target-dir target/native-sbom --release
+cargo test --locked --manifest-path tools/sbom/Cargo.toml --target-dir target/native-sbom
+tool="$PWD/target/native-sbom/release/trustify-native-sbom"
 ```
 
-`native_inventory.resolve_source` checks a local `.crate` against the expected
+Edit [`source-rules.json`](source-rules.json) when the source layout changes.
+The CLI embeds this versioned file at build time and validates it before
+attribution; it does not read rule overrides at runtime. Rules only name observed source: they do not
+declare that anything shipped. `exclude_paths` and `exclude_filenames` prevent
+unrecognized nested libraries from being attributed to a parent rule.
+
+`trustify-native-sbom inventory` checks a local `.crate` against the expected
 `Cargo.lock` hash, then checks the native source subtree in the build against
 the archive. The rules read native headers for AWS-LC, Zstandard, libgit2,
 libssh2, XZ/liblzma, PCRE2, and llhttp. For xdiff, psm assembly, ring's
@@ -16,13 +24,13 @@ jitterentropy subsets, the identity is the crate archive checksum
 and source path, not a guessed upstream version. Source identity **does not**
 prove inclusion in `trustd`.
 
-`enrich.py` accepts a version 1 JSON inventory with a `build` object (full
+`trustify-native-sbom enrich` accepts a version 1 JSON inventory with a `build` object (full
 `revision`, `binary_sha256`, `target`, `edition`, and sorted `features`),
 `link_map_sha256`, and `components`. Each component records `name`,
 `description`, `source_path`, `source_sha256` and non-empty `members` (live
 linker members); `version` can be absent for a source-identified snapshot.
 `source_qualified` distinguishes copies that share a version but not a source.
-The executable and lane options supplied to `enrich.py` must independently
+The executable and lane options supplied to `enrich` must independently
 match the inventory. Use `--cyclonedx INPUT` to compose into an existing
 CycloneDX 1.5 document, or `--spdx --source-date-epoch SECONDS` to generate
 supplemental SPDX 2.3. Both modes are offline.
@@ -39,6 +47,13 @@ the standalone standard build once, with the same options as the release job:
 
 ```sh
 evidence=$(mktemp -d)
+export TRUSTD_COMPILE_RECORDER="$tool"
+export CC_x86_64_unknown_linux_gnu="$evidence/cc"
+cat > "$CC_x86_64_unknown_linux_gnu" <<'SH'
+#!/bin/sh
+exec "$TRUSTD_COMPILE_RECORDER" record-cc /usr/bin/cc "$@"
+SH
+chmod +x "$CC_x86_64_unknown_linux_gnu"
 TRUSTD_LINK_MAP_V1="$evidence/trustd.map" cargo build \
   --no-default-features --features trustify-trustd/trustify-ui,trustify-trustd/ui-console \
   --release --target=x86_64-unknown-linux-gnu \
@@ -50,19 +65,19 @@ evidence run, even when reusing the Cargo cache. Keep the map, Cargo messages,
 source revision, and hash of that run's executable together before moving or
 overwriting the executable. Do not rebuild it separately to obtain the map.
 
-`native_inventory.live_elf_inputs` reads retained linker inputs in a 64-bit ELF
-LLD map. `cargo_native_candidates` matches these inputs to exact target archive
+The collector reads retained linker inputs in a 64-bit ELF
+LLD map and matches these inputs to exact target archive
 paths in that run's Cargo messages, including cached artifacts. It returns the
 members grouped by owning Cargo package and reports unmatched inputs. A Cargo
 owner does not identify the source library within the archive: two different
 members named after `http.c` can come from libgit2 and llhttp, for example.
 
-For source-level diagnostics, `native_inventory.py --record-cc COMPILER
+For source-level diagnostics, `trustify-native-sbom record-cc COMPILER
 [ARGUMENT ...]` forwards arguments to the compiler and records a sidecar next
 to each object from a supported `-c … -o …` invocation. Use it in a target-only
 compiler wrapper, pointing at the same compiler as the ordinary build. Keep
 the sidecars with the target build output when restoring a cache.
-`resolve_archive_sources` uses `ar` to verify that each retained archive member
+The collector uses `ar` to verify that each retained archive member
 matches a recorded object by name **and** byte hash, then checks the recorded
 source checksum. It rejects missing or ambiguous evidence. Compiler response
 files, header-only attribution, and compilers that bypass the wrapper are not
@@ -71,7 +86,7 @@ covered by this capture method.
 Assemble these inputs into an inventory:
 
 ```sh
-python3 tools/sbom/native_inventory.py --binary target/x86_64-unknown-linux-gnu/release/trustd \
+"$tool" inventory --binary target/x86_64-unknown-linux-gnu/release/trustd \
   --map "$evidence/trustd.map" --cargo-messages "$evidence/cargo.jsonl" \
   --lock Cargo.lock --registry "${CARGO_HOME:-$HOME/.cargo}/registry" \
   --revision "$(git rev-parse HEAD)" --output "$evidence/inventory.json"

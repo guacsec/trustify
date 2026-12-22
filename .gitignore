@@ -26,4 +26,4 @@ AGENTS.md
 /.codegraph
 /.rtk
 /opencode.json
-__pycache__/
+/tools/sbom/target/

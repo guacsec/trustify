@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {"crate_name": "aws-lc-sys", "name": "AWS-LC", "subtree": "aws-lc", "header": "include/openssl/base.h", "macros": ["AWSLC_VERSION_NUMBER_STRING"], "exclude_paths": ["aws-lc/third_party"]},
+    {"crate_name": "zstd-sys", "name": "Zstandard", "subtree": "zstd", "header": "lib/zstd.h", "macros": ["ZSTD_VERSION_MAJOR", "ZSTD_VERSION_MINOR", "ZSTD_VERSION_RELEASE"], "exclude_filenames": ["xxhash.c"]},
+    {"crate_name": "libgit2-sys", "name": "libgit2", "subtree": "libgit2", "header": "include/git2/version.h", "macros": ["LIBGIT2_VERSION"], "suffix": "git2-prerelease", "exclude_paths": ["libgit2/deps"]},
+    {"crate_name": "libssh2-sys", "name": "libssh2", "subtree": "libssh2", "header": "include/libssh2.h", "macros": ["LIBSSH2_VERSION"]},
+    {"crate_name": "liblzma-sys", "name": "XZ/liblzma", "subtree": "xz", "header": "src/liblzma/api/lzma/version.h", "macros": ["LZMA_VERSION_MAJOR", "LZMA_VERSION_MINOR", "LZMA_VERSION_PATCH"], "suffix": "lzma-stability"},
+    {"crate_name": "libgit2-sys", "name": "PCRE2", "subtree": "libgit2/deps/pcre2", "header": "pcre2.h", "macros": ["PCRE2_MAJOR", "PCRE2_MINOR"], "suffix": "pcre2-prerelease"},
+    {"crate_name": "libgit2-sys", "name": "llhttp", "subtree": "libgit2/deps/llhttp", "header": "llhttp.h", "macros": ["LLHTTP_VERSION_MAJOR", "LLHTTP_VERSION_MINOR", "LLHTTP_VERSION_PATCH"]},
+    {"crate_name": "libgit2-sys", "name": "xdiff (libgit2 subset)", "subtree": "libgit2/deps/xdiff"},
+    {"crate_name": "ring", "name": "ring (BoringSSL-derived native code)", "subtree": "crypto", "additional": ["pregenerated"]},
+    {"crate_name": "psm", "name": "psm (native assembly)", "subtree": "src/arch"},
+    {"crate_name": "ring", "name": "Fiat Cryptography", "subtree": "third_party/fiat"},
+    {"crate_name": "aws-lc-sys", "name": "s2n-bignum (AWS-LC subset)", "subtree": "aws-lc/third_party/s2n-bignum"},
+    {"crate_name": "aws-lc-sys", "name": "jitterentropy (AWS-LC subset)", "subtree": "aws-lc/third_party/jitterentropy"}
+  ]
+}

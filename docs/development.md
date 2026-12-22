@@ -17,11 +17,10 @@ Adjusting shared memory is not straightforward — use
 
 ## Native SBOM testing
 
-Run the offline inventory and SBOM tests from the repository root with Python
-3.11 or later:
+Run the standalone Rust inventory and SBOM tests from the repository root:
 
 ```sh
-python3 -m unittest discover -s tools/sbom/tests -v
+cargo test --locked --manifest-path tools/sbom/Cargo.toml --target-dir target/native-sbom
 ```
 
 For release-equivalent Linux x86-64 linker capture and guidance on reviewing
