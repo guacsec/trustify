@@ -1,6 +1,55 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, editJson, freshSbom, hostRepository, apiURL } from '../support';
 
+for (const reportState of ['current', 'older', 'unavailable'] as const) {
+  test(`shows one importer failure when the last run report is ${reportState}`, async ({ page, allowedApiErrors }) => {
+    const name = 'failed-importer';
+    const importerPath = `/api/v3/importer/${name}`;
+    const started = '2026-12-07T18:35:22Z';
+    const lastSuccess = '2026-12-06T18:35:01Z';
+    const failure = 'Retrieval error: Fetch error: 404 Not Found';
+    const fileError = 'retrieval of document failed';
+    const reportMatches = reportState === 'current';
+    const report = {
+      id: randomUUID(),
+      creation: reportMatches ? '2026-12-07T19:23:54Z' : '2026-12-06T19:23:54Z',
+      error: reportMatches ? failure : null,
+      report: {
+        startDate: reportMatches ? started : lastSuccess,
+        endDate: reportMatches ? '2026-12-07T19:23:54Z' : '2026-12-06T19:23:54Z',
+        numberOfItems: 2,
+        messages: reportMatches ? {
+          retrieval: { 'advisory.json': [{ severity: 'error', message: fileError }] },
+        } : {},
+      },
+    };
+    await page.route(`**${importerPath}`, route => route.fulfill({ json: {
+      name, configuration: { csaf: { source: 'redhat.com', period: '24h' } }, state: 'waiting',
+      lastRun: started, lastSuccess, lastError: failure,
+    } }));
+    if (reportState === 'unavailable') allowedApiErrors.push(`${importerPath}/report`);
+    await page.route(`**${importerPath}/report?**`, route => reportState === 'unavailable'
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { items: [report], total: 1 } }));
+
+    await page.goto(`/importer/${name}`);
+    await expect(page.getByRole('heading', { name: /Importer run failed$/ })).toHaveCount(1);
+    await expect(page.getByText(failure, { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Last run', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Started', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Last success', { exact: true })).toBeVisible();
+    await expect(page.getByText(fileError, { exact: true })).toHaveCount(reportMatches ? 1 : 0);
+    if (reportState === 'older') {
+      await expect(page.getByText('No report is available for this run.')).toBeVisible();
+      await page.getByRole('button', { name: 'Reports', exact: true }).click();
+      await expect(page.getByRole('cell', { name: 'Succeeded' })).toBeVisible();
+      await expect(page.getByText(failure, { exact: true })).toHaveCount(0);
+    } else if (reportState === 'unavailable') {
+      await expect(page.getByRole('heading', { name: /Could not load the last run report$/ })).toBeVisible();
+    }
+  });
+}
+
 test('importer lifecycle, configuration validation, optimistic locking, and local run reports', async ({ page, request, owned, allowedApiErrors }) => {
   test.setTimeout(120_000);
   const name = `e2e-${randomUUID()}`;

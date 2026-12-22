@@ -665,16 +665,10 @@ pub fn importer_page(props: &ImporterPageProps) -> Html {
                                     <DescriptionGroup term="Estimated completion">{ timestamp(eta) }</DescriptionGroup>
                                 }
                             }
-                            <DescriptionGroup term="Last run">{ optional_timestamp(importer.last_run.as_ref()) }</DescriptionGroup>
                             <DescriptionGroup term="Last success">{ optional_timestamp(importer.last_success.as_ref()) }</DescriptionGroup>
                         </>
                     }),
                 ]) }
-                if let Some(err) = &importer.last_error {
-                    <Alert title="The last run failed" r#type={AlertType::Danger} inline=true>
-                        <p class="trustify-break-all">{ err }</p>
-                    </Alert>
-                }
                 <Tabs<ImporterTab> detached=true selected={*tab} {onselect}>
                     <Tab<ImporterTab> index={ImporterTab::LastRun} title="Last run" />
                     <Tab<ImporterTab> index={ImporterTab::Reports} title="Reports" />
@@ -682,7 +676,14 @@ pub fn importer_page(props: &ImporterPageProps) -> Html {
                 </Tabs<ImporterTab>>
                 <div>
                     { match *tab {
-                        ImporterTab::LastRun => html! { <LastRun name={props.name.clone()} generation={*generation} /> },
+                        ImporterTab::LastRun => html! {
+                            <LastRun
+                                name={props.name.clone()}
+                                generation={*generation}
+                                last_run={importer.last_run}
+                                last_error={importer.last_error.clone()}
+                            />
+                        },
                         ImporterTab::Reports => html! { <Reports name={props.name.clone()} generation={*generation} /> },
                         ImporterTab::Configuration => html! { <Configuration name={props.name.clone()} /> },
                     } }
@@ -785,6 +786,8 @@ struct LastRunProps {
     name: String,
     /// Reloads the run when it changes.
     generation: u64,
+    last_run: Option<time::OffsetDateTime>,
+    last_error: Option<String>,
 }
 
 /// The report of the most recent run.
@@ -807,28 +810,46 @@ fn last_run(props: &LastRunProps) -> Html {
                             report.set(Some(result.items.into_iter().next()));
                             error.set(None);
                         }
-                        Err(e) => error.set(Some(format!("Failed to load the last run: {e}"))),
+                        Err(e) => error.set(Some(e.to_string())),
                     }
                 });
             },
         );
     }
 
+    // A run can fail before producing a report. In that case the newest
+    // stored report can belong to an earlier run.
+    let latest_report = report
+        .as_ref()
+        .and_then(Option::as_ref)
+        .filter(|report| props.last_run.is_none_or(|start| report.creation >= start));
+
     html! {
         <Stack gutter=true>
             if let Some(err) = &*error {
-                <Alert title="Error" r#type={AlertType::Danger} inline=true><p>{ err }</p></Alert>
+                <Alert title="Could not load the last run report" r#type={AlertType::Danger} inline=true>
+                    <p>{ err }</p>
+                </Alert>
             }
-            { match &*report {
-                None if error.is_none() => html! { <Bullseye><Spinner /></Bullseye> },
-                None => html!(),
-                Some(None) => html! {
-                    <EmptyState title="No runs" icon={Icon::Search} size={Size::Large}>
-                        { "The importer has not completed a run yet." }
-                    </EmptyState>
-                },
-                Some(Some(report)) => run_details(report),
-            } }
+            if let Some(report) = latest_report {
+                { run_details(report) }
+            } else if report.is_none() && error.is_none() {
+                <Bullseye><Spinner /></Bullseye>
+            } else if props.last_run.is_some() || props.last_error.is_some() {
+                { for props.last_error.as_deref().map(run_failure) }
+                if let Some(start) = &props.last_run {
+                    { card_grid([field_card("Run", html! {
+                        <DescriptionGroup term="Started">{ timestamp(start) }</DescriptionGroup>
+                    })]) }
+                }
+                if error.is_none() {
+                    <Content>{ "No report is available for this run." }</Content>
+                }
+            } else if error.is_none() {
+                <EmptyState title="No runs" icon={Icon::Search} size={Size::Large}>
+                    { "The importer has not completed a run yet." }
+                </EmptyState>
+            }
         </Stack>
     }
 }
@@ -900,6 +921,7 @@ fn run_details(report: &ImporterReport) -> Html {
     let count = |severity| message_count(run, severity);
     html! {
         <>
+            { for report.error.as_deref().map(run_failure) }
             { card_grid([
                 field_card("Run", html! {
                     <>
@@ -919,15 +941,18 @@ fn run_details(report: &ImporterReport) -> Html {
                     </>
                 }),
             ]) }
-            if let Some(err) = &report.error {
-                <Alert title="The run failed" r#type={AlertType::Danger} inline=true>
-                    <p class="trustify-break-all">{ err }</p>
-                </Alert>
-            }
             if let Some(run) = run {
                 <RunMessages report={run.clone()} />
             }
         </>
+    }
+}
+
+fn run_failure(error: &str) -> Html {
+    html! {
+        <Alert title="Importer run failed" r#type={AlertType::Danger} inline=true>
+            <p class="trustify-break-all">{ error }</p>
+        </Alert>
     }
 }
 
