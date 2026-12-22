@@ -172,6 +172,65 @@ fn lightwell_target<'a>(
         })
 }
 
+/// List the builds the active Lightwell records of the covered packages publish among the known
+/// versions: a build may exist only in its record, like an advisory version.
+fn add_lightwell_builds(
+    evidence: &lightwell::Evidence,
+    base_purl_ids: impl IntoIterator<Item = Uuid>,
+    versioned_by_base: &mut HashMap<Uuid, Vec<versioned_purl::Model>>,
+) {
+    for base in base_purl_ids
+        .into_iter()
+        .filter(|base| evidence.covers(*base))
+    {
+        let known = versioned_by_base.entry(base).or_default();
+        for build in evidence.builds(base) {
+            if !known.iter().any(|vp| vp.version == build) {
+                known.push(versioned_purl::Model {
+                    id: Uuid::new_v5(&base, build.as_bytes()),
+                    base_purl_id: base,
+                    version: build.to_string(),
+                });
+            }
+        }
+    }
+}
+
+/// The report's Lightwell targets in the packages active Lightwell evidence covers (TC-7959).
+#[derive(Default)]
+struct LightwellReportRows {
+    /// The covered packages, with the naming prefixes of their Lightwell builds.
+    covered: HashMap<Uuid, BTreeSet<String>>,
+    /// By `(package, installed version)`: each lowest eligible fixing build, with the
+    /// `(CVE, record identifier)` fixes it is the lowest of.
+    targets: HashMap<(Uuid, String), HashMap<String, HashSet<(String, Option<String>)>>>,
+}
+
+impl LightwellReportRows {
+    /// For a candidate build of an installed version: `Some(true)` for one of its Lightwell
+    /// targets, `Some(false)` for another Lightwell build of a covered package (never a target),
+    /// `None` when the release selection decides.
+    fn target(&self, base_purl_id: Uuid, installed: &str, candidate: &str) -> Option<bool> {
+        let namings = self.covered.get(&base_purl_id)?;
+        if self.fixes(base_purl_id, installed, candidate).is_some() {
+            return Some(true);
+        }
+        lightwell::is_lightwell_build(namings, candidate).then_some(false)
+    }
+
+    /// The fixes a Lightwell target lists for an installed version, if it is one.
+    fn fixes(
+        &self,
+        base_purl_id: Uuid,
+        installed: &str,
+        target: &str,
+    ) -> Option<&HashSet<(String, Option<String>)>> {
+        self.targets
+            .get(&(base_purl_id, installed.to_string()))?
+            .get(target)
+    }
+}
+
 /// The upstream (non-Lightwell) CVEs assessed as affected among `statuses`.
 fn upstream_affected(statuses: &[StatusInfo]) -> BTreeSet<&str> {
     statuses
@@ -948,19 +1007,11 @@ impl PurlService {
             .collect::<Vec<_>>();
         let input_statuses =
             Self::fetch_vulnerability_statuses(covered_inputs.iter().copied(), connection).await?;
-        // A published build may exist only in its record: list it like an advisory version.
-        for base in base_purls.iter().filter(|bp| evidence.covers(bp.id)) {
-            let known = versioned_by_base.entry(base.id).or_default();
-            for build in evidence.builds(base.id) {
-                if !known.iter().any(|vp| vp.version == build) {
-                    known.push(versioned_purl::Model {
-                        id: Uuid::new_v5(&base.id, build.as_bytes()),
-                        base_purl_id: base.id,
-                        version: build.to_string(),
-                    });
-                }
-            }
-        }
+        add_lightwell_builds(
+            &evidence,
+            base_purls.iter().map(|bp| bp.id),
+            &mut versioned_by_base,
+        );
 
         let mut winners = Vec::new();
 
@@ -1890,8 +1941,20 @@ impl PurlService {
             .filter(base_purl::Column::Id.is_in(base_purl_ids_vec))
             .all(connection)
             .await?;
-        let versioned_by_base =
+        let mut versioned_by_base =
             Self::fetch_versioned_purls_by_base(&base_purls, connection).await?;
+
+        // In a package active Lightwell evidence covers, its Lightwell builds are report targets
+        // only as the lowest eligible fixing build of an outstanding upstream-affected CVE, with
+        // exactly those CVEs under the record each fix is attributed to (TC-7959).
+        let lightwell_rows = self
+            .lightwell_report_rows(
+                &version_groups,
+                &base_purls,
+                &mut versioned_by_base,
+                connection,
+            )
+            .await?;
 
         // Enumerate report targets only. Ordinary recommend_purls() keeps its selection policy.
         let mut winners: Vec<ReportFixingTarget> = Vec::new();
@@ -1908,17 +1971,24 @@ impl PurlService {
                 .any(|pattern| Self::matches_report_vendor_patch(pattern, &input_version, version));
             let mut seen = HashSet::new();
             for winner_vp in versioned_by_base.get(base_id).into_iter().flatten() {
-                if !self.recommend_patterns.iter().any(|pattern| {
-                    Self::matches_report_vendor_patch(pattern, &input_version, &winner_vp.version)
-                }) || !seen.insert(winner_vp.id)
-                    || (installed_vendor
-                        && !Self::compare_report_vendor_builds(
-                            &self.recommend_patterns,
-                            &input_version,
-                            &winner_vp.version,
-                            version,
-                        )
-                        .is_gt())
+                let lightwell = lightwell_rows.target(*base_id, version, &winner_vp.version);
+                if lightwell == Some(false)
+                    || (lightwell.is_none()
+                        && (!self.recommend_patterns.iter().any(|pattern| {
+                            Self::matches_report_vendor_patch(
+                                pattern,
+                                &input_version,
+                                &winner_vp.version,
+                            )
+                        }) || (installed_vendor
+                            && !Self::compare_report_vendor_builds(
+                                &self.recommend_patterns,
+                                &input_version,
+                                &winner_vp.version,
+                                version,
+                            )
+                            .is_gt())))
+                    || !seen.insert(winner_vp.id)
                 {
                     continue;
                 }
@@ -2071,13 +2141,35 @@ impl PurlService {
             let mut resolved_groups =
                 HashMap::<(String, Option<String>, Vec<Uuid>), BTreeSet<String>>::new();
             // Negative selected outcomes have already defeated conflicting positive evidence.
+            let lightwell_fixes = lightwell_rows.fixes(
+                winner.base_purl_id,
+                &winner.upstream_version,
+                &winner.winner_version,
+            );
             for info in selected.into_iter().filter(|info| info.is_addressing()) {
+                // A Lightwell target only lists the CVEs it is the lowest fix of, under the
+                // record each fix is attributed to.
+                let vulnerabilities = info
+                    .report_vulnerability_ids()
+                    .filter(|id| {
+                        lightwell_fixes.is_none_or(|fixes| {
+                            fixes.contains(&(id.to_string(), info.advisory_id.clone()))
+                        })
+                    })
+                    .map(str::to_owned)
+                    .collect::<BTreeSet<_>>();
+                if vulnerabilities.is_empty() {
+                    continue;
+                }
                 // Filter the exact selected evidence, never re-resolve after dropping an
                 // inapplicable winner. Qualifiers can distinguish membership within a shared
                 // provider/product context without multiplying resolution work.
+                //
+                // A Lightwell fix already applies to the installed version through its record's
+                // explicit base, which a range such as `introduced: 30.1.1.android` may exclude.
                 let found_in = members
                     .iter()
-                    .filter(|row| applicability.allows(info, row))
+                    .filter(|row| lightwell_fixes.is_some() || applicability.allows(info, row))
                     .map(|row| row.sbom_id)
                     .collect::<BTreeSet<_>>()
                     .into_iter()
@@ -2099,7 +2191,7 @@ impl PurlService {
                 resolved_groups
                     .entry((info.status_slug.clone(), info.advisory_id.clone(), found_in))
                     .or_default()
-                    .extend(info.report_vulnerability_ids().map(str::to_owned));
+                    .extend(vulnerabilities);
             }
             for ((status, advisory_id, found_in), vulnerabilities) in resolved_groups {
                 for id in &found_in {
@@ -2175,6 +2267,111 @@ impl PurlService {
             },
             sboms,
             packages,
+        })
+    }
+
+    /// The report's Lightwell targets: for each installed version of a package active Lightwell
+    /// evidence covers, each upstream-affected CVE with outstanding Lightwell fixes goes to its
+    /// lowest eligible fixing build (one a configured pattern matches), under the record the fix
+    /// is attributed to. An installed fix contributes no row, and a CVE no upstream source
+    /// assesses as affected on the installed version has nothing to remediate.
+    #[instrument(skip_all, err(level = tracing::Level::INFO))]
+    async fn lightwell_report_rows<C: ConnectionTrait>(
+        &self,
+        version_groups: &HashMap<(Uuid, String), VersionGroup>,
+        base_purls: &[base_purl::Model],
+        versioned_by_base: &mut HashMap<Uuid, Vec<versioned_purl::Model>>,
+        connection: &C,
+    ) -> Result<LightwellReportRows, Error> {
+        let evidence =
+            lightwell::Evidence::load(base_purls.iter().map(|bp| bp.id), connection).await?;
+        let covered = base_purls
+            .iter()
+            .map(|bp| bp.id)
+            .filter(|base| evidence.covers(*base))
+            .collect::<Vec<_>>();
+        if covered.is_empty() {
+            return Ok(LightwellReportRows::default());
+        }
+        let mut namings = lightwell::build_namings(covered.iter().copied(), connection).await?;
+        add_lightwell_builds(&evidence, covered.iter().copied(), versioned_by_base);
+
+        let inputs = version_groups
+            .keys()
+            .filter(|(base, _)| evidence.covers(*base))
+            .map(|(base, version)| {
+                (
+                    *base,
+                    version.as_str(),
+                    Uuid::new_v5(base, version.as_bytes()),
+                )
+            })
+            .collect::<Vec<_>>();
+        let statuses =
+            Self::fetch_vulnerability_statuses(inputs.iter().copied(), connection).await?;
+
+        let mut fixes = Vec::new();
+        for (base, version, key) in &inputs {
+            let affected =
+                upstream_affected(statuses.get(key).map(Vec::as_slice).unwrap_or_default());
+            for cve in affected {
+                let lightwell::Resolution::Remaining { fixes: builds } =
+                    evidence.resolve(*base, version, cve)
+                else {
+                    continue;
+                };
+                let Some(lowest) = builds.into_iter().next() else {
+                    continue;
+                };
+                if !self
+                    .recommend_patterns
+                    .iter()
+                    .any(|pattern| pattern.is_match(&lowest))
+                {
+                    continue;
+                }
+                for (record, target) in evidence.attribute(*base, cve, vec![lowest]) {
+                    fixes.push((
+                        (*base, version.to_string()),
+                        target,
+                        cve.to_string(),
+                        record,
+                    ));
+                }
+            }
+        }
+
+        let records = fixes
+            .iter()
+            .map(|(.., record)| *record)
+            .collect::<HashSet<_>>();
+        let identifiers = if records.is_empty() {
+            HashMap::new()
+        } else {
+            advisory::Entity::find()
+                .filter(advisory::Column::Id.is_in(records))
+                .all(connection)
+                .await?
+                .into_iter()
+                .map(|record| (record.id, record.identifier))
+                .collect::<HashMap<_, _>>()
+        };
+        let mut targets = HashMap::<_, HashMap<_, HashSet<_>>>::new();
+        for (input, target, cve, record) in fixes {
+            targets
+                .entry(input)
+                .or_default()
+                .entry(target)
+                .or_default()
+                .insert((cve, identifiers.get(&record).cloned()));
+        }
+
+        Ok(LightwellReportRows {
+            covered: covered
+                .into_iter()
+                .map(|base| (base, namings.remove(&base).unwrap_or_default()))
+                .collect(),
+            targets,
         })
     }
 
