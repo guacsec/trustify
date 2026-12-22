@@ -2467,14 +2467,14 @@ async fn jackson_related_sboms_list_lightwell_resolutions_as_fixed(
 
 const LOGBACK: &str = "scenarios/lightwell_crossbranch_per_cve_logback";
 
-/// Verifies the unlisted Logback build `1.5.16.rhlw-00022`: it carries the `1.5.16.rhlw-00002`
-/// fix for CVE-2026-10532, so only CVE-2026-1225 (named only by a record on base 1.5.18) remains
-/// affected, and the CVE-2026-10532 details list its SBOM as fixed while the base SBOM stays the
-/// only affected one. Versions that look similar but whose prefix or flavor no active record
-/// establishes keep both findings without Lightwell fixes.
+/// Verifies the unlisted Logback build `1.5.16.rhlw-00022`, the merged contract's negative case:
+/// no active record publishes it, so it does not join the `1.5.16.rhlw-00002` line merely because
+/// its version shares the prefix. It keeps both upstream findings with no Lightwell fix in the
+/// SBOM, SBOM list, vulnerability and analyze views, like other similar-looking versions; the
+/// base is still offered `1.5.16.rhlw-00002` for CVE-2026-10532.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
-async fn logback_unlisted_build_carries_the_line_fix(ctx: &TrustifyContext) -> anyhow::Result<()> {
+async fn logback_unlisted_build_keeps_its_findings(ctx: &TrustifyContext) -> anyhow::Result<()> {
     // Given the upstream records, both Lightwell records and the base and 00022 SBOMs
     ingest(
         ctx,
@@ -2499,30 +2499,31 @@ async fn logback_unlisted_build_carries_the_line_fix(ctx: &TrustifyContext) -> a
     assert_eq!(findings.fixes("CVE-2026-10532"), set(["1.5.16.rhlw-00002"]));
     assert_eq!(findings.fixes("CVE-2026-1225"), set([]));
 
-    // And 00022 keeps only CVE-2026-1225, with no Lightwell fix
+    // And 00022 keeps both too, with no Lightwell fix
     let findings = sbom_findings(&app, &build).await;
-    assert_eq!(findings.cves(), set(["CVE-2026-1225"]));
+    assert_eq!(findings.cves(), set(["CVE-2026-10532", "CVE-2026-1225"]));
+    assert_eq!(findings.fixes("CVE-2026-10532"), set([]));
     assert_eq!(findings.fixes("CVE-2026-1225"), set([]));
-    assert_eq!(sbom_list_count(&app, &build).await, 1);
+    assert_eq!(sbom_list_count(&app, &build).await, 2);
 
-    // And CVE-2026-10532 lists 00022 as fixed and only the base as affected
+    // And CVE-2026-10532 lists both SBOMs as affected
     let (base_id, build_id) = (format!("urn:uuid:{base}"), format!("urn:uuid:{build}"));
     let related = vulnerability_sbom_statuses(&app, "CVE-2026-10532").await;
     assert_eq!(related[&base_id], statuses([("affected", &["1.5.16"][..])]));
     assert_eq!(
         related[&build_id],
-        statuses([("fixed", &["1.5.16.rhlw-00022"][..])])
+        statuses([("affected", &["1.5.16.rhlw-00022"][..])])
     );
-    assert_eq!(
-        vulnerability_affected_sboms(&app, "CVE-2026-10532").await,
-        set_of([base_id.as_str()])
-    );
-    assert_eq!(
-        vulnerability_affected_sboms(&app, "CVE-2026-1225").await,
-        set_of([base_id.as_str(), build_id.as_str()])
-    );
+    for cve in ["CVE-2026-10532", "CVE-2026-1225"] {
+        assert_eq!(
+            vulnerability_affected_sboms(&app, cve).await,
+            set_of([base_id.as_str(), build_id.as_str()]),
+            "{cve}"
+        );
+    }
 
-    // And similar-looking versions on no established line keep both, without Lightwell fixes
+    // And 00022, like other similar-looking versions on no published line, keeps both without
+    // Lightwell fixes
     let purl = |version: &str| format!("pkg:maven/ch.qos.logback/logback-core@{version}");
     let both = expected([("CVE-2026-10532", &[][..]), ("CVE-2026-1225", &[][..])]);
     let requested = [
@@ -2533,7 +2534,7 @@ async fn logback_unlisted_build_carries_the_line_fix(ctx: &TrustifyContext) -> a
     assert_eq!(
         analyze_v3(&app, &requested, false).await,
         BTreeMap::from([
-            (requested[0].clone(), expected([("CVE-2026-1225", &[][..])])),
+            (requested[0].clone(), both.clone()),
             (requested[1].clone(), both.clone()),
             (requested[2].clone(), both),
         ])

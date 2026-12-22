@@ -117,18 +117,6 @@ fn fixed_extends_base(#[case] base: &str, #[case] fixed: &str, #[case] expected:
     assert_eq!(extends_base(base, fixed), expected);
 }
 
-/// Verifies that an unlisted version joins a line only as the literal prefix plus a number.
-#[rstest]
-#[case("1.5.16.rhlw-00022", Some(22))]
-#[case("1.5.16.rhlw-2", Some(2))]
-#[case("1.5.16.rhlw-00022-1", None)]
-#[case("1.5.16.RHLW-00022", None)]
-#[case("1.5.16.rhlw-", None)]
-#[case("1.5.16", None)]
-fn unlisted_revision(#[case] version: &str, #[case] expected: Option<u64>) {
-    assert_eq!(revision("1.5.16.rhlw-", version), expected);
-}
-
 /// Verifies the Jackson builds: five findings on the base, one on 00005, none on 00006.
 #[test]
 fn jackson_builds_resolve_per_cve() {
@@ -369,9 +357,13 @@ fn unfamiliar_recorded_fix_is_honored(#[case] fix: &str) {
     assert_eq!(evidence.resolve(PKG, "4.2.1", "CVE-1"), remaining(&[]));
 }
 
-/// Verifies that the unlisted Logback build 00022 inherits the earlier same-line fix 00002.
-#[test]
-fn unlisted_logback_build_inherits_same_line_fix() {
+/// Verifies the merged rule's counterexample: the unlisted Logback build 00022 does not join the
+/// line of the recorded 00002 merely because its version shares the prefix. It keeps the finding,
+/// with no Lightwell fixes; so does any other unlisted build on that prefix.
+#[rstest]
+#[case::unlisted_later("1.5.16.rhlw-00022")]
+#[case::unlisted_earlier("1.5.16.rhlw-00001")]
+fn unlisted_build_does_not_join_a_line(#[case] installed: &str) {
     let evidence = evidence(vec![record(
         1,
         "1.5.16",
@@ -380,12 +372,36 @@ fn unlisted_logback_build_inherits_same_line_fix() {
     )]);
 
     assert_eq!(
-        evidence.resolve(PKG, "1.5.16.rhlw-00022", "CVE-2024-12798"),
+        evidence.resolve(PKG, installed, "CVE-2024-12798"),
+        remaining(&[])
+    );
+}
+
+/// Verifies cumulative fixes on published builds: a build an active record publishes on the line
+/// carries the fixes of the earlier builds published on that line (Jackson 00006 carries 00005),
+/// and an earlier published build is offered the later one for the CVEs it lacks.
+#[test]
+fn published_build_carries_earlier_line_fixes() {
+    let evidence = evidence(vec![
+        record(1, "2.17.3", "2.17.3.rhlw-00005", &["CVE-A"]),
+        record(2, "2.17.3", "2.17.3.rhlw-00006", &["CVE-B"]),
+    ]);
+
+    assert_eq!(
+        evidence.resolve(PKG, "2.17.3.rhlw-00006", "CVE-A"),
         Resolution::Resolved
     );
     assert_eq!(
-        evidence.resolve(PKG, "1.5.16.rhlw-00001", "CVE-2024-12798"),
-        remaining(&["1.5.16.rhlw-00002"])
+        evidence.resolve(PKG, "2.17.3.rhlw-00006", "CVE-B"),
+        Resolution::Resolved
+    );
+    assert_eq!(
+        evidence.resolve(PKG, "2.17.3.rhlw-00005", "CVE-A"),
+        Resolution::Resolved
+    );
+    assert_eq!(
+        evidence.resolve(PKG, "2.17.3.rhlw-00005", "CVE-B"),
+        remaining(&["2.17.3.rhlw-00006"])
     );
 }
 
