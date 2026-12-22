@@ -24,6 +24,7 @@ members = [
     "trustd",
     "xtask",
 ]
+exclude = ["patches/build-info-build"]
 
 [workspace.package]
 version = "0.7.4"
@@ -73,7 +74,7 @@ flate2 = "1.0.35"
 futures = "0.3.30"
 futures-util = "0.3"
 garage-door = "0.4.2"
-git2 = { version = "0.21.0", features = ["https", "ssh"] }
+git2 = { version = "0.22.0", features = ["https", "ssh"] }
 hex = "0.4.3"
 hide = "0.1.5"
 http = "1"
@@ -186,6 +187,10 @@ postgresql_embedded = { version = "0.22.0", default-features = false, features =
 postgresql_commands = { version = "0.22.0", default-features = false, features = ["tokio"] }
 
 [patch.crates-io]
+# crates.io build-info-build 0.0.47 with git2 0.22 support.
+# Remove when upstream releases a compatible version.
+build-info-build = { path = "patches/build-info-build" }
+
 #walker-extras = { git = "https://github.com/scm-rs/csaf-walker", branch = "main" }
 
 #csaf-walker = { path = "../csaf-walker/csaf" }
