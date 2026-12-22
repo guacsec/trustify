@@ -637,6 +637,68 @@ impl Evidence {
     }
 }
 
+/// The naming prefixes of the builds that any Lightwell record of these packages publishes,
+/// active, withdrawn or deprecated, by package (`1.5.16.rhlw-` for `1.5.16.rhlw-00002`).
+/// A version spelled with one of them is a Lightwell build ([`is_lightwell_build`]), which only
+/// the active evidence may recommend.
+#[instrument(skip_all, err(level = tracing::Level::INFO))]
+pub(crate) async fn build_namings<C: ConnectionTrait>(
+    base_purl_ids: impl IntoIterator<Item = Uuid>,
+    db: &C,
+) -> Result<HashMap<Uuid, BTreeSet<String>>, DbErr> {
+    let base_purl_ids = base_purl_ids
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    if base_purl_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = RecordStatusRow::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        format!(
+            r#"
+            SELECT
+                ps.advisory_id,
+                ps.base_purl_id,
+                s.slug AS status,
+                vr.version_scheme_id,
+                vr.low_version,
+                vr.low_inclusive,
+                vr.high_version,
+                vr.high_inclusive
+            FROM purl_status ps
+            JOIN advisory a ON a.id = ps.advisory_id
+            JOIN status s ON s.id = ps.status_id
+            JOIN version_range vr ON vr.id = ps.version_range_id
+            WHERE ps.vulnerability_id = a.identifier
+              AND a.identifier LIKE '{RECORD_PREFIX}%'
+              AND ps.base_purl_id = ANY($1::uuid[])
+            "#
+        ),
+        [base_purl_ids.into()],
+    ))
+    .all(db)
+    .await?;
+
+    let mut namings = HashMap::<Uuid, BTreeSet<String>>::new();
+    for row in &rows {
+        if let Some((prefix, _)) = row.fixing_build().and_then(naming) {
+            namings
+                .entry(row.base_purl_id)
+                .or_default()
+                .insert(prefix.to_string());
+        }
+    }
+    Ok(namings)
+}
+
+/// Whether `version` is spelled as a Lightwell build of a package with these `namings`
+/// ([`build_namings`]): a naming prefix followed by a terminal revision.
+pub(crate) fn is_lightwell_build(namings: &BTreeSet<String>, version: &str) -> bool {
+    naming(version).is_some_and(|(prefix, _)| namings.contains(prefix))
+}
+
 /// The earliest revision on a line among the records naming `cve`.
 fn earliest_revision(line: &[&Record], cve: &str) -> Option<u64> {
     line.iter()
