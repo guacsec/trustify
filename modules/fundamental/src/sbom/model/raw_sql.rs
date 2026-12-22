@@ -1,4 +1,4 @@
-use crate::{legacy_context, lightwell};
+use crate::{common::fix_statement::fix_statement_sql, legacy_context, lightwell};
 
 #[cfg(test)]
 mod test;
@@ -14,6 +14,95 @@ pub fn context_cpe_filter_sql() -> String {
         &explicit,
         &missing,
         &legacy_context::attribute_proof("proof_d.sbom_id = $1"),
+    )
+}
+
+/// Returns SQL listing the packages of an SBOM with their PURLs:
+/// `$1 = sbom_id (uuid)` → `node_id`, `qualified_purl_id`, `base_purl_id`, `version`.
+pub fn sbom_package_purls_sql() -> &'static str {
+    r#"
+        SELECT
+            "sbom_package"."node_id",
+            "sbom_node_purl_ref"."qualified_purl_id",
+            "versioned_purl"."base_purl_id",
+            "versioned_purl"."version"
+        FROM "sbom_package"
+        JOIN "sbom_node_purl_ref"
+          ON "sbom_node_purl_ref"."sbom_id" = "sbom_package"."sbom_id"
+         AND "sbom_node_purl_ref"."node_id" = "sbom_package"."node_id"
+        JOIN "qualified_purl" ON "qualified_purl"."id" = "sbom_node_purl_ref"."qualified_purl_id"
+        JOIN "versioned_purl" ON "versioned_purl"."id" = "qualified_purl"."versioned_purl_id"
+        WHERE "sbom_package"."sbom_id" = $1
+    "#
+}
+
+/// Returns SQL deriving the resolved status of SBOM components an upstream advisory speaks for
+/// without any of its statements matching the installed version (TC-7959). Takes
+/// `$1 = sbom_id (uuid)`; returns `IdSet`-shaped rows plus a `resolved_slug` column.
+///
+/// Every `(component, advisory, vulnerability)` triple is returned where the advisory has a
+/// status statement for the component's package and vulnerability. The status is one per
+/// component and vulnerability, shared by every advisory speaking for it:
+///
+/// * `fixed` when any upstream advisory of the package names a fix version (see
+///   `common::fix_statement`) at or below the installed version;
+/// * `not_affected` otherwise: the installed version never fell inside an affected range, and a
+///   range's end alone is not a fix.
+///
+/// Rows only supplement the matched statements: the caller drops every component and
+/// vulnerability pair a statement already matched, with whatever status. Lightwell record keys
+/// never speak for a package here; their evidence is resolved separately.
+pub fn derived_resolved_statuses_sql() -> String {
+    format!(
+        r#"
+        SELECT DISTINCT
+            "advisory"."id" AS "advisory_id",
+            "advisory_vulnerability"."advisory_id" AS "av_advisory_id",
+            "advisory_vulnerability"."vulnerability_id" AS "av_vulnerability_id",
+            "vulnerability"."id" AS "vulnerability_id",
+            "qualified_purl"."id" AS "qualified_purl_id",
+            "versioned_purl"."base_purl_id" AS "base_purl_id",
+            "sbom_node_purl_ref"."sbom_id" AS "sbom_id",
+            "sbom_node_purl_ref"."node_id" AS "node_id",
+            "purl_status"."context_cpe_id" AS "cpe_id",
+            "organization"."id" AS "organization_id",
+            CASE WHEN EXISTS (
+                SELECT 1
+                FROM purl_status fix_status
+                JOIN status fix_slug ON fix_slug.id = fix_status.status_id
+                JOIN version_range fix_range ON fix_range.id = fix_status.version_range_id
+                JOIN advisory fix_advisory ON fix_advisory.id = fix_status.advisory_id
+                WHERE fix_status.vulnerability_id = "vulnerability"."id"
+                  AND fix_status.base_purl_id = "versioned_purl"."base_purl_id"
+                  AND fix_advisory.deprecated = false
+                  AND fix_range.high_version IS NOT NULL
+                  AND {fix_statement}
+                  AND version_matches(
+                        "versioned_purl"."version",
+                        ROW(fix_range.id, fix_range.version_scheme_id,
+                            fix_range.high_version, true, NULL, NULL)::version_range
+                      )
+            ) THEN 'fixed' ELSE 'not_affected' END AS "resolved_slug"
+        FROM "sbom_node_purl_ref"
+        JOIN "qualified_purl" ON "sbom_node_purl_ref"."qualified_purl_id" = "qualified_purl"."id"
+        JOIN "versioned_purl" ON "qualified_purl"."versioned_purl_id" = "versioned_purl"."id"
+        JOIN "purl_status" ON "purl_status"."base_purl_id" = "versioned_purl"."base_purl_id"
+        JOIN "version_range" ON "purl_status"."version_range_id" = "version_range"."id"
+        JOIN "advisory"
+            ON "advisory"."id" = "purl_status"."advisory_id"
+           AND "advisory"."deprecated" = false
+        JOIN "advisory_vulnerability"
+            ON "advisory_vulnerability"."advisory_id" = "advisory"."id"
+           AND "advisory_vulnerability"."vulnerability_id" = "purl_status"."vulnerability_id"
+        JOIN "vulnerability" ON "vulnerability"."id" = "purl_status"."vulnerability_id"
+        LEFT JOIN "organization" ON "organization"."id" = "advisory"."issuer_id"
+        WHERE "sbom_node_purl_ref"."sbom_id" = $1
+          AND {not_lightwell_record}
+          AND {context}
+        "#,
+        fix_statement = fix_statement_sql("fix_status", "fix_slug", "fix_range"),
+        not_lightwell_record = lightwell::not_record_key_sql(r#""purl_status"."vulnerability_id""#),
+        context = context_cpe_filter_sql(),
     )
 }
 

@@ -459,6 +459,32 @@ impl Evidence {
         self.records.contains_key(&base_purl_id)
     }
 
+    /// The builds the active records of this package publish: the only versions [`Self::resolve`]
+    /// can resolve.
+    pub(crate) fn builds(&self, base_purl_id: Uuid) -> BTreeSet<&str> {
+        self.records
+            .get(&base_purl_id)
+            .into_iter()
+            .flatten()
+            .map(|record| record.fix_version.as_str())
+            .collect()
+    }
+
+    /// The `(record, CVE)` pairs the active records of this package name.
+    pub(crate) fn named_cves(&self, base_purl_id: Uuid) -> BTreeSet<(Uuid, &str)> {
+        self.records
+            .get(&base_purl_id)
+            .into_iter()
+            .flatten()
+            .flat_map(|record| {
+                record
+                    .cves
+                    .iter()
+                    .map(|cve| (record.advisory_id, cve.as_str()))
+            })
+            .collect()
+    }
+
     /// Apply the evidence to an independent finding of `cve` on an installed component.
     pub(crate) fn resolve(&self, base_purl_id: Uuid, version: &str, cve: &str) -> Resolution {
         let unchanged = Resolution::Remaining { fixes: vec![] };

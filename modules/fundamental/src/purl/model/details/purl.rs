@@ -2,7 +2,9 @@ use crate::{
     Error,
     advisory::model::AdvisoryHead,
     common::{
-        LicenseInfo, LicenseRefMapping, license_filtering::license_text_coalesce,
+        LicenseInfo, LicenseRefMapping,
+        fix_statement::{fix_statement, fix_statement_ids},
+        license_filtering::license_text_coalesce,
         model::ScoredVector,
     },
     legacy_context, lightwell,
@@ -498,7 +500,9 @@ impl PurlAdvisory {
                 .join(JoinType::Join, purl_status::Relation::Status.def())
                 .join(JoinType::Join, purl_status::Relation::VersionRange.def())
                 .filter(purl_status::Column::BasePurlId.eq(base_purl_id))
-                .filter(Expr::col((status::Entity, status::Column::Slug)).eq("fixed"))
+                // Statements naming a fix version: `fixed`, or an exact `not_affected` closing an
+                // affected range of the same advisory (see `common::fix_statement`).
+                .filter(fix_statement())
                 .filter(
                     Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId))
                         .eq(PgFunc::any(advisory_ids)),
@@ -537,6 +541,11 @@ impl PurlAdvisory {
             map
         };
 
+        // Statements naming a fix version are reported as `fixed`, even when phrased as an exact
+        // `not_affected` (see `common::fix_statement`).
+        let fix_statements =
+            fix_statement_ids(purl_statuses.iter().map(|status| status.id).collect(), tx).await?;
+
         let mut results: Vec<PurlAdvisory> = Vec::new();
 
         for ((vuln, advisory), status) in vulns
@@ -573,8 +582,11 @@ impl PurlAdvisory {
                     fv.dedup();
                 }
 
-                let qualified_package_status =
+                let mut qualified_package_status =
                     PurlStatus::from_entity(&vulnerability, advisory, status, fv, tx).await?;
+                if fix_statements.contains(&status.id) {
+                    qualified_package_status.status = "fixed".to_string();
+                }
 
                 if let Some(entry) = results.iter_mut().find(|e| e.head.uuid == advisory.id) {
                     entry.status.push(qualified_package_status)
