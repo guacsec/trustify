@@ -207,6 +207,55 @@ struct CargoCapture {
     finished: Option<bool>,
 }
 
+fn record_archives(
+    archives: &mut BTreeMap<PathBuf, String>,
+    filenames: &[PathBuf],
+    target: &str,
+    owner: &str,
+) -> Result<()> {
+    let staged_name = format!("lib{target}.rlib");
+    for path in filenames {
+        let archive = match path.extension().and_then(|ext| ext.to_str()) {
+            Some("rlib") => path.clone(),
+            Some("rmeta") => {
+                // Cargo can report a workspace library's staging alias plus its hashed
+                // metadata. The linker uses the archive next to that metadata instead.
+                let Some(deps) = path.parent().filter(|dir| dir.ends_with("deps")) else {
+                    continue;
+                };
+                let Some(release) = deps.parent() else {
+                    continue;
+                };
+                let prefix = format!("lib{target}-");
+                if !filenames.contains(&release.join(&staged_name))
+                    || !path
+                        .file_stem()
+                        .and_then(|name| name.to_str())
+                        .and_then(|name| name.strip_prefix(&prefix))
+                        .is_some_and(|hash| crate::hex(hash, 16))
+                {
+                    continue;
+                }
+                let archive = path.with_extension("rlib");
+                if !archive.is_file() {
+                    continue;
+                }
+                archive
+            }
+            _ => continue,
+        };
+        ensure!(
+            archives
+                .entry(archive.clone())
+                .or_insert_with(|| owner.to_owned())
+                == owner,
+            "ambiguous Cargo owner for {}",
+            archive.display()
+        );
+    }
+    Ok(())
+}
+
 fn read_cargo_capture(path: &Path) -> Result<CargoCapture> {
     let mut capture = CargoCapture::default();
     for (line, event) in BufReader::new(File::open(path)?).lines().enumerate() {
@@ -237,19 +286,7 @@ fn read_cargo_capture(path: &Path) -> Result<CargoCapture> {
                         "multiple trustd executables in Cargo evidence"
                     );
                 }
-                for name in filenames {
-                    if name.extension().is_some_and(|ext| ext == "rlib") {
-                        ensure!(
-                            capture
-                                .archives
-                                .entry(name.clone())
-                                .or_insert_with(|| package_id.clone())
-                                == &package_id,
-                            "ambiguous Cargo owner for {}",
-                            name.display()
-                        );
-                    }
-                }
+                record_archives(&mut capture.archives, &filenames, &target.name, &package_id)?;
             }
             CargoMessage::BuildScriptExecuted {
                 package_id,
@@ -675,6 +712,45 @@ mod tests {
     use super::*;
     use flate2::{Compression, write::GzEncoder};
     use serde_json::{Value, json};
+
+    /// Cargo stages a workspace rlib but identifies the hashed linker artifact via its own metadata entry.
+    #[test]
+    fn workspace_cargo_artifact_identifies_retained_rust_archive() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let release = fixture.path().canonicalize()?.join(TARGET).join("release");
+        let archive = release.join("deps/libmigration-bca80bda98890b0d.rlib");
+        let messages = release.join("cargo.jsonl");
+        fs::create_dir_all(archive.parent().context("fixture archive parent")?)?;
+        fs::write(&archive, b"fixture")?;
+        let events = [
+            json!({"reason":"compiler-artifact","package_id":"path+file:///fixture#migration","target":{"name":"migration"},"features":[],"filenames":[release.join("libmigration.rlib"), archive.with_extension("rmeta")]}),
+            json!({"reason":"compiler-artifact","package_id":"path+file:///fixture#trustd","target":{"name":"trustd"},"features":[],"filenames":[release.join("trustd")],"executable":release.join("trustd")}),
+            json!({"reason":"build-finished","success":true}),
+        ];
+        fs::write(
+            &messages,
+            events
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )?;
+        let cargo = cargo_build(&messages)?;
+        let member = "migration-bca80bda98890b0d.migration.9af80afbcb67e853-cgu.00.rcgu.o";
+        assert!(trusted_rust_archive(
+            &archive,
+            member,
+            &cargo,
+            Path::new("/rust-sysroot")
+        ));
+        assert!(!trusted_rust_archive(
+            &archive,
+            "foreign.rcgu.o",
+            &cargo,
+            Path::new("/rust-sysroot")
+        ));
+        Ok(())
+    }
 
     fn lld_flag() -> Result<OsString> {
         let info = |args: &[&str]| -> Result<String> {

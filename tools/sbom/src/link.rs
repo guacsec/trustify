@@ -120,7 +120,9 @@ pub(crate) fn rust_unit(stem: &str, member: &str) -> bool {
         .and_then(|tail| tail.strip_suffix(".rcgu.o"))
         .and_then(|tail| tail.split_once("-cgu."))
         .is_some_and(|(hash, unit)| {
-            crate::hex(hash, 16)
+            !hash.is_empty()
+                && hash.len() <= 16
+                && crate::hex(hash, hash.len())
                 && !unit.is_empty()
                 && unit.bytes().all(|byte| byte.is_ascii_digit())
         })
@@ -218,6 +220,10 @@ pub(crate) mod test {
     fn rust_unit_requires_its_exact_output_identity() {
         let name = "example-123.example.0123456789abcdef-cgu.0.rcgu.o";
         assert!(rust_unit("example-123", name));
+        assert!(rust_unit(
+            "panic_unwind-de60adb9058f5162",
+            "panic_unwind-de60adb9058f5162.panic_unwind.efa3340ef767f86-cgu.0.rcgu.o"
+        ));
         assert!(!rust_unit("example-456", name));
         assert!(!rust_unit("example-123", "foreign.rcgu.o"));
     }
