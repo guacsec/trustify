@@ -102,7 +102,7 @@ harness needs correction. Never rewrite actual values to make a test pass.
 
 ## Coverage boundary
 
-CI excludes **145 endpoint diagnostics**: nine profiles across 16 scenarios plus one encoded-PURL case. The profiles cover active and resolved advisories, SBOM lists and packages, PURL lists and details, vulnerability details, recommendations and remediation reports. The independent checks include a database isolation test, which the database-free command above also excludes.
+CI runs all **145 endpoint cases** with `TRUSTD_RECOMMEND_PATTERNS='^(.+)[.+-]rhlw[.-][0-9]+$'`: nine profiles across 16 scenarios plus one encoded-PURL case. The profiles cover active and resolved advisories, SBOM lists and packages, PURL lists and details, vulnerability details, recommendations and remediation reports. The independent checks include a database isolation test, which the database-free command above also excludes.
 
 The ordinary recommendation selects the highest eligible cumulative build. The report assigns each outstanding CVE to its lowest eligible fixing build. An installed fix displays as Applied in vulnerability views and contributes no report row. For example, Jackson `00005` only has a report row for the remaining CVE fixed by `00006`.
 
