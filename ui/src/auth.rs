@@ -1,7 +1,13 @@
 //! Session recovery and the console's user menu.
 
+use gloo_net::http::Request;
 use patternfly_yew::prelude::*;
+use serde::Deserialize;
 use std::cell::RefCell;
+use trustify_api::FrontendOidcInfo;
+use url::Url;
+use wasm_bindgen_futures::spawn_local;
+use web_sys::AbortSignal;
 use yew::prelude::*;
 use yew_oauth2::{openid, prelude::*};
 
@@ -51,11 +57,76 @@ struct SessionActions {
     logout: Callback<()>,
 }
 
+#[derive(Clone, Copy)]
+enum SessionEnd {
+    Logout,
+    RejectedToken,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SessionStatus {
+    Active,
+    SigningOut,
+    LoggedOut,
+}
+
+#[derive(Deserialize)]
+struct ProviderMetadata {
+    issuer: Url,
+    authorization_endpoint: Url,
+}
+
+/// Cognito's managed login domain serves both authorization and sign-out.
+async fn cognito_logout_url(oidc: &FrontendOidcInfo, mount_url: &Url) -> Option<Url> {
+    let issuer = Url::parse(&oidc.issuer_url).ok()?;
+    let cognito_issuer = issuer.domain().is_some_and(|host| {
+        (host.starts_with("cognito-idp.") || host.starts_with("issuer-cognito-idp."))
+            && (host.ends_with(".amazonaws.com") || host.ends_with(".amazonaws.com.cn"))
+    });
+    let discovery = format!(
+        "{}/.well-known/openid-configuration",
+        issuer.as_str().trim_end_matches('/')
+    );
+    let signal = AbortSignal::timeout_with_u32(5000);
+    let response = Request::get(&discovery)
+        .abort_signal(Some(&signal))
+        .send()
+        .await;
+    let metadata = match response {
+        Ok(response) if response.ok() => response.json::<ProviderMetadata>().await.ok(),
+        _ => None,
+    };
+    if let Some(metadata) = metadata.filter(|metadata| metadata.issuer == issuer) {
+        let endpoint = metadata.authorization_endpoint;
+        let cognito_domain = endpoint.domain().is_some_and(|host| {
+            host.ends_with(".amazoncognito.com") || host.ends_with(".amazoncognito.com.cn")
+        });
+        if (cognito_issuer || cognito_domain) && endpoint.scheme() == "https" {
+            let mut logout = endpoint.join("/logout").ok()?;
+            logout
+                .query_pairs_mut()
+                .append_pair("client_id", &oidc.client_id)
+                .append_pair("logout_uri", mount_url.as_str());
+            return Some(logout);
+        }
+    }
+
+    if cognito_issuer {
+        tracing::warn!("Failed to discover the Cognito logout URL");
+        return Some(mount_url.clone());
+    }
+    None
+}
+
 /// Content protected by the authenticated console session.
 #[derive(PartialEq, Properties)]
 pub struct SessionProps {
     /// The console shown while authenticated.
     pub children: Html,
+    /// The console mount to return to after sign-out.
+    pub mount_url: Url,
+    /// The frontend OIDC configuration.
+    pub oidc: FrontendOidcInfo,
 }
 
 /// End rejected sessions and offer an explicit login after logout, including after an IdP redirect.
@@ -63,28 +134,66 @@ pub struct SessionProps {
 pub fn session(props: &SessionProps) -> Html {
     let agent = openid::use_auth_agent();
     let latest_token = use_latest_access_token();
-    let logged_out = use_state_eq(is_logged_out);
+    let status = use_state_eq(|| {
+        if is_logged_out() {
+            SessionStatus::LoggedOut
+        } else {
+            SessionStatus::Active
+        }
+    });
     let signing_out = use_mut_ref(|| false);
 
-    let logout = use_callback(
-        (agent.clone(), logged_out.clone(), signing_out.clone()),
-        |(), (agent, logged_out, signing_out)| {
+    let end_session = use_callback(
+        (
+            agent.clone(),
+            status.clone(),
+            signing_out.clone(),
+            props.mount_url.clone(),
+            props.oidc.clone(),
+        ),
+        |reason, (agent, status, signing_out, mount_url, oidc)| {
             if signing_out.replace(true) {
                 return;
             }
             remember_logout(true);
-            logged_out.set(true);
-            if let Some(agent) = agent
-                && let Err(err) = agent.logout()
-            {
-                tracing::warn!("Failed to log out: {err}");
+            match reason {
+                SessionEnd::Logout => {
+                    status.set(SessionStatus::SigningOut);
+                    let (agent, status, mount_url, oidc) = (
+                        agent.clone(),
+                        status.clone(),
+                        mount_url.clone(),
+                        oidc.clone(),
+                    );
+                    spawn_local(async move {
+                        if let Some(url) = cognito_logout_url(&oidc, &mount_url).await {
+                            match gloo_utils::window().location().replace(url.as_str()) {
+                                Ok(()) => return,
+                                Err(err) => tracing::warn!("Failed to navigate to logout: {err:?}"),
+                            }
+                        } else if let Some(agent) = agent
+                            && let Err(err) = agent.logout()
+                        {
+                            tracing::warn!("Failed to log out: {err}");
+                        }
+                        status.set(SessionStatus::LoggedOut);
+                    });
+                }
+                SessionEnd::RejectedToken => {
+                    status.set(SessionStatus::LoggedOut);
+                    // Reload the console to discard the in-memory OIDC session.
+                    if let Err(err) = gloo_utils::window().location().replace(mount_url.as_str()) {
+                        tracing::warn!("Failed to reset the console session: {err:?}");
+                    }
+                }
             }
         },
     );
 
-    use_effect_with((latest_token, logout.clone()), |(latest_token, logout)| {
+    let recover = end_session.reform(|()| SessionEnd::RejectedToken);
+    use_effect_with((latest_token, recover), |(latest_token, recover)| {
         let latest_token = latest_token.clone();
-        let logout = logout.clone();
+        let recover = recover.clone();
         AUTHENTICATION_FAILED.with_borrow_mut(|handler| {
             *handler = Some(Callback::from(move |rejected: String| {
                 // An old request must not end a session whose token was already refreshed.
@@ -94,7 +203,7 @@ pub fn session(props: &SessionProps) -> Html {
                     .as_deref()
                     == Some(rejected.as_str())
                 {
-                    logout.emit(());
+                    recover.emit(());
                 }
             }));
         });
@@ -111,16 +220,23 @@ pub fn session(props: &SessionProps) -> Html {
         }
     });
 
-    if *logged_out {
+    if *status != SessionStatus::Active {
+        let pending = *status == SessionStatus::SigningOut;
+        let title = if pending {
+            "Logging out…"
+        } else {
+            "You are logged out"
+        };
         return html! {
             <Bullseye>
-                <EmptyState title="You are logged out" icon={Icon::User}>
-                    <Button variant={ButtonVariant::Primary} onclick={login}>{ "Log in" }</Button>
+                <EmptyState {title} icon={Icon::User}>
+                    <Button variant={ButtonVariant::Primary} onclick={login} disabled={pending}>{ "Log in" }</Button>
                 </EmptyState>
             </Bullseye>
         };
     }
 
+    let logout = end_session.reform(|()| SessionEnd::Logout);
     html! {
         <ContextProvider<SessionActions> context={SessionActions { logout }}>
             <openid::RouterRedirect<AppRoute> logout={AppRoute::SbomList}>

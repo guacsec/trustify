@@ -190,7 +190,7 @@ fn app() -> Html {
                             <Failure>
                                 <AuthError />
                             </Failure>
-                            <Session>
+                            <Session mount_url={redirect_url} oidc={oidc.clone()}>
                                 <AppShell />
                             </Session>
                         </openid::OAuth2>
