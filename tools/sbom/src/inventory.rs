@@ -557,21 +557,49 @@ fn components(
         .collect()
 }
 
-fn attribute(args: &Args, cargo: &CargoBuild, inputs: BTreeSet<String>) -> Result<Vec<Component>> {
+fn trusted_rust_archive(path: &Path, member: &str, cargo: &CargoBuild, sysroot: &Path) -> bool {
+    if !cargo.archives.contains_key(path) && path.parent() != Some(sysroot) {
+        return false;
+    }
+    path.file_stem()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("lib"))
+        .is_some_and(|stem| link::rust_unit(stem, member))
+}
+
+fn rust_sysroot() -> Result<PathBuf> {
+    let output = Command::new("rustc")
+        .args(["--print", "target-libdir", "--target", TARGET])
+        .output()?;
+    ensure!(
+        output.status.success(),
+        "failed to locate installed Rust target libraries"
+    );
+    Ok(PathBuf::from(String::from_utf8(output.stdout)?.trim()))
+}
+
+fn attribute(
+    args: &Args,
+    cargo: &CargoBuild,
+    inputs: BTreeSet<String>,
+    rust_objects: &BTreeSet<PathBuf>,
+) -> Result<Vec<Component>> {
     let lock: Lock = toml::from_str(&fs::read_to_string(&args.lock)?)?;
     let allowed = Regex::new(
         r"\A/usr/lib/(?:x86_64-linux-gnu/(?:Scrt1\.o|crti\.o|crtn\.o|libc_nonshared\.a\((?:atexit|pthread_atfork)\.oS\))|gcc/x86_64-linux-gnu/[0-9]+/crt(?:begin|end)S\.o)\z",
     )?;
     let mut owners = BTreeMap::<String, ArchiveMembers>::new();
     let mut issues = Vec::new();
+    let sysroot = rust_sysroot()?;
     for input in inputs {
         let archive = input
             .strip_suffix(')')
             .and_then(|s| s.rsplit_once('('))
             .filter(|(path, _)| path.ends_with(".rlib"));
-        if archive
-            .map_or(input.as_str(), |(_, member)| member)
-            .ends_with(".rcgu.o")
+        if rust_objects.contains(Path::new(&input))
+            || archive.is_some_and(|(path, member)| {
+                trusted_rust_archive(Path::new(path), member, cargo, &sysroot)
+            })
         {
             continue;
         }
@@ -625,10 +653,11 @@ pub(crate) fn collect(args: &Args) -> Result<Inventory> {
         "expected the executable from the {:?} release build with {expected:?}",
         args.edition
     );
-    let (map, link_map_sha256) = link::verified_map(&args.map, &digest)?;
+    let (map, link_map_sha256, rust_objects) =
+        link::verified_map(&args.map, &digest, &args.revision)?;
     let inputs = retained(&map).with_context(|| format!("parse {}", args.map.display()))?;
     Ok(Inventory {
-        components: attribute(args, &cargo, inputs)?,
+        components: attribute(args, &cargo, inputs, &rust_objects)?,
         schema_version: 1,
         build: Build {
             binary_sha256: digest,
@@ -782,7 +811,9 @@ mod tests {
             dynamic_ssl(&root)?,
         ];
         assert_eq!(
-            link::record_link(Path::new("clang"), &arguments, Some(&map))?,
+            link::record_link(Path::new("clang"), &arguments, Some(&map), || Ok(
+                "a".repeat(40)
+            ))?,
             ExitCode::SUCCESS
         );
         let owner = format!("{index}#libgit2-sys@0.1.0");
@@ -832,7 +863,9 @@ mod tests {
             .context("expected the previous linker map argument")?;
         *old_map = warm_map.clone().into_os_string();
         assert_eq!(
-            link::record_link(Path::new("clang"), &arguments, Some(&warm_map))?,
+            link::record_link(Path::new("clang"), &arguments, Some(&warm_map), || Ok(
+                "a".repeat(40)
+            ))?,
             ExitCode::SUCCESS
         );
         args.map = warm_map;

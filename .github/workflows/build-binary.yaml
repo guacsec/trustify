@@ -252,6 +252,17 @@ jobs:
         run: |
           cargo cyclonedx -v --spec-version 1.5 --format json --describe binaries --target "${{ matrix.target }}"
 
+          if [[ -n "${TRUSTD_NATIVE_BINARY:-}" ]]; then
+            # Bind the CycloneDX produced by this job before handing it to enrichment.
+            digest=$(sha256sum "$TRUSTD_NATIVE_BINARY" | cut -d ' ' -f 1)
+            jq --arg digest "$digest" '
+              if any(.metadata.component.hashes[]?; .alg == "SHA-256") then .
+              else .metadata.component.hashes += [{alg: "SHA-256", content: $digest}]
+              end
+            ' trustd/trustd_bin.cdx.json > "$TRUSTD_NATIVE_EVIDENCE/base.cdx.json"
+            mv "$TRUSTD_NATIVE_EVIDENCE/base.cdx.json" trustd/trustd_bin.cdx.json
+          fi
+
           mv trustd/trustd_bin.cdx.json "upload/trustd${{ matrix.edition }}-${{ inputs.version }}-${{ matrix.target }}.cdx.json"
           mv xtask/xtask_bin.cdx.json "upload/xtask${{ matrix.edition }}-${{ inputs.version }}-${{ matrix.target }}.cdx.json"
 

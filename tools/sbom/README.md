@@ -83,11 +83,16 @@ TRUSTD_LINK_MAP_V1="$evidence/trustd.map" cargo build \
 
 This opt-in only adds map flags to `trustd`. The linker wrapper forwards all
 links unchanged. After the selected link succeeds it records both hashes in
-`trustd.map.native-v1.json`. Collection rejects missing receipts, modified maps,
+`trustd.map.native-v2.json`, together with the revision read from Git at link
+time. Collection rejects missing receipts, modified maps, revision mismatches,
 and executables whose bytes differ from the linker output. Keep the receipt,
 map, Cargo messages, and executable together. The receipt pairs build inputs;
 it is not a signed attestation. Do not rebuild the binary separately or strip
 it again after capture.
+
+The CycloneDX producer records the executable's SHA-256 on the metadata root
+before calling enrichment. `enrich` requires that hash and rejects a mismatch;
+it does not add a missing hash to an unverified input.
 
 The collector reads retained linker inputs in a 64-bit ELF
 LLD map and matches these inputs to exact target archive

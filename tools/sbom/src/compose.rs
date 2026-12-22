@@ -246,17 +246,22 @@ fn matches<'a>(component: &'a mut Value, purl: &str, found: &mut Vec<&'a mut Val
 }
 
 fn bind(root: &mut Value, inv: &Inventory) -> Result<()> {
-    if root.get("hashes").is_some() {
-        for entry in objects(root, "hashes")? {
+    let mut matched = false;
+    for entry in objects(root, "hashes")? {
+        if entry["alg"] == "SHA-256" {
             ensure!(
-                entry["alg"] != "SHA-256"
-                    || entry["content"]
-                        .as_str()
-                        .is_some_and(|h| h.eq_ignore_ascii_case(&inv.build.binary_sha256)),
+                entry["content"]
+                    .as_str()
+                    .is_some_and(|h| h.eq_ignore_ascii_case(&inv.build.binary_sha256)),
                 "CycloneDX root SHA-256 does not match the build executable"
             );
+            matched = true;
         }
     }
+    ensure!(
+        matched,
+        "missing CycloneDX root SHA-256 from the SBOM producer"
+    );
     let evidence =
         canonical(&json!({"link_map_sha256": inv.link_map_sha256, "components": inv.components}))?;
     set_property(root, "trustify:native:build", &canonical(&inv.build)?)?;
@@ -469,7 +474,7 @@ mod tests {
     #[test]
     fn cyclonedx_preserves_existing_graph_and_is_idempotent() -> Result<()> {
         let mut inv = fixture()?;
-        let base = json!({"bomFormat":"CycloneDX","specVersion":"1.5","metadata":{"component":{"name":"trustd","bom-ref":"root"}},
+        let base = json!({"bomFormat":"CycloneDX","specVersion":"1.5","metadata":{"component":{"name":"trustd","bom-ref":"root","hashes":[{"alg":"SHA-256","content":inv.build.binary_sha256}]}},
             "components":[{"name":"libgit2-sys","bom-ref":"wrapper","purl":"pkg:cargo/libgit2-sys"}],
             "dependencies":[{"ref":"root","dependsOn":["wrapper"]},{"ref":"wrapper","dependsOn":[]}]});
         validate(&inv, &inv.build)?;
@@ -485,6 +490,12 @@ mod tests {
             enriched["components"][1]["bom-ref"]
         );
         assert_eq!(cyclonedx(enriched.clone(), &inv)?, enriched);
+        let mut unhashed = base.clone();
+        unhashed["metadata"]["component"]["hashes"] = json!([]);
+        assert!(
+            cyclonedx(unhashed, &inv)
+                .is_err_and(|error| error.to_string().contains("missing CycloneDX root SHA-256"))
+        );
         let mut stale = base;
         stale["components"]
             .as_array_mut()
