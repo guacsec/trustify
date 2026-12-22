@@ -51,7 +51,15 @@ depend on the order in which documents are ingested.
 * Migration `m0002760_select_base_score_across_sources` re-selects every stored aggregate once, so
   existing databases match fresh ingestion. It must stay equivalent to `SELECT_BASE_SCORES_SQL` in
   `modules/ingestor/src/graph/cvss.rs`.
-* The SBOM list's severity buckets use the vulnerability's selected severity.
+
+### SBOM list severity buckets
+
+An SBOM's severity buckets count each affected vulnerability once, with the same selection rule
+(newest CVSS version, then highest score, never a Lightwell record) applied to the advisories that
+establish the finding for that SBOM. It no longer takes the highest severity across all CVSS
+versions. They keep using the establishing advisories rather than every upstream source, as before:
+an SBOM is counted by the evidence that matched it. When those advisories carry the selected score,
+the bucket equals the vulnerability's base severity.
 
 ## Consequences
 
