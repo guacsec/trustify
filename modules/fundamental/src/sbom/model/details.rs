@@ -2,7 +2,10 @@ use super::SbomSummary;
 use crate::{
     Error,
     advisory::model::AdvisoryHead,
-    common::model::ScoredVector,
+    common::{
+        fix_statement::{fix_statement, reported_slug_sql},
+        model::ScoredVector,
+    },
     lightwell,
     purl::model::{details::purl::StatusContext, summary::purl::PurlSummary},
     sbom::{
@@ -99,6 +102,181 @@ pub struct SbomDetails {
     pub advisories: Vec<SbomAdvisory>,
 }
 
+/// Resolved statuses of SBOM components an upstream advisory speaks for without any of its
+/// statements matching the installed version: `fixed` from an upstream fix version at or below
+/// the installed one, `not_affected` otherwise (see [`raw_sql::derived_resolved_statuses_sql`]).
+///
+/// They only supplement `matched`: a component and vulnerability pair any matched statement
+/// covers, with whatever status, keeps exactly the matched statuses.
+async fn derived_resolved_statuses<C: ConnectionTrait>(
+    sbom: &sbom::Model,
+    matched: &[IdSet],
+    tx: &C,
+) -> Result<Vec<IdSet>, Error> {
+    let covered: BTreeSet<(&str, &str)> = matched
+        .iter()
+        .map(|id_set| {
+            (
+                id_set.sbom_node_id.as_str(),
+                id_set.vulnerability_id.as_str(),
+            )
+        })
+        .collect();
+
+    let status_ids: BTreeMap<String, Uuid> = status::Entity::find()
+        .filter(status::Column::Slug.is_in(["fixed", "not_affected"]))
+        .all(tx)
+        .await?
+        .into_iter()
+        .map(|status| (status.slug, status.id))
+        .collect();
+
+    let rows = tx
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            raw_sql::derived_resolved_statuses_sql(),
+            [sbom.sbom_id.into()],
+        ))
+        .instrument(info_span!("derived_resolved_statuses_sql"))
+        .await?;
+
+    let mut derived = Vec::new();
+    for row in rows {
+        let sbom_node_id: String = row.try_get("", "node_id")?;
+        let vulnerability_id: String = row.try_get("", "vulnerability_id")?;
+        if covered.contains(&(sbom_node_id.as_str(), vulnerability_id.as_str())) {
+            continue;
+        }
+        let slug: String = row.try_get("", "resolved_slug")?;
+        let status_id = *status_ids
+            .get(&slug)
+            .ok_or_else(|| Error::Internal(format!("the `{slug}` status is missing")))?;
+        derived.push(IdSet {
+            advisory_id: row.try_get("", "advisory_id")?,
+            qualified_purl_id: row.try_get("", "qualified_purl_id")?,
+            base_purl_id: row.try_get("", "base_purl_id")?,
+            sbom_id: row.try_get("", "sbom_id")?,
+            sbom_node_id,
+            advisory_vulnerability_advisory_id: row.try_get("", "av_advisory_id")?,
+            advisory_vulnerability_vulnerability_id: row.try_get("", "av_vulnerability_id")?,
+            vulnerability_id,
+            context_cpe_id: row.try_get("", "cpe_id")?,
+            status_id,
+            organization_id: row.try_get("", "organization_id")?,
+        });
+    }
+
+    Ok(derived)
+}
+
+/// `not_affected` statuses, under the live Lightwell records naming them, for the CVEs a record
+/// of an SBOM component's package names while no upstream statement speaks for that component
+/// and CVE (none is in `covered`). Lightwell never marks a package affected: such a CVE is not
+/// affected, unless the installed build resolves it, which the caller lists as Applied.
+async fn lightwell_only_statuses<C: ConnectionTrait>(
+    sbom: &sbom::Model,
+    covered: &[IdSet],
+    tx: &C,
+) -> Result<Vec<IdSet>, Error> {
+    #[derive(FromQueryResult)]
+    struct PackagePurl {
+        node_id: String,
+        qualified_purl_id: Uuid,
+        base_purl_id: Uuid,
+    }
+    let packages = PackagePurl::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        raw_sql::sbom_package_purls_sql(),
+        [sbom.sbom_id.into()],
+    ))
+    .all(tx)
+    .instrument(info_span!("sbom_package_purls_sql"))
+    .await?;
+
+    let evidence =
+        lightwell::Evidence::load(packages.iter().map(|package| package.base_purl_id), tx).await?;
+    let covered: BTreeSet<(&str, &str)> = covered
+        .iter()
+        .map(|id_set| {
+            (
+                id_set.sbom_node_id.as_str(),
+                id_set.vulnerability_id.as_str(),
+            )
+        })
+        .collect();
+    let candidates = packages
+        .iter()
+        .flat_map(|package| {
+            evidence
+                .named_cves(package.base_purl_id)
+                .into_iter()
+                .filter(|(_, cve)| !covered.contains(&(package.node_id.as_str(), *cve)))
+                .map(move |(record, cve)| (package, record, cve.to_string()))
+        })
+        .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        return Ok(vec![]);
+    }
+
+    // A CVE a record names without any vulnerability entry has nothing to report.
+    let known = vulnerability::Entity::find()
+        .filter(
+            vulnerability::Column::Id.is_in(
+                candidates
+                    .iter()
+                    .map(|(_, _, cve)| cve.clone())
+                    .collect::<BTreeSet<_>>(),
+            ),
+        )
+        .all(tx)
+        .await?
+        .into_iter()
+        .map(|vulnerability| vulnerability.id)
+        .collect::<BTreeSet<_>>();
+    let records = advisory::Entity::find()
+        .filter(
+            advisory::Column::Id.is_in(
+                candidates
+                    .iter()
+                    .map(|(_, record, _)| *record)
+                    .collect::<BTreeSet<_>>(),
+            ),
+        )
+        .all(tx)
+        .await?
+        .into_iter()
+        .map(|record| (record.id, record))
+        .collect::<BTreeMap<_, _>>();
+    let not_affected = status::Entity::find()
+        .filter(status::Column::Slug.eq("not_affected"))
+        .one(tx)
+        .await?
+        .ok_or_else(|| Error::Internal("the `not_affected` status is missing".into()))?
+        .id;
+
+    Ok(candidates
+        .into_iter()
+        .filter(|(_, _, cve)| known.contains(cve))
+        .filter_map(|(package, record, cve)| {
+            let record = records.get(&record)?;
+            Some(IdSet {
+                advisory_id: record.id,
+                qualified_purl_id: Some(package.qualified_purl_id),
+                base_purl_id: Some(package.base_purl_id),
+                sbom_id: sbom.sbom_id,
+                sbom_node_id: package.node_id.clone(),
+                // the record's own entry: its statuses are filed under its identifier
+                advisory_vulnerability_advisory_id: record.id,
+                advisory_vulnerability_vulnerability_id: record.identifier.clone(),
+                vulnerability_id: cve,
+                context_cpe_id: None,
+                status_id: not_affected,
+                organization_id: record.issuer_id,
+            })
+        })
+        .collect())
+}
+
 impl SbomDetails {
     /// turn an (sbom, sbom_node) row into an [`SbomDetails`], if possible
     #[instrument(skip(service, tx), err(level=tracing::Level::INFO))]
@@ -131,7 +309,16 @@ impl SbomDetails {
             .column_as(base_purl::Column::Id, "base_purl_id")
             .column_as(sbom_package::Column::SbomId, "sbom_id")
             .column_as(sbom_package::Column::NodeId, "node_id")
-            .column_as(status::Column::Id, "status_id")
+            // A statement naming a fix version is reported as `fixed`, even when phrased as an
+            // exact `not_affected` (see `common::fix_statement`).
+            .column_as(
+                Expr::cust(format!(
+                    // the seed data holds two `fixed` rows; any one carries the slug
+                    r#"(SELECT "reported"."id" FROM "status" AS "reported" WHERE "reported"."slug" = {} ORDER BY "reported"."id" LIMIT 1)"#,
+                    reported_slug_sql()
+                )),
+                "status_id",
+            )
             .column_as(cpe::Column::Id, "cpe_id")
             .column_as(organization::Column::Id, "organization_id")
             .join(JoinType::Join, sbom_package::Relation::Node.def())
@@ -225,7 +412,7 @@ impl SbomDetails {
             .query_all_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 raw_sql::cpe_advisory_info_sql(),
-                [sbom.sbom_id.into(), statuses.into()],
+                [sbom.sbom_id.into(), statuses.clone().into()],
             ))
             .instrument(info_span!("cpe_advisory_info_sql"))
             .await?;
@@ -239,6 +426,37 @@ impl SbomDetails {
 
         // A Lightwell record key is remediation evidence, never a vulnerability of the SBOM.
         id_sets.retain(|id_set| !lightwell::is_record_key(&id_set.vulnerability_id));
+
+        // Derived resolved statuses answer an explicit request for resolved statuses (the
+        // `include_resolved` projection). Without a status filter, the details list the matched
+        // statements only, as before.
+        // Derived rows, and the Lightwell-only rows of CVEs no upstream statement speaks for,
+        // are candidates for Lightwell resolution (Applied) like affected rows; one Lightwell
+        // does not resolve is kept only when its own status is requested.
+        let mut derived_keys = BTreeSet::<(String, String)>::new();
+        let mut lightwell_only = BTreeSet::<(Uuid, String, String)>::new();
+        if statuses
+            .iter()
+            .any(|slug| slug == "fixed" || slug == "not_affected")
+        {
+            let derived = derived_resolved_statuses(&sbom, &id_sets, tx).await?;
+            id_sets.extend(derived.iter().cloned());
+            let only = lightwell_only_statuses(&sbom, &id_sets, tx).await?;
+            lightwell_only.extend(only.iter().map(|id_set| {
+                (
+                    id_set.advisory_id,
+                    id_set.sbom_node_id.clone(),
+                    id_set.vulnerability_id.clone(),
+                )
+            }));
+            derived_keys.extend(
+                derived
+                    .iter()
+                    .chain(&only)
+                    .map(|id_set| (id_set.sbom_node_id.clone(), id_set.vulnerability_id.clone())),
+            );
+            id_sets.extend(only);
+        }
 
         tracing::debug!("Combined {} total ID sets", id_sets.len());
 
@@ -428,7 +646,9 @@ impl SbomDetails {
             .column_as(version_range::Column::HighVersion, "high_version")
             .join(JoinType::Join, purl_status::Relation::Status.def())
             .join(JoinType::Join, purl_status::Relation::VersionRange.def())
-            .filter(Expr::col((status::Entity, status::Column::Slug)).eq("fixed"))
+            // Statements naming a fix version: `fixed`, or an exact `not_affected` closing an
+            // affected range of the same advisory (see `common::fix_statement`).
+            .filter(fix_statement())
             .filter(
                 Expr::col((purl_status::Entity, purl_status::Column::AdvisoryId))
                     .eq(PgFunc::any(advisory_ids)),
@@ -540,16 +760,37 @@ impl SbomDetails {
 
             // An installed Lightwell build can resolve a PURL-matched finding: it is then not
             // affected, and listed as fixed only when resolved statuses are requested. Otherwise
-            // the finding remains, with any same-line Lightwell fixes for that component.
-            if let (Some(base_purl_id), Some(version), "affected") = (
+            // an affected finding remains, with any same-line Lightwell fixes for that component.
+            // A derived row is resolved the same way, and otherwise kept only when its own status
+            // is requested.
+            let derived = derived_keys
+                .contains(&(id_set.sbom_node_id.clone(), id_set.vulnerability_id.clone()));
+            let affected = status.slug == "affected";
+            let resolution = match (
                 id_set.base_purl_id,
                 qualified_purl
                     .as_deref()
                     .and_then(|qp| qp.purl.version.as_deref()),
-                status.slug.as_str(),
-            ) && lightwell.covers(base_purl_id)
+            ) {
+                (Some(base_purl_id), Some(version))
+                    if (affected || derived) && lightwell.covers(base_purl_id) =>
+                {
+                    Some((
+                        base_purl_id,
+                        version,
+                        lightwell.resolve(base_purl_id, version, &id_set.vulnerability_id),
+                    ))
+                }
+                _ => None,
+            };
+            if derived
+                && !matches!(resolution, Some((_, _, lightwell::Resolution::Resolved)))
+                && !statuses.contains(&status.slug)
             {
-                match lightwell.resolve(base_purl_id, version, &id_set.vulnerability_id) {
+                continue;
+            }
+            if let Some((base_purl_id, version, resolution)) = resolution {
+                match resolution {
                     lightwell::Resolution::Resolved => {
                         let records = lightwell
                             .attribute(
@@ -572,7 +813,7 @@ impl SbomDetails {
                             records,
                         );
                     }
-                    lightwell::Resolution::Remaining { fixes } if !fixes.is_empty() => {
+                    lightwell::Resolution::Remaining { fixes } if affected && !fixes.is_empty() => {
                         let fixes =
                             lightwell.attribute(base_purl_id, &id_set.vulnerability_id, fixes);
                         lightwell_fixes.insert(
@@ -608,6 +849,7 @@ impl SbomDetails {
             .flatten()
             .map(|(advisory_id, _)| *advisory_id)
             .chain(lightwell_resolved.values().flatten().copied())
+            .chain(lightwell_only.iter().map(|(record, _, _)| *record))
             .collect::<BTreeSet<_>>();
         let lightwell_records = if record_ids.is_empty() {
             BTreeMap::new()
@@ -629,6 +871,7 @@ impl SbomDetails {
             &lightwell_fixes,
             &lightwell_resolved,
             &lightwell_records,
+            &lightwell_only,
             tx,
         )
         .await?;
@@ -660,6 +903,7 @@ impl SbomAdvisory {
         lightwell_fixes: &LightwellFixes,
         lightwell_resolved: &LightwellResolved,
         lightwell_records: &BTreeMap<Uuid, advisory::Model>,
+        lightwell_only: &BTreeSet<(Uuid, String, String)>,
         tx: &C,
     ) -> Result<Vec<Self>, Error> {
         let mut advisories = BTreeMap::new();
@@ -689,14 +933,40 @@ impl SbomAdvisory {
                     .as_deref()
                     .and_then(|qp| qp.purl.version.clone()),
             ) {
-                (Some(base_purl_id), Some(version)) if each.status.slug == "affected" => {
+                (Some(base_purl_id), Some(version)) => {
                     Some((base_purl_id, version, each.vulnerability.id.clone()))
                 }
                 _ => None,
             };
 
+            // A CVE only a Lightwell record names, unresolved on this component, is not affected,
+            // listed under the record like its other statuses.
+            if lightwell_only.contains(&(
+                each.advisory.id,
+                each.sbom_package.node_id.clone(),
+                each.vulnerability.id.clone(),
+            )) && !lightwell_key
+                .as_ref()
+                .is_some_and(|key| lightwell_resolved.contains_key(key))
+            {
+                push_lightwell_status(
+                    &mut advisories,
+                    &mut lightwell_status_indices,
+                    lightwell_records,
+                    each.advisory.id,
+                    &each.vulnerability,
+                    "not_affected",
+                    vec![],
+                    &package,
+                    tx,
+                )
+                .await?;
+                continue;
+            }
+
             // A finding an installed Lightwell build resolves is not affected: it is listed as
             // fixed under the records the fix is attributed to, never under the upstream advisory.
+            // Only affected and derived rows are ever resolved, so the key alone decides.
             if let Some(records) = lightwell_key
                 .as_ref()
                 .and_then(|key| lightwell_resolved.get(key))
@@ -749,6 +1019,7 @@ impl SbomAdvisory {
             // The same-line Lightwell fixes of this package for a remaining finding, by record.
             let package_lightwell_fixes = lightwell_key
                 .as_ref()
+                .filter(|_| each.status.slug == "affected")
                 .and_then(|key| lightwell_fixes.get(key))
                 .cloned()
                 .unwrap_or_default();
