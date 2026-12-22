@@ -14,10 +14,23 @@ use crate::{
 use actix_web::web;
 use anyhow::Context;
 use bytesize::ByteSize;
+use clap::builder::NonEmptyStringValueParser;
 use futures::FutureExt;
 use regex::Regex;
 use std::{env, path::PathBuf, process::ExitCode, sync::Arc};
 use trustify_api::{FrontendInfo, FrontendOidcInfo};
+use url::Url;
+
+fn parse_ui_end_session_url(value: &str) -> Result<Url, String> {
+    let url = Url::parse(value).map_err(|err| err.to_string())?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("expected an HTTP(S) URL without credentials".into());
+    }
+    Ok(url)
+}
 
 /// Clap value parser for `TRUSTD_RECOMMEND_PATTERNS`: compiles the regex and validates it has exactly one capture group.
 fn parse_recommend_pattern(s: &str) -> Result<Regex, String> {
@@ -477,6 +490,12 @@ pub struct UiConfig {
     /// Scopes to request
     #[arg(id = "ui-scope", long, env = "UI_SCOPE", default_value = "openid")]
     pub scope: String,
+    /// Console logout endpoint override, including any fixed query parameters
+    #[arg(id = "ui-end-session-url", long, env = "UI_END_SESSION_URL", value_parser = parse_ui_end_session_url)]
+    pub end_session_url: Option<Url>,
+    /// Console logout return URL parameter (defaults to post_logout_redirect_uri)
+    #[arg(id = "ui-post-logout-redirect-name", long, env = "UI_POST_LOGOUT_REDIRECT_NAME", value_parser = NonEmptyStringValueParser::new())]
+    pub post_logout_redirect_name: Option<String>,
     /// Whether to load user info
     #[arg(
         id = "ui-load-user",
@@ -610,6 +629,8 @@ impl InitData {
                 issuer_url: run.ui.issuer_url.clone(),
                 client_id: run.ui.client_id.clone(),
                 scope: run.ui.scope.clone(),
+                end_session_url: run.ui.end_session_url.as_ref().map(ToString::to_string),
+                post_logout_redirect_name: run.ui.post_logout_redirect_name.clone(),
             }),
         };
         let ui = run.ui;

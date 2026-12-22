@@ -144,6 +144,7 @@ resource "kubernetes_config_map" "aws-oidc" {
   }
 
   data = {
-    issuer-url = "https://cognito-idp.${data.aws_region.current.name}.amazonaws.com/${aws_cognito_user_pool.pool.id}"
+    issuer-url      = "https://cognito-idp.${data.aws_region.current.name}.amazonaws.com/${aws_cognito_user_pool.pool.id}"
+    end-session-url = "https://${aws_cognito_user_pool_domain.main.domain}.auth.${data.aws_region.current.name}.amazoncognito.com/logout?client_id=${aws_cognito_user_pool_client.frontend.id}"
   }
 }

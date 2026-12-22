@@ -117,8 +117,10 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `SWAGGER_UI_OIDC_TLS_INSECURE` | Disable TLS verification for Swagger UI OIDC discovery | `false` |
 | `SWAGGER_UI_OIDC_TLS_CA_CERTIFICATES` | Additional certificate paths trusted for Swagger UI OIDC discovery | |
 | `UI_CLIENT_ID`                           | Client ID used by the UI                                                            | `frontend`                              |
+| `UI_END_SESSION_URL`                     | Console logout endpoint override, including fixed query parameters                  | Discovered OIDC end-session endpoint    |
 | `UI_ISSUER_URL`                          | Issuer URL used by the UI                                                           | `http://localhost:8090/realms/trustify` |
 | `UI_LOAD_USER`                           | Whether to load user info                                                           | `true`                                  |
+| `UI_POST_LOGOUT_REDIRECT_NAME`           | Query parameter for the console return URL after logout                             | `post_logout_redirect_uri`              |
 | `UI_SCOPE`                               | Scopes to request                                                                   | `openid`                                |
 | `EXPLOIT_INTELLIGENCE_URL`               | Base URL of the Exploit Intelligence client service                                 |                                         |
 | `EXPLOIT_INTELLIGENCE_UI_URL`            | Base URL of the EI web UI for deep-linking to reports (falls back to `EXPLOIT_INTELLIGENCE_URL` if unset) |                   |

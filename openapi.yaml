@@ -7983,8 +7983,18 @@ components:
       properties:
         clientId:
           type: string
+        endSessionUrl:
+          type:
+          - string
+          - 'null'
+          description: Optional logout endpoint override, including any fixed query parameters.
         issuerUrl:
           type: string
+        postLogoutRedirectName:
+          type:
+          - string
+          - 'null'
+          description: Name of the logout return URL parameter when it differs from the OIDC default.
         scope:
           type: string
     Group:

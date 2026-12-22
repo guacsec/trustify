@@ -59,7 +59,7 @@ uuid = { workspace = true, features = ["serde"], optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
 wasm-logger = { version = "0.2", optional = true }
-web-sys = { version = "0.3", features = ["AbortSignal", "HtmlInputElement", "File", "FileList", "DragEvent", "DataTransfer", "Storage", "Window", "History", "Navigator", "Clipboard", "Location"], optional = true }
+web-sys = { version = "0.3", features = ["HtmlInputElement", "File", "FileList", "DragEvent", "DataTransfer", "Storage", "Window", "History", "Navigator", "Clipboard", "Location"], optional = true }
 yew = { version = "0.23", features = ["csr"], optional = true }
 yew-nested-router = { version = "0.9", optional = true }
 yew-oauth2 = { version = "0.14", features = ["openid", "yew-nested-router"], optional = true }

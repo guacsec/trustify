@@ -62,41 +62,38 @@ test('user menu logs out, stays logged out after reload, and allows login again'
   await expect(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible();
 });
 
-test('user menu signs out of Cognito and returns to the console', async ({ page, request }) => {
-  const issuer = process.env.E2E_OIDC_URL!;
-  const discoveryUrl = `${issuer}/.well-known/openid-configuration`;
-  const metadata = await (await request.get(discoveryUrl)).json();
-  const trustify = await (await request.get(`${apiURL}/.well-known/trustify`)).json();
-  const hosted = 'https://trustify-test.auth.eu-west-1.amazoncognito.com';
-  const authorize = `${hosted}/oauth2/authorize`;
-  const logout = `${hosted}/logout`;
-  await page.route(discoveryUrl, route => route.fulfill({
-    headers: { 'Access-Control-Allow-Origin': '*' },
-    json: { ...metadata, authorization_endpoint: authorize, end_session_endpoint: logout },
-  }));
-  await page.route(`${authorize}?**`, route => {
-    const target = new URL(metadata.authorization_endpoint);
-    target.search = new URL(route.request().url()).search;
-    return route.fulfill({ status: 302, headers: { Location: target.href } });
+test('user menu uses the configured Cognito sign-out endpoint and returns to the console', async ({ page, request }) => {
+  const discovery = await request.get(`${apiURL}/.well-known/trustify`);
+  const trustify = await discovery.json();
+  const logout = 'https://trustify-test.auth.eu-west-1.amazoncognito.com/logout';
+  const endSessionUrl = new URL(logout);
+  endSessionUrl.searchParams.set('client_id', trustify.frontend.oidc.clientId);
+  await page.route('**/.well-known/trustify', route => {
+    const oidc = { ...trustify.frontend.oidc, endSessionUrl: endSessionUrl.href, postLogoutRedirectName: 'logout_uri' };
+    return route.fulfill({ json: { ...trustify, frontend: { ...trustify.frontend, oidc } } });
   });
   await page.goto('/');
   const userMenu = page.getByRole('button', { name: 'User menu', exact: true });
   await expect(userMenu).toBeVisible({ timeout: 25_000 });
 
   const consoleUrl = new URL('/', page.url()).href;
-  const expected = new URL(logout);
-  expected.searchParams.set('client_id', trustify.frontend.oidc.clientId);
-  expected.searchParams.set('logout_uri', consoleUrl);
   await page.route(`${logout}?**`, route => {
-    if (route.request().url() === expected.href) {
+    const { searchParams } = new URL(route.request().url());
+    if (searchParams.get('client_id') === trustify.frontend.oidc.clientId
+      && searchParams.get('logout_uri') === consoleUrl) {
       return route.fulfill({ status: 302, headers: { Location: consoleUrl } });
     }
     return route.fulfill({ status: 400, body: 'Invalid Cognito sign-out parameters' });
   });
   const logoutRequest = page.waitForRequest(`${logout}?**`);
+  const consoleReturn = page.waitForResponse(response => response.url() === consoleUrl && response.request().isNavigationRequest());
   await userMenu.click();
   await page.getByRole('menuitem', { name: 'Log out', exact: true }).click();
-  expect((await logoutRequest).url()).toBe(expected.href);
+  const { searchParams } = new URL((await logoutRequest).url());
+  expect(searchParams.get('client_id')).toBe(trustify.frontend.oidc.clientId);
+  expect(searchParams.get('logout_uri')).toBe(consoleUrl);
+  expect(searchParams.has('post_logout_redirect_uri')).toBe(false);
+  await consoleReturn;
   await expect(page).toHaveURL(consoleUrl);
   await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeEnabled({ timeout: 25_000 });
   await expect(userMenu).toHaveCount(0);
