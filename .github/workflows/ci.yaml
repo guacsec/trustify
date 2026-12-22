@@ -219,7 +219,9 @@ jobs:
           --health-retries 60
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/maximize-build-space
+      - name: Maximize build space
+        shell: bash
+        run: sudo rm -rf /usr/local/lib/android
       - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
         with:
@@ -261,6 +263,9 @@ jobs:
           path: ui/e2e-results/
           retention-days: 14
           if-no-files-found: warn
+      - name: Check disk space
+        shell: bash
+        run: df -h
 
   ci:
     runs-on: ubuntu-slim
@@ -288,7 +293,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/maximize-build-space
+      - name: Maximize build space
+        shell: bash
+        run: sudo rm -rf /usr/local/lib/android
       - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
         with:
@@ -373,3 +380,7 @@ jobs:
         with:
           sarif_file: xtask-grype.sarif
           category: grype-xtask
+
+      - name: Check disk space
+        shell: bash
+        run: df -h

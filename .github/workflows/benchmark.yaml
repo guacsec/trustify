@@ -33,7 +33,9 @@ jobs:
     steps:
 
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/maximize-build-space
+      - name: Maximize build space
+        shell: bash
+        run: sudo rm -rf /usr/local/lib/android
       - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
         with:
@@ -141,3 +143,7 @@ jobs:
           path: |
             etc/datasets/ds3.zip
           if-no-files-found: error
+
+      - name: Check disk space
+        shell: bash
+        run: df -h
