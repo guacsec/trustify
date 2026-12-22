@@ -1020,6 +1020,7 @@ async fn scenario(
         ingest_advisories().await?;
     }
 
+    let training = std::env::var_os("TRUSTIFY_PUBLIC_VERDICT_SAMPLES").is_some();
     let service = CorrelationService::default();
     for (sbom, sbom_id, expected) in sboms {
         let tx = ctx.db.begin().await?;
@@ -1030,7 +1031,7 @@ async fn scenario(
                 sbom_id,
                 false,
                 &crate::model::ResolutionRequest {
-                    include_explanation: name == "S23_suse_codestream_openssl",
+                    include_explanation: training || name == "S23_suse_codestream_openssl",
                     ..Default::default()
                 },
                 &tx,
@@ -1038,6 +1039,14 @@ async fn scenario(
             .await?
             .verdicts
         {
+            if training {
+                eprintln!("PUBLIC_SAMPLE {}", serde_json::to_string(&verdict)?);
+            }
+            let mut encoder = crate::snapshot::Encoder::encoder()?;
+            let (bytes, hash) = encoder.encode(&verdict)?;
+            let decoded = crate::snapshot::Decoder::decoder()?.decode(&bytes)?;
+            assert_eq!(decoded, verdict);
+            assert_eq!(encoder.encode(&decoded)?.1, hash);
             if name == "S23_suse_codestream_openssl"
                 && verdict.component.name == "openssl"
                 && verdict.vulnerability.id == "CVE-2025-9230"

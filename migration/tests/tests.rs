@@ -1058,8 +1058,9 @@ async fn correlation_node_round_trip(ctx: &TrustifyContext) -> anyhow::Result<()
         )).await?.unwrap().try_get_by_index(0)?)
     };
     let expected = snapshot().await?;
+    // Exercise only the node migration. m0003010 intentionally invalidates verdicts.
     for _ in 0..2 {
-        migrator.up(&ctx.db, Some(steps)).await?;
+        migrator.up(&ctx.db, Some(1)).await?;
         assert_eq!(snapshot().await?, expected);
         let rows = ctx
             .db
@@ -1078,10 +1079,17 @@ async fn correlation_node_round_trip(ctx: &TrustifyContext) -> anyhow::Result<()
             [sbom.into()],
         )).await?.unwrap().try_get_by_index(0)?;
         assert_eq!(count, 2);
-        migrator.down(&ctx.db, Some(steps)).await?;
+        migrator.down(&ctx.db, Some(1)).await?;
         assert_eq!(snapshot().await?, expected);
     }
     migrator.up(&ctx.db, Some(steps)).await?;
+    // The full upgrade must preserve the evidence and discard both JSONB verdicts.
+    let mut invalidated: serde_json::Value = serde_json::from_str(&expected)?;
+    invalidated[1] = serde_json::Value::Null;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&snapshot().await?)?,
+        invalidated
+    );
     ctx.db
         .execute_raw(sql("DELETE FROM sbom WHERE sbom_id=$1", [sbom.into()]))
         .await?;

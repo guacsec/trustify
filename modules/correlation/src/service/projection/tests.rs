@@ -373,7 +373,7 @@ async fn verdict_page_uses_current_published_totals(ctx: &TrustifyContext) -> an
         .one(&tx)
         .await?
         .ok_or_else(|| anyhow::anyhow!("fixture has no published verdict"))?;
-    let status = serde_json::from_value::<VerdictSummary>(verdict.snapshot)?.status;
+    let status = Decoder::decoder()?.decode(&verdict.snapshot)?.status;
     let other_status = if status == VerdictStatus::Fixed {
         VerdictStatus::Affected
     } else {
@@ -658,12 +658,21 @@ async fn verdicts_of_a_vulnerability_share_its_scores(ctx: &TrustifyContext) -> 
     publish_for_test(id, &tx).await?;
     let rows = tx
         .query_all_raw(sql(
-            "SELECT node_id, jsonb_array_length(snapshot->'vulnerability'->'scores') AS scores FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id",
+            "SELECT node_id, snapshot FROM correlation_verdict WHERE sbom_id=$1 ORDER BY node_id",
             vec![id.into()],
         ))
         .await?
         .iter()
-        .map(|row| Ok((row.try_get::<String>("", "node_id")?, row.try_get::<i32>("", "scores")?)))
+        .map(|row| {
+            Ok((
+                row.try_get::<String>("", "node_id")?,
+                Decoder::decoder()?
+                    .decode(&row.try_get::<Vec<u8>>("", "snapshot")?)?
+                    .vulnerability
+                    .scores
+                    .len(),
+            ))
+        })
         .collect::<anyhow::Result<Vec<_>>>()?;
     assert_eq!(
         rows,
@@ -1110,5 +1119,64 @@ async fn new_source_is_a_change(ctx: &TrustifyContext) -> anyhow::Result<()> {
             .zip(&versions)
             .all(|(new, old)| new != old)
     );
+    Ok(())
+}
+
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn invalidation_rebuilds_from_existing_evidence(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    let id = fixture(ctx).await?;
+    let tx = ctx.db.begin().await?;
+    publish_for_test(id, &tx).await?;
+    let service = CorrelationService::default();
+    let cache = PaginationCache::for_test();
+    let request = ResolutionRequest {
+        include_explanation: true,
+        ..Default::default()
+    };
+    let page = Paginated {
+        total: true,
+        ..Default::default()
+    };
+    let original = service
+        .verdict_page(id, &request, page, &cache, &tx)
+        .await?;
+    assert_eq!(original.items.len(), 1);
+    let generation = original.freshness.generation.unwrap();
+    tx.commit().await?;
+
+    let tx = ctx.db.begin().await?;
+    tx.execute_unprepared(concat!(
+        include_str!("../../../../../migration/src/m0003010_compress_verdicts/invalidate.sql"),
+        include_str!("../../../../../migration/src/m0003010_compress_verdicts/view.sql"),
+    ))
+    .await?;
+    let pending = service
+        .verdict_page(id, &request, page, &cache, &tx)
+        .await?;
+    assert!(pending.items.is_empty());
+    assert_eq!(pending.total, Some(0));
+    assert!(pending.freshness.generation.is_none());
+    assert_eq!(
+        state(&[id], &tx).await?[&id].status,
+        FreshnessStatus::Unknown
+    );
+    assert_eq!(lag(&tx).await?.pending, 1);
+    tx.commit().await?;
+
+    let db = db::ReadWrite::new(ctx.db.clone());
+    assert!(run_step(&db, &WorkerConfig::default()).await?);
+    let tx = ctx.db.begin().await?;
+    let rebuilt = service
+        .verdict_page(id, &request, page, &cache, &tx)
+        .await?;
+    assert_eq!(rebuilt.items, original.items);
+    assert_eq!(rebuilt.total, Some(1));
+    assert_ne!(rebuilt.freshness.generation.unwrap(), generation);
+    assert_eq!(
+        state(&[id], &tx).await?[&id].status,
+        FreshnessStatus::Current
+    );
+    assert_eq!(lag(&tx).await?.pending, 0);
     Ok(())
 }

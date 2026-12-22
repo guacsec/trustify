@@ -156,6 +156,8 @@ Migration `m0002610` installs snapshot tables and invalidation metadata. It back
 metadata; existing SBOMs start uncomputed and the worker processes them asynchronously. It does
 not resolve verdicts inside the migration. Deploy matching backend and UI versions together.
 
+See [published verdict storage](VERDICT_SNAPSHOTS.md) for the m0003010 upgrade, verdict rebuild and rollback.
+
 ### Query advisories by identifier
 
 ```shell

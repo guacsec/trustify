@@ -10324,6 +10324,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "test-context",
  "test-log",
@@ -10339,6 +10340,7 @@ dependencies = [
  "utoipa",
  "utoipa-actix-web",
  "uuid",
+ "zstd",
 ]
 
 [[package]]

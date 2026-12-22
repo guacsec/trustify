@@ -25,6 +25,8 @@ pub enum Error {
     Unavailable,
     #[error("failed to serialize the matched value: {0}")]
     MatchedValue(#[source] serde_json::Error),
+    #[error("verdict snapshot: {0}")]
+    Snapshot(#[source] anyhow::Error),
     #[error("invalid distance of a context: {0}")]
     Distance(#[from] TryFromIntError),
     #[error("unknown candidate source of a PURL match: {0}")]

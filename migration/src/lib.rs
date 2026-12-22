@@ -137,6 +137,7 @@ mod m0002970_advisory_evidence_lookup;
 mod m0002980_correlation_node;
 mod m0002990_purl_status_lookup;
 mod m0003000_requeue_deprecated_advisories;
+mod m0003010_compress_verdicts;
 
 pub trait MigratorExt: Send {
     fn build_migrations() -> Migrations;
@@ -289,6 +290,7 @@ impl MigratorExt for Migrator {
             .normal(m0002980_correlation_node::Migration)
             .normal(m0002990_purl_status_lookup::Migration)
             .normal(m0003000_requeue_deprecated_advisories::Migration)
+            .normal(m0003010_compress_verdicts::Migration)
     }
 }
 

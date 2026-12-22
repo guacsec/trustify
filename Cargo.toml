@@ -135,6 +135,7 @@ serde_qs = { version = "1", features = ["actix4"] }
 serde-saphyr = "3"
 sha1 = "0.11"
 sha2 = "0.11"
+zstd = "0.14.5"
 spdx = "0.13.3"
 spdx-expression = "0.5.2"
 spdx-rs = "0.5.3"
