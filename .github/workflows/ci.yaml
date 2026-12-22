@@ -129,9 +129,10 @@ jobs:
         if: steps.filter.outputs.non_md_changes == 'true'
         run: >-
           cargo nextest run --all-features --profile ci
-          -E 'not test(/test::lightwell::lightwell_[^:]+::case_/) and not test(=m0002010::performance)'
+          -E 'not test(=m0002010::performance)'
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" # for embedded postgresql
+          TRUSTD_RECOMMEND_PATTERNS: '^(.+)[.+-]rhlw[.-][0-9]+$'
           RUST_LOG: info,sqlx=error,sea_orm=error
           TRUSTIFY_S3_AWS_REGION: eu-west-1
           TRUSTIFY_S3_AWS_BUCKET: guacsec-migration-dumps
