@@ -25,16 +25,39 @@ make test-sbom               # v3 SBOM endpoint only
 make ui                      # launch interactive web UI
 ```
 
-Reports are written to `reports/` with auto-generated filenames that
-encode what was run:
+Open `reports/dashboard/index.html` after a headless test. Each run adds
+timestamped Locust CSVs and an HTML report to the selected `REPORT_DIR`:
 
 ```
-reports/v3-readonly_u10_5m_20260729T143022.html
-reports/v3-sbom_u20_10m_20260729T150000.html
-reports/v3-all_u10_5m_20260729T160000.html
+reports/dashboard/
+├── index.html
+├── .locust-report-cache.json
+├── v3-readonly_u10_5m_20260729T143022_*.csv
+└── reports/v3-readonly_u10_5m_20260729T143022.html
 ```
 
-Format: `reports/<target>_u<users>_<duration>_<timestamp>.html`
+### Separate dashboards by host or workload
+
+Use a different `REPORT_DIR` for each set of comparable runs. `HOST` selects
+the server and labels the dashboard; it does not partition the history.
+
+```bash
+REPORT_DIR=atlas/release/prod \
+  TOOLS_PERF_SCENARIO_FILE=etc/scenarios/releases/0.4.z/full-20260412_atlas.json5 \
+  make test-v2 HOST=https://atlas.release.devshift.net
+
+make test-v2 HOST=http://localhost:8080 REPORT_DIR=reports/local/v2
+
+# Rebuild the Atlas dashboard from saved CSVs without running Locust
+make report REPORT_DIR=atlas/release/prod HOST=https://atlas.release.devshift.net
+make compare REPORT_DIR=atlas/release/prod
+```
+
+The first command writes `atlas/release/prod/index.html`. Make only indexes
+CSVs directly in the selected directory, so nested sets have independent
+histories, baselines and caches. To include older runs, copy their matching
+`<prefix>_*.csv` files into the desired directory and run `make report` with
+the same `REPORT_DIR` and `HOST`.
 
 ### Primary targets
 
@@ -98,8 +121,12 @@ make test-readonly SCENARIO_FILE=etc/scenarios/main/full-20260412.json5
 | `SPAWN_RATE` | `2` | Users spawned per second |
 | `DURATION` | `5m` | Test duration |
 | `SCENARIO_FILE` | `etc/scenarios/main/full-20260317T023702Z.json5` | Path to JSON5 scenario file |
+| `REPORT_DIR` | `reports/dashboard` | Directory for Locust CSVs, dashboard, per-run HTML and cache |
+| `REPORT_TITLE` | `Trustify Locust performance tests` | Dashboard title |
+| `REPORT_TARGET` | `$(HOST)` | Target label shown on the dashboard and each report |
 
-Run `make clean` to remove all generated reports and cached files.
+Run `make clean REPORT_DIR=reports/local/v2` to remove that set's CSVs,
+HTML reports and dashboard cache.
 
 ### Capability-aware workloads
 
@@ -177,7 +204,8 @@ python3 locust_report.py index runs -o site \
 
 The index command recursively discovers `*_stats.csv` files, reads optional
 `metadata.json` files beside each run, compares each run with its predecessor,
-and caches parsed summaries. Use `--force` to rebuild all reports or
+and caches parsed summaries. Use `--flat` to skip subdirectories as the
+Makefile does, `--force` to rebuild all reports or
 `--index-only` to update only the dashboard page.
 
 ## Run (uv run)
@@ -237,8 +265,7 @@ This produces `results_stats.csv`, `results_stats_history.csv`,
 
 ## Comparing runs
 
-Every Makefile target generates both an HTML report and matching CSV files
-in `reports/`. Use the `compare` targets to diff two runs:
+Use the `compare` targets to diff two runs:
 
 ```bash
 # Aggregate summary (default: compares the two most recent runs)
@@ -252,15 +279,15 @@ make compare-csv > comparison.csv
 
 # Compare specific runs
 make compare \
-  A=reports/v3-readonly_u10_5m_20260729T071219_stats.csv \
-  B=reports/v3-readonly_u10_5m_20260729T071311_stats.csv
+  A=reports/dashboard/v3-readonly_u10_5m_20260729T071219_stats.csv \
+  B=reports/dashboard/v3-readonly_u10_5m_20260729T071311_stats.csv
 
 # Custom regression threshold (default: 20%)
 make compare THRESHOLD=10
 ```
 
 When run without `A` and `B`, all compare targets auto-detect the two most
-recent `_stats.csv` files in `reports/` — the second-newest as baseline,
+recent `_stats.csv` files in `REPORT_DIR` — the second-newest as baseline,
 the newest as the current run.
 
 `make compare` shows an aggregate summary table plus the top
