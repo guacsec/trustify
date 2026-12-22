@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797871580118,
+  "lastUpdate": 1797934191703,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27485,6 +27485,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "committer": {
+            "email": "ctron@dentrassi.de",
+            "name": "Jens Reimann",
+            "username": "ctron"
+          },
+          "distinct": true,
+          "id": "4a7a356971b16ef854160e0f50798f379d4753cb",
+          "message": "fix(deps): update ahash to 0.8.17\n\nResolve ahash against getrandom 0.4.4 for the console WASM build.\n\nAssisted-by: Codex (GPT-6.2 Sol)",
+          "timestamp": "2026-12-22T08:45:02Z",
+          "tree_id": "33634235c8de6f88c90ea92eff92ab59eddb7e11",
+          "url": "https://github.com/guacsec/trustify/commit/4a7a356971b16ef854160e0f50798f379d4753cb"
+        },
+        "date": 1797934188030,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
