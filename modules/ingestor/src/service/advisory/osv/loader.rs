@@ -210,7 +210,7 @@ impl<'g> OsvLoader<'g> {
         }
 
         purl_creator.create(tx).await?;
-        score_creator.create(tx).await?;
+        score_creator.create_and_select_base_scores(tx).await?;
 
         // Create base PURLs for range-based status entries
         purl::batch_create_base_purls(base_purls, tx).await?;

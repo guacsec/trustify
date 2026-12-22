@@ -137,7 +137,7 @@ impl<'g> NvdLoader<'g> {
 
         let mut score_creator = ScoreCreator::new(advisory.advisory.id);
         score_creator.extend(scores);
-        score_creator.create(tx).await?;
+        score_creator.create_and_select_base_scores(tx).await?;
 
         // CPE applicability -> cpe_status.
         let mut cpe_status_creator = CpeStatusCreator::new();

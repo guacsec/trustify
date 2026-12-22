@@ -1,6 +1,8 @@
 use crate::graph::vulnerability::BaseScore;
 use cvss::{Cvss, v2_0, v3, v4_0, version::VersionV3};
-use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Set, Statement,
+};
 use std::str::FromStr;
 use trustify_entity::advisory_vulnerability_score::{self, ScoreType, Severity};
 use uuid::Uuid;
@@ -213,6 +215,112 @@ impl ScoreCreator {
 
         Ok(())
     }
+
+    /// Store the scores like [`Self::create`], then re-select the aggregate base score of every
+    /// vulnerability whose eligible score set may have changed: the ones this advisory scores
+    /// now, and the ones any version of the same advisory scored before (a new version
+    /// deprecates the older ones, whose scores then stop counting).
+    pub async fn create_and_select_base_scores<C>(self, db: &C) -> Result<(), DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        let mut vulnerability_ids = scored_by_advisory_versions(db, self.advisory_id).await?;
+        vulnerability_ids.extend(self.scores.iter().map(|s| s.vulnerability_id.clone()));
+
+        self.create(db).await?;
+
+        select_base_scores(db, vulnerability_ids).await
+    }
+}
+
+/// The aggregate base score of a vulnerability (see ADR 00015, amended by TC-7959).
+///
+/// It is selected across the valid scores of all upstream advisories — CVE record, OSV/GHSA and
+/// CSAF — linked to the vulnerability: the newest CVSS version present, then the highest score
+/// within that version; the severity is the selected score's own. Deprecated (superseded)
+/// advisory versions do not count. Lightwell records never count, whatever their format: they
+/// supply remediation evidence, not severity. A Lightwell record is recognized by its document
+/// ID (`RHLW-…`), which is the OSV record ID or the CSAF tracking ID. Without an eligible score,
+/// the base score is null.
+///
+/// Each advisory keeps its own native scores in `advisory_vulnerability_score`; only the
+/// vulnerability's aggregate changes. `authoritative_advisory_id` is not affected.
+///
+/// `$1` is the array of vulnerability IDs to re-select. Rows already holding the selected value
+/// are left untouched.
+pub const SELECT_BASE_SCORES_SQL: &str = r#"
+UPDATE vulnerability AS v
+SET base_score = best.score,
+    base_severity = best.severity,
+    base_type = best.type
+FROM unnest($1::text[]) AS ids(id)
+LEFT JOIN LATERAL (
+    SELECT round(avs.score::numeric, 1)::double precision AS score,
+           avs.severity,
+           avs.type
+    FROM advisory_vulnerability_score avs
+    JOIN advisory a ON a.id = avs.advisory_id
+    WHERE avs.vulnerability_id = ids.id
+      AND NOT a.deprecated
+      AND a.document_id NOT LIKE 'RHLW-%'
+    ORDER BY avs.type DESC, avs.score DESC
+    LIMIT 1
+) best ON true
+WHERE v.id = ids.id
+  AND (v.base_score, v.base_severity, v.base_type)
+      IS DISTINCT FROM (best.score, best.severity, best.type)
+"#;
+
+/// Re-select the aggregate base score of the given vulnerabilities, in one statement per chunk.
+/// See [`SELECT_BASE_SCORES_SQL`] for the rule.
+pub async fn select_base_scores<C>(
+    db: &C,
+    vulnerability_ids: impl IntoIterator<Item = String>,
+) -> Result<(), DbErr>
+where
+    C: ConnectionTrait,
+{
+    let ids = vulnerability_ids
+        .into_iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+
+    for chunk in ids.chunks(10_000) {
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            SELECT_BASE_SCORES_SQL,
+            [chunk.to_vec().into()],
+        ))
+        .await?;
+    }
+
+    Ok(())
+}
+
+/// The vulnerabilities scored by any stored version of an advisory (all advisories sharing its
+/// identifier, including itself). Collect them before a change to that advisory's scores or
+/// versions, then pass them to [`select_base_scores`] afterwards.
+pub async fn scored_by_advisory_versions<C>(db: &C, advisory_id: Uuid) -> Result<Vec<String>, DbErr>
+where
+    C: ConnectionTrait,
+{
+    let rows = db
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            r#"
+            SELECT DISTINCT avs.vulnerability_id
+            FROM advisory_vulnerability_score avs
+            JOIN advisory a ON a.id = avs.advisory_id
+            WHERE a.identifier = (SELECT identifier FROM advisory WHERE id = $1)
+            "#,
+            [advisory_id.into()],
+        ))
+        .await?;
+
+    rows.iter()
+        .map(|row| row.try_get_by_index::<String>(0))
+        .collect()
 }
 
 #[cfg(test)]

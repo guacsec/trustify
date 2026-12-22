@@ -225,27 +225,17 @@ pub fn batch_severity_counts_sql() -> String {
         SELECT * FROM cpe_version_matches
     ),
 
-    -- Pick the highest severity per (sbom, vulnerability), collapsing
-    -- across advisories and CVSS versions into one row per unique vuln.
-    -- Unknown (no CVSS score) is treated as the lowest severity so that
-    -- a real score from any advisory always wins.
+    -- One row per (sbom, vulnerability), bucketed by the vulnerability's
+    -- severity: the severity of its selected base score (ADR 00015, amended
+    -- by TC-7959), the same value every vulnerability view reports.
+    -- Unknown when no upstream source scores it.
     scored AS (
-        SELECT DISTINCT ON (a.sbom_id, a.vulnerability_id)
+        SELECT DISTINCT
             a.sbom_id,
-            COALESCE(avs.severity::text, 'unknown') AS severity
+            a.vulnerability_id,
+            COALESCE(v.base_severity::text, 'unknown') AS severity
         FROM all_affected a
-        LEFT JOIN advisory_vulnerability_score avs
-            ON avs.advisory_id = a.advisory_id
-            AND avs.vulnerability_id = a.vulnerability_id
-        ORDER BY a.sbom_id, a.vulnerability_id,
-            CASE avs.severity::text
-                WHEN 'critical' THEN 5
-                WHEN 'high' THEN 4
-                WHEN 'medium' THEN 3
-                WHEN 'low' THEN 2
-                WHEN 'none' THEN 1
-                ELSE 0
-            END DESC
+        JOIN vulnerability v ON v.id = a.vulnerability_id
     )
 
     SELECT

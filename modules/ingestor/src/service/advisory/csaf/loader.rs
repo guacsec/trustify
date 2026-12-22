@@ -137,7 +137,7 @@ impl<'g> CsafLoader<'g> {
 
         let mut creator = ScoreCreator::new(advisory.advisory.id);
         extract_scores(&csaf, &mut creator);
-        creator.create(tx).await?;
+        creator.create_and_select_base_scores(tx).await?;
 
         Ok(IngestResult {
             id: advisory.advisory.id.to_string(),

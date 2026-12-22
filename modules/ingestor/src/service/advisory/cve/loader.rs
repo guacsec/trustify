@@ -133,7 +133,7 @@ impl<'g> CveLoader<'g> {
 
         let mut score_creator = ScoreCreator::new(advisory.advisory.id);
         score_creator.extend(scores);
-        score_creator.create(tx).await?;
+        score_creator.create_and_select_base_scores(tx).await?;
 
         // A CVE advisory is always the authoritative source for its vulnerability,
         // regardless of whether it carries CVSS scores.
