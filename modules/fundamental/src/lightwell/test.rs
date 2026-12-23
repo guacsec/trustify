@@ -484,3 +484,46 @@ fn fixes_are_attributed_to_records_naming_the_cve() {
         vec![]
     );
 }
+
+/// Verifies which versions are spelled as Lightwell builds: every spelling the Lightwell records
+/// publish, and no ordinary release, vendor rebuild or marker without a revision.
+#[rstest]
+#[case("1.5.16.rhlw-00002", true)]
+#[case("2.13.4.1-rhlw-00013", true)]
+#[case("28.2.0.jre-rhlw-00001", true)]
+#[case("30.1.1.android-rhlw-00001", true)]
+#[case("4.1.13.Final-rhlw-00001", true)]
+#[case("1.42.47+rhlw.1", true)]
+#[case("1.5.16.RHLW-00099", true)]
+#[case("1.5.16", false)]
+#[case("1.5.17.redhat-00001", false)]
+#[case("3.5.3.redhat-00001", false)]
+#[case("1.5.16.rhlw", false)]
+#[case("rhlw-00001", false)]
+#[case("1.5.16.rhlw-00002.redhat-00001", false)]
+fn lightwell_spelling(#[case] version: &str, #[case] spelled: bool) {
+    assert_eq!(is_lightwell_spelling(version), spelled);
+}
+
+/// Verifies that a Lightwell-spelled or record-named build needs an active publication: the
+/// spelling alone, or a record naming, is never evidence, and an exact active build is.
+#[rstest]
+#[case::spelled_unpublished(None, None, "1.5.16.rhlw-00099", true)]
+#[case::spelled_published(None, Some("1.5.16.rhlw-00099"), "1.5.16.rhlw-00099", false)]
+#[case::other_build_published(None, Some("1.5.16.rhlw-00003"), "1.5.16.rhlw-00099", true)]
+#[case::named_unpublished(Some("1.5.16.lightwell-"), None, "1.5.16.lightwell-7", true)]
+#[case::vendor_rebuild(Some("1.5.16.rhlw-"), None, "1.5.17.redhat-00001", false)]
+#[case::release(None, None, "1.5.17", false)]
+fn unpublished_build(
+    #[case] naming: Option<&str>,
+    #[case] active: Option<&str>,
+    #[case] version: &str,
+    #[case] unpublished: bool,
+) {
+    let namings = naming.map(|naming| BTreeSet::from([naming.to_string()]));
+    let active = active.map(|build| BTreeSet::from([build.to_string()]));
+    assert_eq!(
+        is_unpublished_build(namings.as_ref(), active.as_ref(), version),
+        unpublished
+    );
+}

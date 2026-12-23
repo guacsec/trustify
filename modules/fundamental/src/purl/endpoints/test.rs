@@ -4933,3 +4933,252 @@ async fn withdrawn_lightwell_build_is_never_recommended(
     );
     Ok(())
 }
+
+/// The `lightwell_withdrawn_logback` package, with the installed versions and candidate builds of
+/// the publication regressions.
+mod lightwell_publication {
+    use super::*;
+
+    pub const SCENARIO: &str = "scenarios/lightwell_withdrawn_logback";
+    pub const BASE: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.16";
+    pub const VENDOR_INPUT: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.17";
+    pub const VENDOR_BUILD: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.17.redhat-00001";
+    pub const UNLISTED: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00099";
+
+    /// The Lightwell pattern and the ordinary Red Hat vendor pattern, both enabled.
+    pub fn config() -> anyhow::Result<Config> {
+        Ok(Config {
+            recommend_patterns: vec![
+                Regex::new(r"^(.+)[.+-]rhlw[.-][0-9]+$")?,
+                Regex::new(r"^(.+)[.-]redhat-[0-9]+$")?,
+            ],
+            recommend_report_package_limit: 100,
+            recommend_report_candidate_limit: 100,
+            ..Default::default()
+        })
+    }
+
+    /// The scenario's 1.5.16, 1.5.16.rhlw-00002 and 1.5.17 SBOMs, plus one SBOM with the
+    /// unlisted Lightwell-spelled build and the ordinary vendor rebuild of 1.5.17.
+    pub async fn ingest_sboms(ctx: &TrustifyContext) -> anyhow::Result<Vec<Uuid>> {
+        let mut ids = vec![];
+        for sbom in [
+            "sbom_1_5_16.cdx.json",
+            "sbom_1_5_16_rhlw_00002.cdx.json",
+            "sbom_1_5_17.cdx.json",
+        ] {
+            let result = ctx.ingest_document(&format!("{SCENARIO}/{sbom}")).await?;
+            ids.push(Uuid::parse_str(result.id.trim_start_matches("urn:uuid:"))?);
+        }
+        let candidates = ctx
+            .ingest_json(minimal_cdx(
+                "logback-candidates",
+                "0b4d3c2a-2222-4333-8444-955566667777",
+                &[
+                    ("logback-classic", "1.5.16.rhlw-00099", UNLISTED),
+                    ("logback-classic", "1.5.17.redhat-00001", VENDOR_BUILD),
+                ],
+            ))
+            .await?;
+        ids.push(Uuid::parse_str(
+            candidates.id.trim_start_matches("urn:uuid:"),
+        )?);
+        Ok(ids)
+    }
+
+    /// The packages `/recommend` offers for `purl`.
+    pub async fn recommended(app: &impl CallService, purl: &str) -> Vec<String> {
+        recommend(app, &[purl]).await["recommendations"][purl]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|entry| entry["package"].as_str().map(ToString::to_string))
+            .collect()
+    }
+
+    /// An ordinary (non-Lightwell) upstream OSV record for `cve` whose range is fixed in `fixed`:
+    /// every version below it is affected, and `fixed` itself is addressing evidence.
+    pub fn upstream_fixed_in(id: &str, cve: &str, fixed: &str) -> Value {
+        json!({
+            "id": id,
+            "modified": "2026-01-01T00:00:00Z",
+            "aliases": [cve],
+            "affected": [{
+                "package": {"ecosystem": "Maven", "name": "ch.qos.logback:logback-classic"},
+                "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": fixed}]}],
+            }],
+        })
+    }
+}
+
+/// Verifies that a Lightwell-spelled build is recommended only once an active record publishes
+/// it, starting from no advisories at all, with the Lightwell and ordinary Red Hat vendor
+/// patterns both enabled: the unlisted `1.5.16.rhlw-00099` is never offered for 1.5.16, neither
+/// with SBOMs alone, nor once the withdrawn record names the line, nor once an active record
+/// publishes `1.5.16.rhlw-00003` (which is then offered), while the ordinary vendor control
+/// 1.5.17 → 1.5.17.redhat-00001 keeps working throughout.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn lightwell_spelled_build_needs_an_active_publication(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    use lightwell_publication::*;
+    let app = caller_with(ctx, config()?, PaginationCache::for_test()).await?;
+    let vendor = vec![VENDOR_BUILD.to_string()];
+
+    // 1. Given only the SBOMs, no advisories
+    ingest_sboms(ctx).await?;
+    // Then 1.5.16 is not offered the unlisted Lightwell-spelled build
+    assert_eq!(recommended(&app, BASE).await, Vec::<String>::new());
+    // And the ordinary vendor rebuild is still offered for 1.5.17
+    assert_eq!(recommended(&app, VENDOR_INPUT).await, vendor);
+
+    // 2. Given the withdrawn record of the 1.5.16 line
+    for doc in [
+        "advisories/RHLW-2026-96d3ee80fb77c7d0.json",
+        "advisories/CVE-2026-10532.cve.json",
+        "advisories/GHSA-jhq6-gfmj-v8fx.json",
+    ] {
+        ctx.ingest_document(&format!("{SCENARIO}/{doc}")).await?;
+    }
+    // Then neither its withdrawn build nor the unlisted build is offered
+    assert_eq!(recommended(&app, BASE).await, Vec::<String>::new());
+    assert_eq!(recommended(&app, VENDOR_INPUT).await, vendor);
+
+    // 3. Given an active record publishing 1.5.16.rhlw-00003 on the same line, and an upstream
+    // assessment making 1.5.16 affected by a CVE it fixes
+    ctx.ingest_document(&format!(
+        "{SCENARIO}/advisories/RHLW-2026-4f8afe0cda7c5f03.json"
+    ))
+    .await?;
+    ctx.ingest_json(json!({
+        "id": "GHSA-upstream-CVE-2026-104721",
+        "modified": "2026-01-01T00:00:00Z",
+        "aliases": ["CVE-2026-104721"],
+        "affected": [{
+            "package": {"ecosystem": "Maven", "name": "ch.qos.logback:logback-classic"},
+            "versions": ["1.5.16"],
+        }],
+    }))
+    .await?;
+    // Then the published build is offered, and the higher unlisted build still is not
+    assert_eq!(
+        recommended(&app, BASE).await,
+        vec!["pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003".to_string()]
+    );
+    assert_eq!(recommended(&app, VENDOR_INPUT).await, vendor);
+    Ok(())
+}
+
+/// Verifies the report for an unlisted Lightwell-spelled build no Lightwell record publishes:
+/// it is credited only by an ordinary advisory explicitly fixing that exact build, under that
+/// advisory's own ID and CVE. With an upstream record that only assesses 1.5.16 as affected, the
+/// build is no report target; with an upstream record fixed in `1.5.16.rhlw-00099`, the rows for
+/// 1.5.16 and 1.5.16.rhlw-00002 are credited to that record. Either way the ordinary vendor
+/// control (fixed in 1.5.17.redhat-00001) is reported, and `/recommend`, which has no
+/// direct-fix path, never offers the unlisted build.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::no_direct_fix(false)]
+#[case::direct_fix(true)]
+#[test_log::test(actix_web::test)]
+async fn report_credits_an_unpublished_lightwell_spelled_build_only_by_a_direct_fix(
+    ctx: &TrustifyContext,
+    #[case] direct_fix: bool,
+) -> anyhow::Result<()> {
+    use lightwell_publication::*;
+    let app = caller_with(ctx, config()?, PaginationCache::for_test()).await?;
+    let sboms = ingest_sboms(ctx).await?;
+
+    // Given an ordinary upstream record of CVE-2099-80695, either fixed in the unlisted build or
+    // only assessing 1.5.16 as affected, and one fixed in the vendor rebuild
+    let unlisted_record = if direct_fix {
+        upstream_fixed_in(
+            "GHSA-tc79-unlisted-fix",
+            "CVE-2099-80695",
+            "1.5.16.rhlw-00099",
+        )
+    } else {
+        json!({
+            "id": "GHSA-tc79-unlisted-fix",
+            "modified": "2026-01-01T00:00:00Z",
+            "aliases": ["CVE-2099-80695"],
+            "affected": [{
+                "package": {"ecosystem": "Maven", "name": "ch.qos.logback:logback-classic"},
+                "versions": ["1.5.16"],
+            }],
+        })
+    };
+    ctx.ingest_json(unlisted_record).await?;
+    ctx.ingest_json(upstream_fixed_in(
+        "GHSA-tc79-vendor-fix",
+        "CVE-2099-80696",
+        "1.5.17.redhat-00001",
+    ))
+    .await?;
+
+    // When asking for the report of all the SBOMs
+    let report = recommend_report_req(&app, &sboms).await;
+    let rows = report["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .map(|row| {
+            (
+                row["purl"].as_str().unwrap_or_default().to_string(),
+                row["recommended_purl"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+                row["advisory_id"].as_str().unwrap_or_default().to_string(),
+                row["vulnerabilities"].to_string(),
+            )
+        })
+        .collect::<BTreeSet<_>>();
+
+    // Then the unlisted build is a target only with the direct fix, credited to its record
+    let unlisted = rows
+        .iter()
+        .filter(|(_, target, _, _)| target == UNLISTED)
+        .map(|(input, _, advisory, vulnerabilities)| {
+            (input.clone(), advisory.clone(), vulnerabilities.clone())
+        })
+        .collect::<BTreeSet<_>>();
+    let expected = if direct_fix {
+        [
+            BASE,
+            "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00002",
+        ]
+        .into_iter()
+        .map(|input| {
+            (
+                input.to_string(),
+                "GHSA-tc79-unlisted-fix".to_string(),
+                json!(["CVE-2099-80695"]).to_string(),
+            )
+        })
+        .collect()
+    } else {
+        BTreeSet::new()
+    };
+    assert_eq!(unlisted, expected, "rows: {rows:?}");
+    // And the ordinary vendor rebuild is reported under its own record
+    assert!(
+        rows.contains(&(
+            VENDOR_INPUT.to_string(),
+            VENDOR_BUILD.to_string(),
+            "GHSA-tc79-vendor-fix".to_string(),
+            json!(["CVE-2099-80696"]).to_string(),
+        )),
+        "rows: {rows:?}"
+    );
+
+    // And /recommend never offers the unlisted build, only the vendor rebuild
+    assert_eq!(recommended(&app, BASE).await, Vec::<String>::new());
+    assert_eq!(
+        recommended(&app, VENDOR_INPUT).await,
+        vec![VENDOR_BUILD.to_string()]
+    );
+    Ok(())
+}

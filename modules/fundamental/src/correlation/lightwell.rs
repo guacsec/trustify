@@ -969,9 +969,11 @@ async fn recommended_assessments(
 /// Verifies `POST /purl/recommend` for jackson-core 2.17.3: the single target stays
 /// 2.17.3.rhlw-00006, and for CVE-2026-18401 the GHSA's `Affected` assessment is kept next to a
 /// `Fixed` assessment credited to the 00005 record, which names the CVE (00006 only carries its
-/// fix forward, so its own record is not credited). Without an applicable Lightwell fix the
-/// GHSA assessment is unchanged. Lightwell evidence alone recommends nothing for the base: no
-/// upstream finding remains to fix, as for the withdrawn Logback base in the merged contract.
+/// fix forward, so its own record is not credited). Upstream records that assess the base but do
+/// not support 00006 recommend nothing: no active Lightwell record publishes that build, and its
+/// spelling, SBOM or vendor pattern is no evidence (TC-7959). Lightwell evidence alone recommends
+/// nothing for the base: no upstream finding remains to fix, as for the withdrawn Logback base in
+/// the merged contract.
 #[test_context(TrustifyContext)]
 #[rstest::rstest]
 #[case::full(RecommendEvidence::Full)]
@@ -1008,8 +1010,8 @@ async fn jackson_recommendation_credits_the_naming_record(
     )
     .await?;
 
-    // Then the single target is 00006, with the expected assessments of CVE-2026-18401, unless
-    // only Lightwell evidence exists
+    // Then the single target is 00006, with the expected assessments of CVE-2026-18401, only
+    // with both upstream and Lightwell evidence
     let assessment = |status: &str, advisory: &str| (status.to_string(), advisory.to_string());
     let target = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006".to_string();
     let expected = match evidence {
@@ -1021,14 +1023,7 @@ async fn jackson_recommendation_credits_the_naming_record(
                 assessment("Fixed", "RHLW-2026-7dcb1a44e2edeb0e"),
             ]),
         )]),
-        RecommendEvidence::UpstreamOnly => BTreeMap::from([(
-            target,
-            BTreeSet::from([
-                assessment("Affected", "CVE-2026-18401"),
-                assessment("Affected", "GHSA-72hv-8253-57qq"),
-            ]),
-        )]),
-        RecommendEvidence::LightwellOnly => BTreeMap::new(),
+        RecommendEvidence::UpstreamOnly | RecommendEvidence::LightwellOnly => BTreeMap::new(),
     };
     assert_eq!(recommended, expected);
 

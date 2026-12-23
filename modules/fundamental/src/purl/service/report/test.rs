@@ -445,6 +445,7 @@ impl FixingFixture {
             winner_vp_id: *self.statuses.keys().next().unwrap(),
             winner_version: "1.0.0.rhlw-00002".into(),
             upstream_version: "1.0.0".into(),
+            unpublished_lightwell_build: false,
         }
     }
 }
