@@ -1446,3 +1446,103 @@ async fn s18_crossproduct_curl_notaffected(
 
 // Lightwell endpoint scenarios (TC-7587) live in ../test/lightwell/ and use
 // the two expected-remediation JSON files in each scenario directory.
+
+/// The derived (`include_resolved`) status `/sbom/advisory` reports for `CVE-2022-32207` in an
+/// S18 SBOM, with its curl package rewritten to `version` when given.
+async fn s18_resolved_status(
+    ctx: &TrustifyContext,
+    app: &impl CallService,
+    sbom: &str,
+    version: Option<&str>,
+) -> anyhow::Result<Vec<(String, String)>> {
+    let mut document: serde_json::Value = serde_json::from_slice(
+        &trustify_test_context::document_bytes(&format!(
+            "scenarios/S18_crossproduct_curl_notaffected/{sbom}.cdx.json"
+        ))
+        .await?,
+    )?;
+    if let Some(version) = version {
+        document["serialNumber"] = json!(format!("urn:uuid:{}", uuid::Uuid::new_v4()));
+        for component in document["components"].as_array_mut().expect("components") {
+            let distro = component["purl"]
+                .as_str()
+                .and_then(|purl| purl.split("distro=").nth(1))
+                .expect("distro")
+                .to_string();
+            component["version"] = json!(version);
+            component["purl"] = json!(format!(
+                "pkg:rpm/redhat/curl@{version}?arch=x86_64&epoch=0&distro={distro}"
+            ));
+        }
+    }
+    let id = ctx.ingest_json(document).await?.id;
+    let advisories: serde_json::Value = app
+        .call_and_read_body_json(
+            TestRequest::get()
+                .uri(&format!(
+                    "/api/v3/sbom/urn:uuid:{id}/advisory?include_resolved=true"
+                ))
+                .to_request(),
+        )
+        .await;
+    let mut statuses = advisories
+        .as_array()
+        .expect("advisories")
+        .iter()
+        .filter(|advisory| advisory["identifier"] == "CVE-2022-32207")
+        .flat_map(|advisory| advisory["status"].as_array().cloned().unwrap_or_default())
+        .map(|status| {
+            (
+                status["status"].as_str().unwrap_or_default().to_string(),
+                status["context"]["cpe"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+        })
+        .collect::<Vec<_>>();
+    statuses.sort();
+    statuses.dedup();
+    Ok(statuses)
+}
+
+/// Verifies that a derived resolution takes a fix only from a product context the component is
+/// in: CVE-2022-32207 is `known_not_affected` for RHEL 8 curl and fixed in RHEL 9 by
+/// 7.76.1-14.el9_0.5. A RHEL 8 build sorting above that fix stays `not_affected`, as the RHEL 8
+/// statement says, instead of borrowing the RHEL 9 fix; the RHEL 9 build above the fix stays
+/// `fixed`.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn derived_resolution_keeps_its_product_context(ctx: &TrustifyContext) -> anyhow::Result<()> {
+    ingest_scenario_advisories(
+        ctx,
+        "S18_crossproduct_curl_notaffected",
+        &["vex/CVE-2022-32207.json"],
+    )
+    .await?;
+    let app = caller(ctx).await?;
+    let rhel8 = || {
+        (
+            "not_affected".to_string(),
+            "cpe:/o:redhat:enterprise_linux:8:*:*:*".to_string(),
+        )
+    };
+
+    // The released RHEL 8 build, below the RHEL 9 fix
+    assert_eq!(
+        s18_resolved_status(ctx, &app, "sbom_curl_rhel8_rootcpe", None).await?,
+        vec![rhel8()]
+    );
+    // A RHEL 8 build sorting above the RHEL 9 fix
+    assert_eq!(
+        s18_resolved_status(ctx, &app, "sbom_curl_rhel8_rootcpe", Some("7.76.1-20.el8")).await?,
+        vec![rhel8()]
+    );
+    // The RHEL 9 build above its own fix
+    let rhel9 = s18_resolved_status(ctx, &app, "sbom_curl_rhel9_abovefix", None).await?;
+    assert!(
+        rhel9.iter().all(|(status, _)| status == "fixed") && !rhel9.is_empty(),
+        "RHEL 9 above the fix must be fixed: {rhel9:?}"
+    );
+    Ok(())
+}

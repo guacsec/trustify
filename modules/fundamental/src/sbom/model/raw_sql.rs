@@ -6,11 +6,18 @@ mod test;
 /// PURL applicability is package-local; the SBOM root is only a fallback for
 /// packages without a recognized RPM product context.
 pub fn context_cpe_filter_sql() -> String {
-    let (explicit, missing) = legacy_context::describing("purl_status.context_cpe_id", "$1");
+    status_context_filter_sql("purl_status", "version_range")
+}
+
+/// [`context_cpe_filter_sql`] for the status row `purl_status` with the version range
+/// `version_range` (both aliases), of the `qualified_purl` component of SBOM `$1`.
+fn status_context_filter_sql(purl_status: &str, version_range: &str) -> String {
+    let context = format!("{purl_status}.context_cpe_id");
+    let (explicit, missing) = legacy_context::describing(&context, "$1");
     legacy_context::filter(
-        "purl_status.context_cpe_id",
+        &context,
         "qualified_purl.purl",
-        "COALESCE(version_range.high_version, version_range.low_version)",
+        &format!("COALESCE({version_range}.high_version, {version_range}.low_version)"),
         &explicit,
         &missing,
         &legacy_context::attribute_proof("proof_d.sbom_id = $1"),
@@ -45,7 +52,9 @@ pub fn sbom_package_purls_sql() -> &'static str {
 /// component and vulnerability, shared by every advisory speaking for it:
 ///
 /// * `fixed` when any upstream advisory of the package names a fix version (see
-///   `common::fix_statement`) at or below the installed version;
+///   `common::fix_statement`) at or below the installed version, in a product context the
+///   component is in (as for the matched statements): a fix for another product never makes the
+///   component fixed;
 /// * `not_affected` otherwise: the installed version never fell inside an affected range, and a
 ///   range's end alone is not a fix.
 ///
@@ -77,6 +86,7 @@ pub fn derived_resolved_statuses_sql() -> String {
                   AND fix_advisory.deprecated = false
                   AND fix_range.high_version IS NOT NULL
                   AND {fix_statement}
+                  AND {fix_context}
                   AND version_matches(
                         "versioned_purl"."version",
                         ROW(fix_range.id, fix_range.version_scheme_id,
@@ -103,6 +113,7 @@ pub fn derived_resolved_statuses_sql() -> String {
         fix_statement = fix_statement_sql("fix_status", "fix_slug", "fix_range"),
         not_lightwell_record = lightwell::not_record_key_sql(r#""purl_status"."vulnerability_id""#),
         context = context_cpe_filter_sql(),
+        fix_context = status_context_filter_sql("fix_status", "fix_range"),
     )
 }
 
