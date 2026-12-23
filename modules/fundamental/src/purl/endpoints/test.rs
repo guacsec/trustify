@@ -3340,6 +3340,30 @@ fn report_lightwell_fix(id: &str, cves: &[&str], introduced: &str, fixed: &str) 
     })
 }
 
+/// Ingests an upstream (non-Lightwell) OSV assessment per CVE: exactly the installed `versions`
+/// of `jackson-core` are affected. Lightwell is remediation-only, so a Lightwell report row needs
+/// such an assessment of the installed version (TC-7959).
+async fn report_upstream_affected(
+    ctx: &TrustifyContext,
+    cves: &[&str],
+    versions: &[&str],
+) -> anyhow::Result<()> {
+    for cve in cves {
+        ctx.ingest_json(json!({
+            "schema_version": "1.7.0", "id": format!("GHSA-upstream-{cve}"),
+            "modified": "2026-01-01T00:00:00Z", "aliases": [cve],
+            "affected": [{
+                "package": {"ecosystem": "Maven",
+                    "name": "com.fasterxml.jackson.core:jackson-core",
+                    "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core"},
+                "versions": versions
+            }]
+        }))
+        .await?;
+    }
+    Ok(())
+}
+
 /// Defines an OSV report interval and its expected applicability to the installed version.
 struct NativeFixingIntervalCase {
     introduced: &'static str,
@@ -3400,6 +3424,8 @@ async fn recommend_report_preserves_native_fixing_intervals(
         doc["affected"][0]["versions"] = json!(["2.17.3"]);
     }
     ctx.ingest_json(doc).await?;
+    // And an upstream assessment of the installed version
+    report_upstream_affected(ctx, &["CVE-2099-80677"], &["2.17.3"]).await?;
     let id = report_jackson_sbom(ctx, input, None, None, None).await?;
     let app = caller_with(
         ctx,
@@ -3473,6 +3499,8 @@ async fn recommend_report_retains_separate_fixing_builds(
             .await?;
         }
     }
+    // And an upstream assessment of the installed version
+    report_upstream_affected(ctx, &cves, &["2.17.3"]).await?;
     let mut ids = Vec::new();
     for name in ["first", "second"] {
         ids.push(Uuid::parse_str(
@@ -3612,6 +3640,14 @@ async fn recommend_report_does_not_borrow_fixing_source_relevance(
         "2.17.3.rhlw-00099",
     ))
     .await?;
+    // And upstream assessments of the installed version for both CVEs, so only the interval
+    // decides which source applies
+    report_upstream_affected(
+        ctx,
+        &["CVE-2099-80661", unrelated_cve],
+        &["2.17.3.rhlw-00001"],
+    )
+    .await?;
     let app = caller_with(
         ctx,
         report_lightwell_config(1, 2)?,
@@ -3654,6 +3690,8 @@ async fn recommend_report_retains_equivalent_fixing_sources(
     }
     doc["affected"][0]["ranges"] = json!(ranges);
     ctx.ingest_json(doc.clone()).await?;
+    // And an upstream assessment of the installed version
+    report_upstream_affected(ctx, &["CVE-2099-80663"], &["2.17.3.rhlw-00001"]).await?;
     let id = report_jackson_sbom(ctx, input, None, None, None).await?;
     let app = caller_with(
         ctx,
@@ -3927,6 +3965,8 @@ async fn recommend_report_rejects_candidate_expansion(
         ctx.ingest_json(report_lightwell_fix(id, &[cve], "2.17.3", fixed))
             .await?;
     }
+    // And upstream assessments of the installed version
+    report_upstream_affected(ctx, &["CVE-2099-80668", "CVE-2099-80669"], &["2.17.3"]).await?;
     let id = report_jackson_sbom(ctx, input, None, None, None).await?;
     let spans = ReportPreparationSpans::default();
     let app = caller_with(
@@ -4016,6 +4056,8 @@ async fn recommend_report_candidate_budget_preserves_contexts(
         "2.17.3.rhlw-00006",
     ))
     .await?;
+    // And an upstream assessment of the installed version
+    report_upstream_affected(ctx, &["CVE-2099-80670"], &["2.17.3"]).await?;
     let local = "cpe:/a:example:budget-product:1.0";
     let root = "cpe:/a:example:budget-product:2.0";
     let ids = [
@@ -4144,6 +4186,8 @@ async fn recommend_report_candidate_budget_counts_nonaddressing_inputs(
             "2.18.0.rhlw-00006",
         ))
         .await?;
+        // And an upstream assessment of the installed version
+        report_upstream_affected(ctx, &["CVE-2099-80678"], &["2.18.0"]).await?;
         ids.push(
             report_jackson_sbom(
                 ctx,
@@ -4229,6 +4273,8 @@ async fn recommend_report_uses_one_snapshot_during_advisory_revision(
         "2.17.3.rhlw-00099",
     );
     ctx.ingest_json(doc.clone()).await?;
+    // And an upstream assessment of the installed version
+    report_upstream_affected(ctx, &["CVE-2099-80671"], &["2.17.3.rhlw-00001"]).await?;
     let id = report_jackson_sbom(ctx, input, None, None, None).await?;
     let app = caller_with(
         ctx,
@@ -4314,6 +4360,8 @@ async fn recommend_report_fixing_source_qualifiers_and_no_writes(
     );
     doc["affected"][0]["package"]["purl"] = json!(stated.to_string());
     ctx.ingest_json(doc).await?;
+    // And an upstream assessment of the installed version
+    report_upstream_affected(ctx, &["CVE-2099-80672"], &["2.17.3"]).await?;
     stated.version = Some("2.17.3".into());
     let matching = report_jackson_sbom(ctx, &stated.to_string(), None, None, None).await?;
     stated.qualifiers.insert(
@@ -4412,6 +4460,13 @@ async fn recommend_report_self_targets_do_not_consume_candidate_budget(
         ctx.ingest_json(report_lightwell_fix(id, &[cve], "2.17.3", fixed))
             .await?;
     }
+    // And upstream assessments of the installed build, which upstream knows only as affected
+    report_upstream_affected(
+        ctx,
+        &["CVE-2099-80674", "CVE-2099-80675"],
+        &["2.17.3.rhlw-00005"],
+    )
+    .await?;
     let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00005";
     let id = report_jackson_sbom(ctx, input, None, None, None).await?;
     let app = caller_with(
@@ -4509,11 +4564,53 @@ async fn lightwell_report_needs_an_upstream_assessment(
     Ok(())
 }
 
-/// Verifies that a Lightwell record whose `upstream` lists no `CVE-` ID keeps the record ID in
-/// the report: there is no CVE to show, and the record ID is the key of its statements.
+/// Verifies that the vendor-pattern fallback, used where no active Lightwell evidence covers the
+/// package (here, a record without an explicit base), lists a Lightwell record's CVE only once an
+/// upstream source assesses the installed version as affected (TC-7959).
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
-async fn lightwell_report_without_upstream_cves_lists_record_id(
+async fn lightwell_fallback_report_needs_an_upstream_assessment(
+    ctx: &TrustifyContext,
+) -> Result<(), anyhow::Error> {
+    // Given a Lightwell record naming a CVE, fixed in a build the vendor pattern matches
+    let input = "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3";
+    ctx.ingest_json(report_lightwell_fix(
+        "RHLW-fallback",
+        &["CVE-2099-80679"],
+        "2.17.3",
+        "2.17.3.rhlw-00006",
+    ))
+    .await?;
+    let id = report_jackson_sbom(ctx, input, None, None, None).await?;
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(1, 1)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // When reporting with the record alone, then nothing is outstanding
+    let report = recommend_report_req(&app, &[id]).await;
+    assert_eq!(report["packages"], json!([]));
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 0);
+
+    // When an upstream source assesses the installed version, then the Lightwell row appears
+    report_upstream_affected(ctx, &["CVE-2099-80679"], &["2.17.3"]).await?;
+    let report = recommend_report_req(&app, &[id]).await;
+    assert_eq!(
+        report["packages"],
+        json!([{"purl": input, "recommended_purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.17.3.rhlw-00006", "advisory_id": "RHLW-fallback", "vulnerabilities": ["CVE-2099-80679"], "found_in": [id]}])
+    );
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    Ok(())
+}
+
+/// Verifies that a Lightwell record whose `upstream` lists no `CVE-` ID puts nothing in the
+/// report. Its statements are keyed by the record ID, which no upstream source assesses, and
+/// Lightwell is remediation-only (TC-7959), even where the vendor pattern matches its build.
+#[test_context(TrustifyContext)]
+#[test(actix_web::test)]
+async fn lightwell_report_without_upstream_cves_reports_nothing(
     ctx: &TrustifyContext,
 ) -> Result<(), anyhow::Error> {
     // Given the Lightwell record for `spring-webmvc`, with only its GHSA upstream IDs left
@@ -4552,22 +4649,11 @@ async fn lightwell_report_without_upstream_cves_lists_record_id(
     // When generating the remediation report
     let report = recommend_report_req(&app, &[sbom_id]).await;
 
-    // Then the Lightwell build is still recommended, and the row lists the record ID
-    let packages = report["packages"].as_array().unwrap();
-    assert!(!packages.is_empty());
-    for package in packages {
-        assert_eq!(package["purl"], input);
-        assert_eq!(
-            package["recommended_purl"],
-            "pkg:maven/org.springframework/spring-webmvc@5.3.18.rhlw-00010"
-        );
-        assert_eq!(package["advisory_id"], "RHLW-2026-67afc831a93ff9cc");
-        assert_eq!(
-            package["vulnerabilities"],
-            json!(["RHLW-2026-67afc831a93ff9cc"])
-        );
-    }
-    assert_eq!(report["sboms"][0]["vulnerability_count"], 1);
+    // Then nothing is outstanding: the record ID is not an upstream assessment
+    assert_eq!(report["impact_summary"]["sboms_with_recommendations"], 0);
+    assert_eq!(report["impact_summary"]["addressable_packages"], 0);
+    assert_eq!(report["packages"].as_array().unwrap().len(), 0);
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 0);
 
     Ok(())
 }

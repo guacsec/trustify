@@ -2119,6 +2119,34 @@ impl PurlService {
         let mut sbom_addressable: HashMap<Uuid, HashSet<String>> = HashMap::new();
         let mut sbom_vulns: HashMap<Uuid, HashSet<String>> = HashMap::new();
 
+        // Lightwell is remediation-only: on every path, a Lightwell record lists a vulnerability
+        // only where an upstream source assesses the installed version as affected (TC-7959).
+        // A record naming a CVE is not itself such an assessment.
+        let lightwell_inputs = winners
+            .iter()
+            .filter(|winner| {
+                statuses_by_vp
+                    .get(&winner.winner_vp_id)
+                    .into_iter()
+                    .flatten()
+                    .any(|status| {
+                        status
+                            .advisory_id
+                            .as_deref()
+                            .is_some_and(lightwell::is_record_key)
+                    })
+            })
+            .map(|winner| {
+                (
+                    winner.base_purl_id,
+                    winner.upstream_version.as_str(),
+                    Uuid::new_v5(&winner.base_purl_id, winner.upstream_version.as_bytes()),
+                )
+            })
+            .collect::<HashSet<_>>();
+        let installed_statuses =
+            Self::fetch_vulnerability_statuses(lightwell_inputs.into_iter(), connection).await?;
+
         let mut package_rows = HashMap::<ReportPackageKey, BTreeSet<String>>::new();
         let mut row_metadata_bytes = 0usize;
         for ReportTargetGroup {
@@ -2144,9 +2172,23 @@ impl PurlService {
                 &winner.upstream_version,
                 &winner.winner_version,
             );
+            let assessed = upstream_affected(
+                installed_statuses
+                    .get(&Uuid::new_v5(
+                        &winner.base_purl_id,
+                        winner.upstream_version.as_bytes(),
+                    ))
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            );
             for info in selected.into_iter().filter(|info| info.is_addressing()) {
+                let lightwell_record = info
+                    .advisory_id
+                    .as_deref()
+                    .is_some_and(lightwell::is_record_key);
                 // A Lightwell target only lists the CVEs it is the lowest fix of, under the
-                // record each fix is attributed to.
+                // record each fix is attributed to; any Lightwell record only lists what an
+                // upstream source assesses as affected.
                 let vulnerabilities = info
                     .report_vulnerability_ids()
                     .filter(|id| {
@@ -2154,6 +2196,7 @@ impl PurlService {
                             fixes.contains(&(id.to_string(), info.advisory_id.clone()))
                         })
                     })
+                    .filter(|id| !lightwell_record || assessed.contains(id))
                     .map(str::to_owned)
                     .collect::<BTreeSet<_>>();
                 if vulnerabilities.is_empty() {
