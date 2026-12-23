@@ -5,7 +5,7 @@ use git2::{BranchType, Repository};
 use indicatif::{ProgressBar, ProgressStyle};
 use reqwest::StatusCode;
 use sha2::Digest;
-use std::{env, fs::File, path::Path, path::PathBuf};
+use std::{env, fs::File, path::Path, path::PathBuf, str::from_utf8};
 use tokio::{
     fs,
     io::{self, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -43,7 +43,7 @@ impl Migration {
             }
         };
 
-        log::info!("Using migration for branch: '{branch}'");
+        tracing::info!("Using migration for branch: '{branch}'");
 
         // region and bucket
 
@@ -104,7 +104,7 @@ fn current_branch(path: impl AsRef<Path>) -> anyhow::Result<String> {
         name == "main" || name.starts_with("release/")
     }
 
-    log::info!("Discovering the current branch at {}", path.display());
+    tracing::info!("Discovering the current branch at {}", path.display());
     let repo = Repository::discover(path)?;
     let head = repo.head()?;
 
@@ -120,14 +120,14 @@ fn current_branch(path: impl AsRef<Path>) -> anyhow::Result<String> {
 
     if let Some(ref name) = branch_shorthand {
         if is_relevant(name) {
-            log::info!("Is relevant base: {name}");
+            tracing::info!("Is relevant base: {name}");
             return Ok(name.clone());
         }
 
         // GitHub merge queue branches look like: gh-readonly-queue/<base>/<id>
 
         if let Some(name) = is_merge_queue(name) {
-            log::info!("Is merge queue for base: {name}");
+            tracing::info!("Is merge queue for base: {name}");
             return Ok(name);
         }
     }
@@ -137,7 +137,7 @@ fn current_branch(path: impl AsRef<Path>) -> anyhow::Result<String> {
     let mut candidates = Vec::new();
     for branch_res in repo.branches(Some(BranchType::Local))? {
         let (branch, _branch_type) = branch_res?;
-        let Some(name) = branch.name()? else {
+        let Ok(name) = from_utf8(branch.name_bytes()?) else {
             continue;
         };
 
@@ -154,12 +154,12 @@ fn current_branch(path: impl AsRef<Path>) -> anyhow::Result<String> {
         };
 
         if commit.id() == head_commit.id() {
-            return Ok(candidate.name()?.unwrap_or("unknown").to_string());
+            return Ok(candidate.name()?.to_string());
         }
     }
 
-    if log::log_enabled!(log::Level::Info) {
-        log::info!(
+    if tracing::enabled!(tracing::Level::INFO) {
+        tracing::info!(
             "Candidate: {:?}",
             candidates
                 .iter()
@@ -189,8 +189,8 @@ fn current_branch(path: impl AsRef<Path>) -> anyhow::Result<String> {
         let t = ancestor_commit.time().seconds();
         if t > best_time {
             best_time = t;
-            best_branch = candidate.name().ok().flatten().map(String::from);
-            log::info!("New best branch: {best_branch:?}");
+            best_branch = candidate.name().ok().map(String::from);
+            tracing::info!("New best branch: {best_branch:?}");
         }
     }
 
@@ -229,7 +229,7 @@ async fn validate_checksums(
 
     for file in files {
         let file = file.as_ref();
-        log::info!("validating checksum: {file}");
+        tracing::info!("validating checksum: {file}");
 
         // open content file
 
@@ -296,19 +296,19 @@ async fn download_artifacts_raw(
     }) {
         let url = format!("{base_url}/{file}");
 
-        log::info!("downloading file: '{url}'");
+        tracing::info!("downloading file: '{url}'");
 
         let response = client.get(&url).send().await?;
 
         if ignore_missing && response.status() == StatusCode::NOT_FOUND {
-            log::info!("Ignoring missing file: {url}");
+            tracing::info!("Ignoring missing file: {url}");
             continue;
         }
 
         let response = response.error_for_status()?;
 
         let total_size = response.content_length();
-        log::info!("total size: {total_size:?}");
+        tracing::info!("total size: {total_size:?}");
 
         let pb = if let Some(size) = total_size {
             let pb = ProgressBar::new(size);
@@ -369,7 +369,7 @@ impl Dumps {
             })
             .ok_or_else(|| anyhow!("unable to determine migration dumps directory"))?;
 
-        log::info!("Using migration base: '{}'", base.display());
+        tracing::info!("Using migration base: '{}'", base.display());
 
         Ok(Self { base })
     }
@@ -404,7 +404,7 @@ impl Dumps {
 
         let base = self.base.join(r#rtype).join(&*dir);
 
-        log::debug!("base path: '{}'", base.display());
+        tracing::debug!("base path: '{}'", base.display());
 
         let client = reqwest::Client::new();
 
@@ -420,14 +420,14 @@ impl Dumps {
 
             download_artifacts_raw(&client, &base, url, digests, &missing, false).await?;
 
-            log::info!("Already existed: {}", existing.join(", "));
+            tracing::info!("Already existed: {}", existing.join(", "));
 
             //  validate checksums
 
             if digests {
                 validate_checksums(&base, files).await?;
             } else {
-                log::debug!("Skip checking digests");
+                tracing::debug!("Skip checking digests");
             }
 
             Ok(())
@@ -444,7 +444,7 @@ impl Dumps {
     ) -> anyhow::Result<R> {
         // lock
 
-        log::debug!("base path: '{}'", base.display());
+        tracing::debug!("base path: '{}'", base.display());
 
         fs::create_dir_all(base).await?;
 
@@ -454,10 +454,10 @@ impl Dumps {
             let base = base.to_owned();
             move || {
                 let lock = File::create(base.join(".lock"))?;
-                log::debug!("Waiting for lock file");
+                tracing::debug!("Waiting for lock file");
                 // the existence of the lock file means nothing, only the lock on it
                 lock.lock()?;
-                log::debug!("Lock acquired");
+                tracing::debug!("Lock acquired");
                 Ok::<_, anyhow::Error>(lock)
             }
         })
@@ -469,7 +469,7 @@ impl Dumps {
 
         // unlock
 
-        log::debug!("releasing lock");
+        tracing::debug!("releasing lock");
         lock.unlock()?;
 
         result
