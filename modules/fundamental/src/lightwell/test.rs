@@ -495,6 +495,13 @@ fn fixes_are_attributed_to_records_naming_the_cve() {
 #[case("4.1.13.Final-rhlw-00001", true)]
 #[case("1.42.47+rhlw.1", true)]
 #[case("1.5.16.RHLW-00099", true)]
+#[case("v1.5.18.rhlw-00099", true)]
+#[case("V1.5.18.rhlw-00099", true)]
+#[case("1.5.19.rhlw-18446744073709551616", true)]
+#[case("1.5.19.rhlw-1844674407370955161618446744073709551616", true)]
+#[case("vx1.5.18.rhlw-00099", false)]
+#[case("1.5.18.rhlw-00099x", false)]
+#[case("1.5.18.rhlw-٠٠٩٩", false)]
 #[case("1.5.16", false)]
 #[case("1.5.17.redhat-00001", false)]
 #[case("3.5.3.redhat-00001", false)]
@@ -514,6 +521,14 @@ fn lightwell_spelling(#[case] version: &str, #[case] spelled: bool) {
 #[case::named_unpublished(Some("1.5.16.lightwell-"), None, "1.5.16.lightwell-7", true)]
 #[case::vendor_rebuild(Some("1.5.16.rhlw-"), None, "1.5.17.redhat-00001", false)]
 #[case::release(None, None, "1.5.17", false)]
+#[case::leading_v_unpublished(None, None, "v1.5.18.rhlw-00099", true)]
+#[case::huge_revision_unpublished(None, None, "1.5.19.rhlw-18446744073709551616", true)]
+#[case::huge_revision_published(
+    None,
+    Some("1.5.19.rhlw-18446744073709551616"),
+    "1.5.19.rhlw-18446744073709551616",
+    false
+)]
 fn unpublished_build(
     #[case] naming: Option<&str>,
     #[case] active: Option<&str>,

@@ -706,11 +706,23 @@ pub(crate) async fn active_builds<C: ConnectionTrait>(
 /// a terminal numeric revision, whatever the separators (`1.5.16.rhlw-00002`,
 /// `28.2.0.jre-rhlw-00001`, `4.1.13.Final-rhlw-00001`, `1.42.47+rhlw.1`). The spelling only marks
 /// a candidate that needs publication evidence; it is never that evidence.
+///
+/// Recognition is textual, never numeric: the release may carry a leading `v` (`v1.5.18`) and
+/// the revision is any ASCII digit sequence, even one beyond `u64`, so whether a version needs
+/// publication evidence never depends on whether an integer parser can order it.
 pub(crate) fn is_lightwell_spelling(version: &str) -> bool {
-    matches!(
-        tokens(version).as_slice(),
-        [Token::Number(_), .., Token::Text(marker), Token::Number(_)] if marker == "rhlw"
-    )
+    let segments = version
+        .split(['.', '-', '_', '+'])
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>();
+    let is_digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    match segments.as_slice() {
+        [release, .., marker, revision] => {
+            let release = release.strip_prefix(['v', 'V']).unwrap_or(release);
+            is_digits(release) && marker.eq_ignore_ascii_case("rhlw") && is_digits(revision)
+        }
+        _ => false,
+    }
 }
 
 /// Whether `version` is a Lightwell build no active record publishes: spelled as one

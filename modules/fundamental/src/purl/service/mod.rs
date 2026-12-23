@@ -80,6 +80,9 @@ struct StatusInfo {
     csaf: bool,
     /// The advisory identifier that reported this status, used for report provenance.
     advisory_id: Option<String>,
+    /// Whether the advisory that reported this status is withdrawn. Withdrawn advisories stay
+    /// visible as evidence; only a direct fix needs its own advisory to be active (TC-7959).
+    withdrawn: bool,
     /// The `CVE-` upstream IDs referred to by (advisory, vulnerability), sorted and deduplicated.
     /// A distribution's record (e.g. Red Hat Lightwell) lists the CVEs it addresses only there;
     /// empty when there are none, so reports fall back to the vulnerability ID.
@@ -98,11 +101,13 @@ impl StatusInfo {
     }
 
     /// Whether this outcome is an independent advisory's explicit fix of exactly `version`: a
-    /// `fixed` status on the exact version, from an advisory that is not a Lightwell record. Being
-    /// affected, not affected, or a range merely mentioning the version is not such a fix.
+    /// `fixed` status on the exact version, from an active advisory that is not a Lightwell
+    /// record. Being affected, not affected, or a range merely mentioning the version is not such
+    /// a fix, and neither is a withdrawn advisory's statement, whatever other advisory is active.
     fn is_direct_fix_of(&self, version: &str) -> bool {
         let range = &*self.range;
         self.status() == VexStatus::Fixed
+            && !self.withdrawn
             && !self
                 .advisory_id
                 .as_deref()
@@ -1411,6 +1416,7 @@ impl PurlService {
                             range,
                             provider,
                             csaf,
+                            withdrawn: advisory.withdrawn.is_some(),
                             advisory_id: Some(advisory.identifier),
                             upstream,
                         });
