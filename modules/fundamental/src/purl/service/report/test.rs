@@ -1427,6 +1427,7 @@ fn resolve_multiple_node_identifiers() {
         provider: ProviderIdentity::default(),
         csaf: true,
         advisory_id: Some(name.into()),
+        withdrawn: false,
     });
     // When resolving the lib assessments; canonical main reference UUIDs are 9dc9c5a2... (A), 7c089e7c... (B).
     let base = Purl::from_str("pkg:maven/com.example/lib").unwrap();
@@ -1668,6 +1669,7 @@ fn expanded_evidence_metadata_budget() -> anyhow::Result<()> {
             provider: ProviderIdentity::default(),
             csaf: true,
             advisory_id: Some("SHARED-RANGE".into()),
+            withdrawn: false,
         })
         .collect::<Vec<_>>();
     // When expanding evidence identifiers/ranges into per-CVE resolution groups.

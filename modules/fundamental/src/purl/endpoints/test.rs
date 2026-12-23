@@ -4944,6 +4944,34 @@ mod lightwell_publication {
     pub const VENDOR_INPUT: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.17";
     pub const VENDOR_BUILD: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.17.redhat-00001";
     pub const UNLISTED: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00099";
+    /// Lightwell spellings no integer parser orders: a leading `v` base, and a revision beyond
+    /// `u64` (TC-7959 B7).
+    pub const V_BASE: &str = "pkg:maven/ch.qos.logback/logback-classic@v1.5.18";
+    pub const V_BUILD: &str = "pkg:maven/ch.qos.logback/logback-classic@v1.5.18.rhlw-00099";
+    pub const HUGE_BASE: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.19";
+    pub const HUGE_BUILD: &str =
+        "pkg:maven/ch.qos.logback/logback-classic@1.5.19.rhlw-18446744073709551616";
+
+    /// One SBOM with the bases and unlisted builds of the spellings no integer parser orders.
+    pub async fn ingest_odd_spellings(ctx: &TrustifyContext) -> anyhow::Result<Uuid> {
+        let result = ctx
+            .ingest_json(minimal_cdx(
+                "logback-odd-spellings",
+                "0b4d3c2a-3333-4333-8444-955566667777",
+                &[
+                    ("logback-classic", "v1.5.18", V_BASE),
+                    ("logback-classic", "v1.5.18.rhlw-00099", V_BUILD),
+                    ("logback-classic", "1.5.19", HUGE_BASE),
+                    (
+                        "logback-classic",
+                        "1.5.19.rhlw-18446744073709551616",
+                        HUGE_BUILD,
+                    ),
+                ],
+            ))
+            .await?;
+        Ok(Uuid::parse_str(result.id.trim_start_matches("urn:uuid:"))?)
+    }
 
     /// The Lightwell pattern and the ordinary Red Hat vendor pattern, both enabled.
     pub fn config() -> anyhow::Result<Config> {
@@ -5029,8 +5057,13 @@ async fn lightwell_spelled_build_needs_an_active_publication(
 
     // 1. Given only the SBOMs, no advisories
     ingest_sboms(ctx).await?;
+    ingest_odd_spellings(ctx).await?;
     // Then 1.5.16 is not offered the unlisted Lightwell-spelled build
     assert_eq!(recommended(&app, BASE).await, Vec::<String>::new());
+    // And neither is a Lightwell-spelled build whose base has a leading `v`, nor one whose
+    // revision exceeds `u64`
+    assert_eq!(recommended(&app, V_BASE).await, Vec::<String>::new());
+    assert_eq!(recommended(&app, HUGE_BASE).await, Vec::<String>::new());
     // And the ordinary vendor rebuild is still offered for 1.5.17
     assert_eq!(recommended(&app, VENDOR_INPUT).await, vendor);
 
@@ -5068,6 +5101,8 @@ async fn lightwell_spelled_build_needs_an_active_publication(
         vec!["pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00003".to_string()]
     );
     assert_eq!(recommended(&app, VENDOR_INPUT).await, vendor);
+    assert_eq!(recommended(&app, V_BASE).await, Vec::<String>::new());
+    assert_eq!(recommended(&app, HUGE_BASE).await, Vec::<String>::new());
     Ok(())
 }
 
@@ -5180,5 +5215,206 @@ async fn report_credits_an_unpublished_lightwell_spelled_build_only_by_a_direct_
         recommended(&app, VENDOR_INPUT).await,
         vec![VENDOR_BUILD.to_string()]
     );
+    Ok(())
+}
+
+/// Report rows as `(input, target, advisory, vulnerabilities)`.
+type ReportRows = BTreeSet<(String, String, String, String)>;
+/// SBOM counts as `(id, addressable packages, vulnerabilities)`.
+type ReportCounts = BTreeSet<(String, u64, u64)>;
+
+/// The rows and SBOM counts of a report response.
+fn report_rows_and_counts(report: &Value) -> (ReportRows, ReportCounts) {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+    let rows = report["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .map(|row| {
+            (
+                text(&row["purl"]),
+                text(&row["recommended_purl"]),
+                text(&row["advisory_id"]),
+                row["vulnerabilities"].to_string(),
+            )
+        })
+        .collect();
+    let counts = report["sboms"]
+        .as_array()
+        .expect("sboms")
+        .iter()
+        .map(|sbom| {
+            (
+                text(&sbom["id"]),
+                sbom["addressable_packages"].as_u64().unwrap_or_default(),
+                sbom["vulnerability_count"].as_u64().unwrap_or_default(),
+            )
+        })
+        .collect();
+    (rows, counts)
+}
+
+/// Verifies the report's unpublished-target guard recognizes the Lightwell spellings no integer
+/// parser orders (TC-7959 B7): for unlisted `1.5.19.rhlw-18446744073709551616`, a
+/// `known_not_affected` statement on the build is no direct fix and credits nothing, while an
+/// explicit `fixed` statement on the build is credited to its own advisory.
+///
+/// `v1.5.18.rhlw-00099` is admitted as a report candidate too, but the release status lookup
+/// matches no statement to that leading-`v` version (as before this fix), so it never has a row;
+/// its recognition is covered by the shared `crate::lightwell::is_unpublished_build` unit cases.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::not_affected("known_not_affected", false)]
+#[case::direct_fix("fixed", true)]
+#[test_log::test(actix_web::test)]
+async fn report_guard_recognizes_unordered_lightwell_spellings(
+    ctx: &TrustifyContext,
+    #[case] status: &str,
+    #[case] credited: bool,
+) -> anyhow::Result<()> {
+    use lightwell_publication::*;
+    let app = caller_with(ctx, config()?, PaginationCache::for_test()).await?;
+    let sbom = ingest_odd_spellings(ctx).await?;
+
+    // Given an advisory affecting both bases and stating `status` on both unlisted builds
+    ctx.ingest_json(minimal_csaf_vex(
+        "TC79-ODD-SPELLINGS",
+        "Odd spellings product",
+        &[
+            ("v-base", V_BASE),
+            ("v-build", V_BUILD),
+            ("huge-base", HUGE_BASE),
+            ("huge-build", HUGE_BUILD),
+        ],
+        &[
+            ("CVE-2099-80697", "known_affected", &[0, 2]),
+            ("CVE-2099-80697", status, &[1, 3]),
+        ],
+    ))
+    .await?;
+
+    // When asking for the report
+    let report = recommend_report_req(&app, &[sbom]).await;
+    let (rows, _) = report_rows_and_counts(&report);
+
+    // Then only the explicit fix credits the unlisted builds, under its own advisory
+    let expected = if credited {
+        BTreeSet::from([(
+            HUGE_BASE.to_string(),
+            HUGE_BUILD.to_string(),
+            "https://test.example.com/#TC79-ODD-SPELLINGS".to_string(),
+            json!(["CVE-2099-80697"]).to_string(),
+        )])
+    } else {
+        BTreeSet::new()
+    };
+    assert_eq!(rows, expected);
+
+    // And /recommend offers neither build
+    assert_eq!(recommended(&app, V_BASE).await, Vec::<String>::new());
+    assert_eq!(recommended(&app, HUGE_BASE).await, Vec::<String>::new());
+    Ok(())
+}
+
+/// Which advisories state the unlisted Logback build `1.5.16.rhlw-00099` as `fixed`.
+#[derive(Clone, Copy, Debug)]
+enum DirectFixAdvisories {
+    /// Only a withdrawn advisory, for CVE-2099-80697.
+    WithdrawnOnly,
+    /// Only the same statement in an active advisory.
+    ActiveOnly,
+    /// A withdrawn advisory for CVE-2099-80697 and an active one for CVE-2099-80698.
+    WithdrawnAndActive,
+}
+
+/// Verifies that only an active advisory can credit an unlisted Lightwell-spelled build by its
+/// direct fix (TC-7959 B8): withdrawal is checked on the very advisory receiving the credit, so
+/// a withdrawn advisory's fix credits nothing, the same fix in an active advisory is credited to
+/// it, and an active advisory for another CVE on the same target does not validate the withdrawn
+/// row; the SBOM counts reflect only the retained rows.
+#[test_context(TrustifyContext)]
+#[rstest::rstest]
+#[case::withdrawn_only(DirectFixAdvisories::WithdrawnOnly)]
+#[case::active_only(DirectFixAdvisories::ActiveOnly)]
+#[case::withdrawn_and_active(DirectFixAdvisories::WithdrawnAndActive)]
+#[test_log::test(actix_web::test)]
+async fn report_direct_fix_credit_needs_an_active_advisory(
+    ctx: &TrustifyContext,
+    #[case] advisories: DirectFixAdvisories,
+) -> anyhow::Result<()> {
+    use lightwell_publication::*;
+    let app = caller_with(ctx, config()?, PaginationCache::for_test()).await?;
+    let sboms = ingest_sboms(ctx).await?;
+    let withdrawn = |id: &str, cve: &str| {
+        let mut record = upstream_fixed_in(id, cve, "1.5.16.rhlw-00099");
+        record["withdrawn"] = json!("2026-02-01T00:00:00Z");
+        record
+    };
+
+    // Given the selected advisories fixed in the unlisted build
+    let active_id = match advisories {
+        DirectFixAdvisories::WithdrawnOnly => {
+            ctx.ingest_json(withdrawn("GHSA-tc79-withdrawn-fix", "CVE-2099-80697"))
+                .await?;
+            None
+        }
+        DirectFixAdvisories::ActiveOnly => {
+            ctx.ingest_json(upstream_fixed_in(
+                "GHSA-tc79-active-fix",
+                "CVE-2099-80697",
+                "1.5.16.rhlw-00099",
+            ))
+            .await?;
+            Some(("GHSA-tc79-active-fix", "CVE-2099-80697"))
+        }
+        DirectFixAdvisories::WithdrawnAndActive => {
+            ctx.ingest_json(withdrawn("GHSA-tc79-withdrawn-fix", "CVE-2099-80697"))
+                .await?;
+            ctx.ingest_json(upstream_fixed_in(
+                "GHSA-tc79-active-fix",
+                "CVE-2099-80698",
+                "1.5.16.rhlw-00099",
+            ))
+            .await?;
+            Some(("GHSA-tc79-active-fix", "CVE-2099-80698"))
+        }
+    };
+
+    // When asking for the report of all the SBOMs
+    let report = recommend_report_req(&app, &sboms).await;
+    let (rows, counts) = report_rows_and_counts(&report);
+
+    // Then only the active advisory's CVE is credited to the unlisted build, under that advisory
+    let inputs = [
+        BASE,
+        "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00002",
+    ];
+    let expected = active_id
+        .map(|(advisory, cve)| {
+            inputs
+                .iter()
+                .map(|input| {
+                    (
+                        input.to_string(),
+                        UNLISTED.to_string(),
+                        advisory.to_string(),
+                        json!([cve]).to_string(),
+                    )
+                })
+                .collect::<BTreeSet<_>>()
+        })
+        .unwrap_or_default();
+    assert_eq!(rows, expected);
+    // And the 1.5.16 and 1.5.16.rhlw-00002 SBOMs count only the retained row
+    let retained = u64::from(active_id.is_some());
+    let expected_counts = sboms
+        .iter()
+        .enumerate()
+        .map(|(index, id)| {
+            let count = if index < 2 { retained } else { 0 };
+            (id.to_string(), count, count)
+        })
+        .collect::<BTreeSet<_>>();
+    assert_eq!(counts, expected_counts);
     Ok(())
 }
