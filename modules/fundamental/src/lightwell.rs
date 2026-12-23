@@ -148,6 +148,22 @@ impl RecordStatusRow {
             _ => None,
         }
     }
+
+    /// The version a row publishes as fixed: any exact `fixed` row, whatever its scheme. Unlike
+    /// [`Self::fixing_build`], this establishes no base or line; it only says which exact build
+    /// the record publishes.
+    fn published_build(&self) -> Option<&str> {
+        match (
+            self.status.as_str(),
+            &self.low_version,
+            self.low_inclusive,
+            &self.high_version,
+            self.high_inclusive,
+        ) {
+            ("fixed", Some(low), Some(true), Some(high), Some(true)) if low == high => Some(low),
+            _ => None,
+        }
+    }
 }
 
 /// The distinct CVEs that each Lightwell record names in its upstream array, by advisory, sorted.
@@ -676,7 +692,7 @@ pub(crate) async fn active_builds<C: ConnectionTrait>(
     .await?;
     let mut builds = HashMap::<Uuid, BTreeSet<String>>::new();
     for row in &rows {
-        if let Some(build) = row.fixing_build() {
+        if let Some(build) = row.published_build() {
             builds
                 .entry(row.base_purl_id)
                 .or_default()
@@ -686,14 +702,31 @@ pub(crate) async fn active_builds<C: ConnectionTrait>(
     Ok(builds)
 }
 
-/// Whether `version` of a package with these `namings` ([`build_namings`]) is a Lightwell build
-/// no active record publishes (`active`, from [`active_builds`]).
+/// Whether `version` is spelled as a Lightwell build: a release followed by an `rhlw` marker and
+/// a terminal numeric revision, whatever the separators (`1.5.16.rhlw-00002`,
+/// `28.2.0.jre-rhlw-00001`, `4.1.13.Final-rhlw-00001`, `1.42.47+rhlw.1`). The spelling only marks
+/// a candidate that needs publication evidence; it is never that evidence.
+pub(crate) fn is_lightwell_spelling(version: &str) -> bool {
+    matches!(
+        tokens(version).as_slice(),
+        [Token::Number(_), .., Token::Text(marker), Token::Number(_)] if marker == "rhlw"
+    )
+}
+
+/// Whether `version` is a Lightwell build no active record publishes: spelled as one
+/// ([`is_lightwell_spelling`]) or named like a build of the package's records (`namings`, from
+/// [`build_namings`]), and not among the builds active records publish (`active`, from
+/// [`active_builds`]). `/recommend` never offers such a candidate; the report credits it only
+/// through an independent advisory's explicit fix of that exact build, never through a Lightwell
+/// record.
 pub(crate) fn is_unpublished_build(
-    namings: &BTreeSet<String>,
+    namings: Option<&BTreeSet<String>>,
     active: Option<&BTreeSet<String>>,
     version: &str,
 ) -> bool {
-    is_lightwell_build(namings, version) && !active.is_some_and(|active| active.contains(version))
+    (is_lightwell_spelling(version)
+        || namings.is_some_and(|namings| is_lightwell_build(namings, version)))
+        && !active.is_some_and(|active| active.contains(version))
 }
 
 /// The status rows of the Lightwell records of these packages matching the trusted SQL

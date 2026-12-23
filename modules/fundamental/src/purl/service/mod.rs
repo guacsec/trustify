@@ -97,6 +97,32 @@ impl StatusInfo {
         matches!(self.status(), VexStatus::Fixed | VexStatus::NotAffected)
     }
 
+    /// Whether this outcome is an independent advisory's explicit fix of exactly `version`: a
+    /// `fixed` status on the exact version, from an advisory that is not a Lightwell record. Being
+    /// affected, not affected, or a range merely mentioning the version is not such a fix.
+    fn is_direct_fix_of(&self, version: &str) -> bool {
+        let range = &*self.range;
+        self.status() == VexStatus::Fixed
+            && !self
+                .advisory_id
+                .as_deref()
+                .is_some_and(lightwell::is_record_key)
+            && range.low_inclusive == Some(true)
+            && range.high_inclusive == Some(true)
+            && range.low_version.as_deref() == Some(version)
+            && range.high_version.as_deref() == Some(version)
+    }
+
+    /// Whether this outcome can credit `target`: a target only spelled or named as a Lightwell
+    /// build that no active record publishes needs an independent advisory's explicit fix of it.
+    fn credits(&self, target: &ReportFixingTarget) -> bool {
+        if target.unpublished_lightwell_build {
+            self.is_direct_fix_of(&target.winner_version)
+        } else {
+            self.is_addressing()
+        }
+    }
+
     /// Borrow the displayed vulnerability IDs, preserving CVE-keyed records and record-ID fallback.
     fn report_vulnerability_ids(&self) -> impl Iterator<Item = &str> {
         let ids = if self.upstream.is_empty() || self.vuln_id.starts_with("CVE-") {
@@ -215,19 +241,25 @@ struct LightwellReportRows {
 
 impl LightwellReportRows {
     /// For a candidate build of an installed version: `Some(true)` for one of its Lightwell
-    /// targets, `Some(false)` for another Lightwell build of a covered package or one no active
-    /// record publishes (never a target), `None` when the release selection decides.
+    /// targets, `Some(false)` for another Lightwell build of a covered package (never a target),
+    /// `None` when the release selection decides.
     fn target(&self, base_purl_id: Uuid, installed: &str, candidate: &str) -> Option<bool> {
-        if self.namings.get(&base_purl_id).is_some_and(|namings| {
-            lightwell::is_unpublished_build(namings, self.active.get(&base_purl_id), candidate)
-        }) {
-            return Some(false);
-        }
         let namings = self.covered.get(&base_purl_id)?;
         if self.fixes(base_purl_id, installed, candidate).is_some() {
             return Some(true);
         }
         lightwell::is_lightwell_build(namings, candidate).then_some(false)
+    }
+
+    /// Whether `candidate` is spelled or named as a Lightwell build that no active record
+    /// publishes. Such a candidate still costs evaluation work, but only an independent
+    /// advisory's explicit fix of it can credit it ([`StatusInfo::credits`]).
+    fn unpublished(&self, base_purl_id: Uuid, candidate: &str) -> bool {
+        lightwell::is_unpublished_build(
+            self.namings.get(&base_purl_id),
+            self.active.get(&base_purl_id),
+            candidate,
+        )
     }
 
     /// The fixes a Lightwell target lists for an installed version, if it is one.
@@ -353,6 +385,8 @@ struct ReportFixingTarget {
     winner_vp_id: Uuid,
     winner_version: String,
     upstream_version: String,
+    /// Spelled or named as a Lightwell build no active record publishes (TC-7959).
+    unpublished_lightwell_build: bool,
 }
 
 /// A target evaluation shares the original membership of its equivalent input context.
@@ -1003,7 +1037,8 @@ impl PurlService {
             lightwell::Evidence::load(base_purls.iter().map(|bp| bp.id), connection).await?;
         let namings =
             lightwell::build_namings(base_purls.iter().map(|bp| bp.id), connection).await?;
-        let active_builds = lightwell::active_builds(namings.keys().copied(), connection).await?;
+        let active_builds =
+            lightwell::active_builds(base_purls.iter().map(|bp| bp.id), connection).await?;
         let covered_inputs = input_purls
             .iter()
             .filter_map(|ip| {
@@ -1051,19 +1086,18 @@ impl PurlService {
                 .and_then(|target| known?.iter().find(|vp| vp.version == target));
             // Other vendor builds: where active evidence covers the package, never a Lightwell
             // build it did not select; anywhere, never a Lightwell build no active record
-            // publishes (a withdrawn record's, or one no record lists).
-            let covered = evidence.covers(base.id);
-            let vendor_candidates = namings.get(&base.id).map(|namings| {
-                let active = active_builds.get(&base.id);
+            // publishes (a withdrawn record's, or one spelled as a build that no record lists,
+            // even in a package no record names).
+            let covered_namings = namings.get(&base.id).filter(|_| evidence.covers(base.id));
+            let base_namings = namings.get(&base.id);
+            let active = active_builds.get(&base.id);
+            let vendor_candidates = known.map(|known| {
                 known
-                    .into_iter()
-                    .flatten()
+                    .iter()
                     .filter(|vp| {
-                        if covered {
-                            !lightwell::is_lightwell_build(namings, &vp.version)
-                        } else {
-                            !lightwell::is_unpublished_build(namings, active, &vp.version)
-                        }
+                        !covered_namings.is_some_and(|namings| {
+                            lightwell::is_lightwell_build(namings, &vp.version)
+                        }) && !lightwell::is_unpublished_build(base_namings, active, &vp.version)
                     })
                     .cloned()
                     .collect::<Vec<_>>()
@@ -2050,6 +2084,8 @@ impl PurlService {
                     winner_vp_id: winner_vp.id,
                     winner_version: winner_vp.version.clone(),
                     upstream_version: version.clone(),
+                    unpublished_lightwell_build: lightwell_rows
+                        .unpublished(*base_id, &winner_vp.version),
                 });
             }
         }
@@ -2112,9 +2148,14 @@ impl PurlService {
                         .get(&(row.base_purl_id, row.version.as_str()))
                         .into_iter()
                         .flatten()
-                        .filter_map(|index| statuses_by_vp.get(&winners[*index].winner_vp_id))
-                        .flatten()
-                        .any(StatusInfo::is_addressing)
+                        .any(|index| {
+                            let winner = &winners[*index];
+                            statuses_by_vp
+                                .get(&winner.winner_vp_id)
+                                .into_iter()
+                                .flatten()
+                                .any(|info| info.credits(winner))
+                        })
             })
             .collect::<Vec<_>>();
         // Only supplier/product inputs are recovered here; target-driven advisory recovery and
@@ -2200,7 +2241,7 @@ impl PurlService {
                     .map(Vec::as_slice)
                     .unwrap_or_default(),
             );
-            for info in selected.into_iter().filter(|info| info.is_addressing()) {
+            for info in selected.into_iter().filter(|info| info.credits(winner)) {
                 let lightwell_record = info
                     .advisory_id
                     .as_deref()
@@ -2352,7 +2393,8 @@ impl PurlService {
             .collect::<Vec<_>>();
         let all_namings =
             lightwell::build_namings(base_purls.iter().map(|bp| bp.id), connection).await?;
-        let active = lightwell::active_builds(all_namings.keys().copied(), connection).await?;
+        let active =
+            lightwell::active_builds(base_purls.iter().map(|bp| bp.id), connection).await?;
         if covered.is_empty() {
             return Ok(LightwellReportRows {
                 namings: all_namings,
