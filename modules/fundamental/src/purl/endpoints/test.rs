@@ -4858,3 +4858,78 @@ async fn list_purls_filtered_by_crypto(ctx: &TrustifyContext) -> Result<(), anyh
 
     Ok(())
 }
+
+/// Verifies that a withdrawn Lightwell record recommends nothing, in either endpoint, even when
+/// an upstream assessment makes the installed version affected by the CVE it names: in
+/// `lightwell_withdrawn_logback`, `1.5.16.rhlw-00002` is the build of the withdrawn
+/// `RHLW-2026-96d3ee80fb77c7d0` only, so no active evidence covers `logback-classic`, and the
+/// ordinary vendor-pattern selection must not offer that build, nor an unlisted
+/// `1.5.16.rhlw-00099` no record publishes.
+#[test_context(TrustifyContext)]
+#[test_log::test(actix_web::test)]
+async fn withdrawn_lightwell_build_is_never_recommended(
+    ctx: &TrustifyContext,
+) -> anyhow::Result<()> {
+    const INSTALLED: &str = "pkg:maven/ch.qos.logback/logback-classic@1.5.16";
+    // Given the withdrawn record, its upstream records, and SBOMs with the base and the build
+    let mut sboms = vec![];
+    for doc in [
+        "advisories/RHLW-2026-96d3ee80fb77c7d0.json",
+        "advisories/CVE-2026-10532.cve.json",
+        "advisories/GHSA-jhq6-gfmj-v8fx.json",
+        "sbom_1_5_16.cdx.json",
+        "sbom_1_5_16_rhlw_00002.cdx.json",
+    ] {
+        let result = ctx
+            .ingest_document(&format!("scenarios/lightwell_withdrawn_logback/{doc}"))
+            .await?;
+        if doc.starts_with("sbom") {
+            sboms.push(Uuid::parse_str(result.id.trim_start_matches("urn:uuid:"))?);
+        }
+    }
+    let app = caller_with(
+        ctx,
+        report_lightwell_config(100, 100)?,
+        PaginationCache::for_test(),
+    )
+    .await?;
+
+    // Then the withdrawn build is not recommended
+    let none = json!({ INSTALLED: [] });
+    assert_eq!(recommend(&app, &[INSTALLED]).await["recommendations"], none);
+
+    // Nor once an upstream assessment makes 1.5.16 affected by the CVE the record names
+    ctx.ingest_json(json!({
+        "id": "GHSA-upstream-CVE-2026-10532",
+        "modified": "2026-01-01T00:00:00Z",
+        "aliases": ["CVE-2026-10532"],
+        "affected": [{
+            "package": {"ecosystem": "Maven", "name": "ch.qos.logback:logback-classic"},
+            "versions": ["1.5.16"],
+        }],
+    }))
+    .await?;
+    assert_eq!(recommend(&app, &[INSTALLED]).await["recommendations"], none);
+    assert_eq!(
+        recommend_report_req(&app, &sboms).await["packages"],
+        json!([])
+    );
+
+    // Nor a build spelled like one of the record's that no record publishes
+    ctx.ingest_json(minimal_cdx(
+        "unlisted",
+        "0b4d3c2a-1111-4222-8333-944455556666",
+        &[(
+            "logback-classic",
+            "1.5.16.rhlw-00099",
+            "pkg:maven/ch.qos.logback/logback-classic@1.5.16.rhlw-00099",
+        )],
+    ))
+    .await?;
+    assert_eq!(recommend(&app, &[INSTALLED]).await["recommendations"], none);
+    assert_eq!(
+        recommend_report_req(&app, &sboms).await["packages"],
+        json!([])
+    );
+    Ok(())
+}
