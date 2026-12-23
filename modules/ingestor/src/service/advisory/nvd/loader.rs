@@ -7,7 +7,7 @@ use crate::{
         },
         cpe::CpeCreator,
         cpe_status_creator::{CpeStatusCreator, CpeStatusEntry},
-        cvss::{ScoreCreator, ScoreInformation, best_base_score},
+        cvss::{ScoreCreator, ScoreInformation},
         vulnerability::{VulnerabilityInformation, creator::VulnerabilityCreator},
     },
     model::IngestResult,
@@ -72,7 +72,6 @@ impl<'g> NvdLoader<'g> {
 
         // CVSS scores (parsed from the canonical vector strings).
         let scores = extract_scores(&id, &cve.metrics);
-        let base_score = best_base_score(&scores);
 
         let advisory_info = AdvisoryInformation {
             id: id.clone(),
@@ -114,7 +113,6 @@ impl<'g> NvdLoader<'g> {
                 modified,
                 withdrawn: None,
                 cwes: cwes.clone(),
-                base_score,
             },
         );
         vuln_creator.create(tx).await?;

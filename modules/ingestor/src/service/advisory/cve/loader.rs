@@ -7,7 +7,7 @@ use crate::{
         },
         cpe::CpeCreator,
         cpe_status_creator::{CpeStatusCreator, CpeStatusEntry},
-        cvss::{ScoreCreator, best_base_score},
+        cvss::ScoreCreator,
         purl::{
             self,
             status_creator::{PurlStatusCreator, PurlStatusEntry},
@@ -67,12 +67,10 @@ impl<'g> CveLoader<'g> {
             descriptions,
             assigned,
             affected,
-            mut information,
+            information,
         } = Self::extract_vuln_info(&cve);
 
-        // Extract scores once, derive base_score from the same data
         let scores = extract_scores(&cve);
-        information.base_score = best_base_score(&scores);
 
         let cwes = information.cwes.clone();
         let release_date = information.published;
@@ -398,7 +396,6 @@ impl<'g> CveLoader<'g> {
                 modified,
                 withdrawn,
                 cwes: cwe,
-                base_score: None,
             },
         }
     }
