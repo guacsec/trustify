@@ -4461,12 +4461,15 @@ async fn recommend_report_custom_vendor_forms_use_lexical_fallback(
     Ok(())
 }
 
-/// Verifies that the remediation report lists the CVEs a Lightwell build fixes. Lightwell records
-/// state them only in `upstream`, since Lightwell retired its `x_RHLW-…` records with the CVEs in
-/// `aliases` (LWLP-5093).
+/// Verifies that a Lightwell record alone puts nothing in the remediation report. Lightwell is
+/// remediation-only: the CVEs in a record's `upstream` are outstanding only where an upstream
+/// source assesses the installed version as affected, and here none does (TC-7959, the merged
+/// Lightwell acceptance contract of PR #3030, `lightwell_withdrawn_logback`).
 #[test_context(TrustifyContext)]
 #[test(actix_web::test)]
-async fn lightwell_report_lists_upstream_cves(ctx: &TrustifyContext) -> Result<(), anyhow::Error> {
+async fn lightwell_report_needs_an_upstream_assessment(
+    ctx: &TrustifyContext,
+) -> Result<(), anyhow::Error> {
     // Given the Lightwell record for `spring-webmvc`, fixed in `5.3.18.rhlw-00010` (a public
     // advisory from https://github.com/project-lightwell/lightwell-osv)
     ctx.ingest_document("osv/RHLW-2026-67afc831a93ff9cc.json")
@@ -4496,38 +4499,12 @@ async fn lightwell_report_lists_upstream_cves(ctx: &TrustifyContext) -> Result<(
     let report = recommend_report_req(&app, &[sbom_id]).await;
     tracing::info!("{report:#?}");
 
-    // Then the Lightwell build is recommended for the upstream build
-    let packages = report["packages"].as_array().unwrap();
-    assert!(!packages.is_empty());
-    for package in packages {
-        assert_eq!(package["purl"], input);
-        assert_eq!(
-            package["recommended_purl"],
-            "pkg:maven/org.springframework/spring-webmvc@5.3.18.rhlw-00010"
-        );
-        // And the row names the Lightwell record, not an upstream CVE
-        assert_eq!(package["advisory_id"], "RHLW-2026-67afc831a93ff9cc");
-    }
-    // And it fixes the CVEs of the record's `upstream` (the order is not part of the contract)
-    let vulnerabilities = packages
-        .iter()
-        .flat_map(|package| package["vulnerabilities"].as_array().unwrap())
-        .filter_map(Value::as_str)
-        .collect::<BTreeSet<_>>();
-    assert_eq!(
-        vulnerabilities,
-        BTreeSet::from([
-            "CVE-2023-20860",
-            "CVE-2024-38816",
-            "CVE-2024-38819",
-            "CVE-2024-38828",
-            "CVE-2025-41242",
-            "CVE-2026-22735",
-            "CVE-2026-22737",
-            "CVE-2026-22741",
-            "CVE-2026-22745",
-        ])
-    );
+    // Then nothing is outstanding: no upstream source assesses the upstream build as affected
+    assert_eq!(report["impact_summary"]["sboms_with_recommendations"], 0);
+    assert_eq!(report["impact_summary"]["addressable_packages"], 0);
+    assert_eq!(report["packages"].as_array().unwrap().len(), 0);
+    assert_eq!(report["sboms"][0]["addressable_packages"], 0);
+    assert_eq!(report["sboms"][0]["vulnerability_count"], 0);
 
     Ok(())
 }
