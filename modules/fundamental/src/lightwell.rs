@@ -646,15 +646,72 @@ pub(crate) async fn build_namings<C: ConnectionTrait>(
     base_purl_ids: impl IntoIterator<Item = Uuid>,
     db: &C,
 ) -> Result<HashMap<Uuid, BTreeSet<String>>, DbErr> {
+    let rows = record_rows(base_purl_ids, "true", db).await?;
+    let mut namings = HashMap::<Uuid, BTreeSet<String>>::new();
+    for row in &rows {
+        if let Some((prefix, _)) = row.fixing_build().and_then(naming) {
+            namings
+                .entry(row.base_purl_id)
+                .or_default()
+                .insert(prefix.to_string());
+        }
+    }
+    Ok(namings)
+}
+
+/// The builds that active (neither deprecated nor withdrawn) Lightwell records of these packages
+/// publish, by package, whether or not the records establish a base. A Lightwell build
+/// ([`is_lightwell_build`]) no active record publishes, such as a withdrawn record's or one no
+/// record lists, is never recommended, not even by the ordinary vendor-pattern selection.
+#[instrument(skip_all, err(level = tracing::Level::INFO))]
+pub(crate) async fn active_builds<C: ConnectionTrait>(
+    base_purl_ids: impl IntoIterator<Item = Uuid>,
+    db: &C,
+) -> Result<HashMap<Uuid, BTreeSet<String>>, DbErr> {
+    let rows = record_rows(
+        base_purl_ids,
+        "NOT a.deprecated AND a.withdrawn IS NULL",
+        db,
+    )
+    .await?;
+    let mut builds = HashMap::<Uuid, BTreeSet<String>>::new();
+    for row in &rows {
+        if let Some(build) = row.fixing_build() {
+            builds
+                .entry(row.base_purl_id)
+                .or_default()
+                .insert(build.to_string());
+        }
+    }
+    Ok(builds)
+}
+
+/// Whether `version` of a package with these `namings` ([`build_namings`]) is a Lightwell build
+/// no active record publishes (`active`, from [`active_builds`]).
+pub(crate) fn is_unpublished_build(
+    namings: &BTreeSet<String>,
+    active: Option<&BTreeSet<String>>,
+    version: &str,
+) -> bool {
+    is_lightwell_build(namings, version) && !active.is_some_and(|active| active.contains(version))
+}
+
+/// The status rows of the Lightwell records of these packages matching the trusted SQL
+/// `condition` over the record `a`.
+async fn record_rows<C: ConnectionTrait>(
+    base_purl_ids: impl IntoIterator<Item = Uuid>,
+    condition: &str,
+    db: &C,
+) -> Result<Vec<RecordStatusRow>, DbErr> {
     let base_purl_ids = base_purl_ids
         .into_iter()
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
     if base_purl_ids.is_empty() {
-        return Ok(HashMap::new());
+        return Ok(vec![]);
     }
-    let rows = RecordStatusRow::find_by_statement(Statement::from_sql_and_values(
+    RecordStatusRow::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
         format!(
             r#"
@@ -674,23 +731,13 @@ pub(crate) async fn build_namings<C: ConnectionTrait>(
             WHERE ps.vulnerability_id = a.identifier
               AND a.identifier LIKE '{RECORD_PREFIX}%'
               AND ps.base_purl_id = ANY($1::uuid[])
+              AND ({condition})
             "#
         ),
         [base_purl_ids.into()],
     ))
     .all(db)
-    .await?;
-
-    let mut namings = HashMap::<Uuid, BTreeSet<String>>::new();
-    for row in &rows {
-        if let Some((prefix, _)) = row.fixing_build().and_then(naming) {
-            namings
-                .entry(row.base_purl_id)
-                .or_default()
-                .insert(prefix.to_string());
-        }
-    }
-    Ok(namings)
+    .await
 }
 
 /// Whether `version` is spelled as a Lightwell build of a package with these `namings`

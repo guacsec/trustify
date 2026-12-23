@@ -204,6 +204,10 @@ type ReportFixes = HashSet<(String, Option<String>)>;
 struct LightwellReportRows {
     /// The covered packages, with the naming prefixes of their Lightwell builds.
     covered: HashMap<Uuid, BTreeSet<String>>,
+    /// The packages any Lightwell record names, with the naming prefixes of their builds.
+    namings: HashMap<Uuid, BTreeSet<String>>,
+    /// By package, the builds active records publish ([`lightwell::active_builds`]).
+    active: HashMap<Uuid, BTreeSet<String>>,
     /// By `(package, installed version)`: each lowest eligible fixing build, with the
     /// `(CVE, record identifier)` fixes it is the lowest of.
     targets: HashMap<(Uuid, String), HashMap<String, ReportFixes>>,
@@ -211,9 +215,14 @@ struct LightwellReportRows {
 
 impl LightwellReportRows {
     /// For a candidate build of an installed version: `Some(true)` for one of its Lightwell
-    /// targets, `Some(false)` for another Lightwell build of a covered package (never a target),
-    /// `None` when the release selection decides.
+    /// targets, `Some(false)` for another Lightwell build of a covered package or one no active
+    /// record publishes (never a target), `None` when the release selection decides.
     fn target(&self, base_purl_id: Uuid, installed: &str, candidate: &str) -> Option<bool> {
+        if self.namings.get(&base_purl_id).is_some_and(|namings| {
+            lightwell::is_unpublished_build(namings, self.active.get(&base_purl_id), candidate)
+        }) {
+            return Some(false);
+        }
         let namings = self.covered.get(&base_purl_id)?;
         if self.fixes(base_purl_id, installed, candidate).is_some() {
             return Some(true);
@@ -988,11 +997,13 @@ impl PurlService {
         // In a package active Lightwell evidence covers, only that evidence recommends a
         // Lightwell build (any version spelled like a build of one of the package's records,
         // including withdrawn ones), and only when a configured pattern matches it. Other vendor
-        // builds, and packages the evidence does not cover, keep the pattern-based selection.
+        // builds, and packages the evidence does not cover, keep the pattern-based selection,
+        // which never offers a Lightwell build no active record publishes.
         let evidence =
             lightwell::Evidence::load(base_purls.iter().map(|bp| bp.id), connection).await?;
         let namings =
             lightwell::build_namings(base_purls.iter().map(|bp| bp.id), connection).await?;
+        let active_builds = lightwell::active_builds(namings.keys().copied(), connection).await?;
         let covered_inputs = input_purls
             .iter()
             .filter_map(|ip| {
@@ -1039,13 +1050,21 @@ impl PurlService {
                 })
                 .and_then(|target| known?.iter().find(|vp| vp.version == target));
             // Other vendor builds: where active evidence covers the package, never a Lightwell
-            // build it did not select.
-            let covered_namings = namings.get(&base.id).filter(|_| evidence.covers(base.id));
-            let vendor_candidates = covered_namings.map(|namings| {
+            // build it did not select; anywhere, never a Lightwell build no active record
+            // publishes (a withdrawn record's, or one no record lists).
+            let covered = evidence.covers(base.id);
+            let vendor_candidates = namings.get(&base.id).map(|namings| {
+                let active = active_builds.get(&base.id);
                 known
                     .into_iter()
                     .flatten()
-                    .filter(|vp| !lightwell::is_lightwell_build(namings, &vp.version))
+                    .filter(|vp| {
+                        if covered {
+                            !lightwell::is_lightwell_build(namings, &vp.version)
+                        } else {
+                            !lightwell::is_unpublished_build(namings, active, &vp.version)
+                        }
+                    })
                     .cloned()
                     .collect::<Vec<_>>()
             });
@@ -2331,8 +2350,15 @@ impl PurlService {
             .map(|bp| bp.id)
             .filter(|base| evidence.covers(*base))
             .collect::<Vec<_>>();
+        let all_namings =
+            lightwell::build_namings(base_purls.iter().map(|bp| bp.id), connection).await?;
+        let active = lightwell::active_builds(all_namings.keys().copied(), connection).await?;
         if covered.is_empty() {
-            return Ok(LightwellReportRows::default());
+            return Ok(LightwellReportRows {
+                namings: all_namings,
+                active,
+                ..Default::default()
+            });
         }
         let mut namings = lightwell::build_namings(covered.iter().copied(), connection).await?;
         add_lightwell_builds(&evidence, covered.iter().copied(), versioned_by_base);
@@ -2412,6 +2438,8 @@ impl PurlService {
                 .into_iter()
                 .map(|base| (base, namings.remove(&base).unwrap_or_default()))
                 .collect(),
+            namings: all_namings,
+            active,
             targets,
         })
     }
