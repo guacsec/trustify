@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797934191703,
+  "lastUpdate": 1798039459706,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27514,6 +27514,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 8,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "00hf11@gmail.com",
+            "name": "Helio Frota",
+            "username": "helio-frota"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": true,
+          "id": "3562c11a22740795f6bfef45f6b7bcc48d40a2a8",
+          "message": "ci: checking if maximize-build-space is really needed",
+          "timestamp": "2026-12-23T13:55:14Z",
+          "tree_id": "60df7dcc35770aae139a051860038d1b705395f2",
+          "url": "https://github.com/guacsec/trustify/commit/3562c11a22740795f6bfef45f6b7bcc48d40a2a8"
+        },
+        "date": 1798039455702,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 9,
             "unit": "s"
           }
         ]
