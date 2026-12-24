@@ -4,12 +4,9 @@
 
 use crate::graph::{advisory::version::VersionInfo, cpe::CpeCreator};
 use sea_orm::{ActiveEnum, ActiveValue::Set, ConnectionTrait, DbErr, EntityTrait};
-use sea_query::OnConflict;
 use std::collections::BTreeMap;
 use trustify_common::{cpe::Cpe, db::chunk::EntityChunkedIter};
-use trustify_entity::{
-    advisory_vulnerability_cpe, correlation_evidence::AssertionStatus, version_range,
-};
+use trustify_entity::{advisory_vulnerability_cpe, correlation_evidence::AssertionStatus};
 use uuid::Uuid;
 
 /// Namespace of the IDs of `advisory_vulnerability_cpe` rows.
@@ -119,11 +116,7 @@ impl CpeAssertionCreator {
         cpes.create(db).await?;
 
         for batch in version_ranges.into_values().chunked() {
-            version_range::Entity::insert_many(batch)
-                .on_conflict(OnConflict::new().do_nothing().to_owned())
-                .try_insert()
-                .exec_without_returning(db)
-                .await?;
+            crate::graph::version_keys::insert_ranges(batch, db).await?;
         }
 
         for batch in rows.into_iter().chunked() {

@@ -58,6 +58,7 @@ impl RangeRule for AnyVersion {
         let unbounded = || -> SimpleExpr { Expr::cust("NULL") };
 
         Candidates {
+            boundary: None,
             // the exact, empty version, by an enabled publisher
             condition: Expr::expr(low())
                 .eq("")

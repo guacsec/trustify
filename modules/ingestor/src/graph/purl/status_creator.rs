@@ -1,13 +1,14 @@
+use super::ordered_range::insert_ordered_ranges;
 use crate::graph::{
     advisory::{purl_status::PurlStatus, version::VersionInfo},
     error::Error,
 };
-use sea_orm::{ActiveValue::Set, ConnectionTrait, EntityTrait, QueryFilter};
+use sea_orm::{ActiveValue::Set, ConnectionTrait, EntityTrait, QueryFilter, TryInsertResult};
 use sea_query::{Expr, ExprTrait, OnConflict, PgFunc};
 use std::collections::{BTreeMap, BTreeSet};
 use tracing::instrument;
 use trustify_common::{cpe::Cpe, db::chunk::EntityChunkedIter, purl::Purl};
-use trustify_entity::{purl_status, remediation_purl_status, status, version_range};
+use trustify_entity::{purl_status, remediation_purl_status, status};
 use uuid::Uuid;
 
 /// Input data for creating a PURL status entry
@@ -153,20 +154,19 @@ impl PurlStatusCreator {
 
         // 3. Batch insert version ranges
         for batch in version_ranges.into_values().chunked() {
-            version_range::Entity::insert_many(batch)
-                .on_conflict(OnConflict::new().do_nothing().to_owned())
-                .try_insert()
-                .exec_without_returning(connection)
-                .await?;
+            crate::graph::version_keys::insert_ranges(batch, connection).await?;
         }
 
         // 4. Batch insert purl_statuses
         for batch in purl_statuses.into_values().chunked() {
-            purl_status::Entity::insert_many(batch)
+            if let TryInsertResult::Inserted(ids) = purl_status::Entity::insert_many(batch)
                 .on_conflict(OnConflict::new().do_nothing().to_owned())
                 .try_insert()
-                .exec_without_returning(connection)
-                .await?;
+                .exec_with_returning_keys(connection)
+                .await?
+            {
+                insert_ordered_ranges(ids, connection).await?;
+            }
         }
 
         // 5. Link them to their remediations

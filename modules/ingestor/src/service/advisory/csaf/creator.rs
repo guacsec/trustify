@@ -33,7 +33,6 @@ use sea_orm::{
     ActiveEnum, ActiveValue::Set, ConnectionTrait, DbBackend, DbErr, EntityTrait, Statement,
     TryIntoModel,
 };
-use sea_query::OnConflict;
 use std::collections::{BTreeMap, HashMap, HashSet, btree_map::Entry};
 use tracing::instrument;
 use trustify_common::{
@@ -52,7 +51,7 @@ use trustify_entity::{
     remediation::{self, RemediationCategory},
     remediation_cpe_assertion, remediation_hash_assertion,
     remediation_product_identifier_assertion, remediation_product_status, remediation_purl_status,
-    version_range,
+    version_key::redhat_maven_build,
     version_scheme::{PurlType, VersionScheme},
 };
 use uuid::Uuid;
@@ -98,6 +97,7 @@ pub struct StatusCreator<'a> {
     cache: ResolveProductIdCache<'a>,
     advisory_id: Uuid,
     vulnerability_id: String,
+    redhat_publisher: bool,
     entries: HashSet<PurlStatus>,
     products: HashSet<ProductStatus>,
     product_id_to_product: HashMap<String, ProductStatus>,
@@ -116,6 +116,13 @@ impl<'a> StatusCreator<'a> {
             cache,
             advisory_id,
             vulnerability_id: vulnerability_identifier,
+            redhat_publisher: csaf
+                .document
+                .publisher
+                .namespace
+                .as_str()
+                .trim_end_matches('/')
+                == "https://www.redhat.com",
             entries: HashSet::new(),
             products: HashSet::new(),
             product_id_to_product: HashMap::new(),
@@ -542,18 +549,49 @@ impl<'a> StatusCreator<'a> {
                 &product.purls[..]
             };
             for purl in purls {
-                if !product.vers_specs.is_empty() {
-                    for vers_info in &product.vers_specs {
+                let purl_vers = if purl.ty == "maven" && product.vers_specs.is_empty() {
+                    purl.qualifiers
+                        .get("vers")
+                        .filter(|vers| vers.starts_with("vers:rpm/"))
+                } else {
+                    None
+                };
+                let parsed;
+                let specs = if let Some(vers) = purl_vers {
+                    match parse_range(vers) {
+                        Ok(infos) => {
+                            parsed = infos;
+                            parsed.as_slice()
+                        }
+                        Err(err) => {
+                            tracing::debug!(%purl, %err, "Skipping Maven PURL with invalid RPM range");
+                            continue;
+                        }
+                    }
+                } else {
+                    product.vers_specs.as_slice()
+                };
+                if !specs.is_empty() || purl_vers.is_some() {
+                    for info in specs {
                         self.create_purl_status(
                             &product,
                             purl,
-                            vers_info.scheme,
-                            vers_info.spec.clone(),
+                            info.scheme,
+                            info.spec.clone(),
                             status_id,
                         );
                     }
                 } else {
                     let (scheme, spec) = match &purl.version {
+                        // Red Hat middleware version labels follow the RPM convention, including
+                        // concrete Maven PURLs without an explicit vers:rpm declaration.
+                        Some(version)
+                            if self.redhat_publisher
+                                && purl.ty == "maven"
+                                && redhat_maven_build(version).is_some() =>
+                        {
+                            (VersionScheme::Rpm, VersionSpec::Exact(version.clone()))
+                        }
                         Some(_) => (
                             purl.ty
                                 .parse::<PurlType>()
@@ -628,10 +666,7 @@ impl<'a> StatusCreator<'a> {
         }
 
         for batch in version_ranges.chunked() {
-            version_range::Entity::insert_many(batch)
-                .on_conflict_do_nothing()
-                .exec(connection)
-                .await?;
+            crate::graph::version_keys::insert_ranges(batch, connection).await?;
         }
 
         insert_purl_statuses(package_statuses, connection).await?;
@@ -717,11 +752,7 @@ impl<'a> StatusCreator<'a> {
             pid_models.sort_by_key(|model| *model.id.as_ref());
 
             for batch in version_ranges.into_values().chunked() {
-                version_range::Entity::insert_many(batch)
-                    .on_conflict(OnConflict::new().do_nothing().to_owned())
-                    .try_insert()
-                    .exec_without_returning(connection)
-                    .await?;
+                crate::graph::version_keys::insert_ranges(batch, connection).await?;
             }
 
             for batch in pid_models.chunked() {
@@ -958,8 +989,8 @@ async fn insert_purl_statuses(
         );
     }
 
-    connection
-        .execute_raw(Statement::from_sql_and_values(
+    let inserted = connection
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             r#"
 INSERT INTO purl_status (
@@ -978,6 +1009,7 @@ FROM unnest(
     version_range_id, context_cpe_id, assertion_context_id, is_default, source_provider
 )
 ON CONFLICT (id) DO NOTHING
+RETURNING id
 "#,
             [
                 ids.into(),
@@ -994,6 +1026,11 @@ ON CONFLICT (id) DO NOTHING
             ],
         ))
         .await?;
+    let ids = inserted
+        .iter()
+        .map(|row| row.try_get("", "id"))
+        .collect::<Result<Vec<_>, _>>()?;
+    crate::graph::purl::ordered_range::insert_ordered_ranges(ids, connection).await?;
     Ok(())
 }
 

@@ -26,9 +26,9 @@ use sea_orm::{
     prelude::Uuid,
 };
 use sea_query::{
-    Alias, Asterisk, ColumnType, Expr, ExprTrait, Func, IntoIden, IntoValueTuple,
+    Alias, ColumnType, Expr, ExprTrait, IntoIden, IntoValueTuple,
     JoinType::{self, InnerJoin},
-    Order, SimpleExpr, TableRef, UnionType, ValueTuple,
+    Order, TableRef, UnionType, ValueTuple,
     extension::postgres::PgExpr,
 };
 use tracing::{Instrument, info_span, instrument};
@@ -38,7 +38,6 @@ use trustify_api::correlation::{
 };
 use trustify_common::{
     db::{
-        VersionMatches,
         chunk::chunked_with,
         limiter::{LimitedResult, LimiterTrait},
         pagination_cache::PaginationCache,
@@ -1136,7 +1135,7 @@ impl PurlService {
                 Expr::col((purl_status::Entity, Alias::new("stated_id"))),
                 "stated_id",
             )
-            .column_as(winner_versioned_purl_id, "winner_versioned_purl_id")
+            .column_as(winner_versioned_purl_id.clone(), "winner_versioned_purl_id")
             .join(JoinType::LeftJoin, purl_status::effective_version_range())
             // The VALUES join alone does not push the package restriction into both UNION
             // branches. An explicit filter lets PostgreSQL use their base-PURL indexes rather
@@ -1151,10 +1150,9 @@ impl PurlService {
                 TableRef::ValuesList(winner_rows, winners_table.into_iden()),
                 winner_base_purl_id.equals((purl_status::Entity, purl_status::Column::BasePurlId)),
             )
-            .and_where(SimpleExpr::FunctionCall(
-                Func::cust(VersionMatches)
-                    .arg(winner_version)
-                    .arg(Expr::col((version_range::Entity, Asterisk))),
+            .and_where(purl_status::matches_effective_version(
+                winner_versioned_purl_id,
+                winner_version,
             ));
         query
     }

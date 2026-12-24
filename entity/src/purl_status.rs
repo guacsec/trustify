@@ -200,6 +200,37 @@ pub fn effective_version_range() -> RelationDef {
     })
 }
 
+/// Check a persisted version against an effective PURL assertion by its projected keys.
+/// The two effective views must be joined under their usual table aliases. The legacy branch
+/// covers old and unsupported projections during the data migration.
+pub fn matches_effective_version(
+    version_id: sea_orm::sea_query::SimpleExpr,
+    raw_version: sea_orm::sea_query::SimpleExpr,
+) -> sea_orm::sea_query::SimpleExpr {
+    Expr::cust_with_exprs(
+        r#"coalesce(
+            (SELECT CASE
+                WHEN version_range.derived THEN CASE
+                    WHEN observed.order_key IS NOT NULL AND projected.boundary_key IS NOT NULL
+                         AND (projected.maven_domain = observed.maven_domain
+                              OR projected.maven_domain = 1 OR observed.maven_domain = 1)
+                    THEN observed.order_key COLLATE "C" < projected.boundary_key END
+                WHEN projected.affected_range IS NOT NULL AND observed.order_key IS NOT NULL
+                     AND (projected.maven_domain = observed.maven_domain
+                          OR projected.maven_domain = 1 OR observed.maven_domain = 1)
+                THEN projected.affected_range @> observed.order_key
+                WHEN projected.exact_version = $2 THEN true
+            END
+            FROM purl_ordered_range projected
+            LEFT JOIN versioned_purl_key observed ON observed.versioned_purl_id = $1
+                AND observed.scheme = projected.scheme
+            WHERE projected.purl_status_id = purl_status.stated_id),
+            version_matches($2, version_range.*)
+        )"#,
+        [version_id, raw_version],
+    )
+}
+
 /// Read a table from a view, aliased as the table.
 fn read_from_view(table: TableRef, view: &'static str) -> TableRef {
     match table {

@@ -65,11 +65,13 @@ impl PurlCreator {
         // insert all package versions
 
         for batch in versions.into_values().chunked() {
+            let ids = batch.iter().map(|version| *version.id.as_ref()).collect();
             versioned_purl::Entity::insert_many(batch)
                 .on_conflict(OnConflict::new().do_nothing().to_owned())
                 .try_insert()
                 .exec_without_returning(db)
                 .await?;
+            super::observed_keys::project(ids, db).await?;
         }
 
         // insert all qualified packages
