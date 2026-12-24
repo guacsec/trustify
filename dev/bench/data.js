@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798039459706,
+  "lastUpdate": 1798123540439,
   "repoUrl": "https://github.com/guacsec/trustify",
   "entries": {
     "Benchmark": [
@@ -27543,6 +27543,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "Ingest DS3",
             "value": 9,
+            "unit": "s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "49699333+dependabot[bot]@users.noreply.github.com",
+            "name": "dependabot[bot]",
+            "username": "dependabot[bot]"
+          },
+          "committer": {
+            "email": "gilles@redhat.com",
+            "name": "Gilles Dubreuil",
+            "username": "gildub"
+          },
+          "distinct": true,
+          "id": "4a12342c81e3eb7f44358e0f05765e497bbdeba1",
+          "message": "build(deps): bump the rust-dependencies group with 4 updates\n\nBumps the rust-dependencies group with 4 updates: [actix-web-httpauth](https://github.com/actix/actix-extras), [actix-ws](https://github.com/actix/actix-extras), [lzma-rust2](https://github.com/hasenbanck/lzma-rust2) and [quick-xml](https://github.com/tafia/quick-xml).\n\n\nUpdates `actix-web-httpauth` from 0.8.3 to 0.9.0\n- [Release notes](https://github.com/actix/actix-extras/releases)\n- [Commits](https://github.com/actix/actix-extras/compare/httpauth-v0.8.3...actix-web-httpauth-v0.9.0)\n\nUpdates `actix-ws` from 0.4.1 to 0.5.0\n- [Release notes](https://github.com/actix/actix-extras/releases)\n- [Commits](https://github.com/actix/actix-extras/compare/actix-ws-v0.4.1...actix-ws-v0.5.0)\n\nUpdates `lzma-rust2` from 0.26.1 to 0.27.0\n- [Changelog](https://github.com/hasenbanck/lzma-rust2/blob/master/CHANGELOG.md)\n- [Commits](https://github.com/hasenbanck/lzma-rust2/compare/v0.26.1...v0.27.0)\n\nUpdates `quick-xml` from 0.42.0 to 0.43.0\n- [Release notes](https://github.com/tafia/quick-xml/releases)\n- [Changelog](https://github.com/tafia/quick-xml/blob/master/Changelog.md)\n- [Commits](https://github.com/tafia/quick-xml/compare/v0.42.0...v0.43.0)\n\n---\nupdated-dependencies:\n- dependency-name: actix-web-httpauth\n  dependency-version: 0.9.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n  dependency-group: rust-dependencies\n- dependency-name: actix-ws\n  dependency-version: 0.5.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n  dependency-group: rust-dependencies\n- dependency-name: lzma-rust2\n  dependency-version: 0.27.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n  dependency-group: rust-dependencies\n- dependency-name: quick-xml\n  dependency-version: 0.43.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n  dependency-group: rust-dependencies\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>",
+          "timestamp": "2026-12-24T13:15:59Z",
+          "tree_id": "749292c9ead70d83a6e8daef1ad77e5c4236a62f",
+          "url": "https://github.com/guacsec/trustify/commit/4a12342c81e3eb7f44358e0f05765e497bbdeba1"
+        },
+        "date": 1798123536756,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Ingest DS3",
+            "value": 8,
             "unit": "s"
           }
         ]
