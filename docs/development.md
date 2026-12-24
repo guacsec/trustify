@@ -15,6 +15,17 @@ Concurrent Postgres instances during testing can exhaust shared memory on macOS.
 Adjusting shared memory is not straightforward — use
 [this guide](https://unix.stackexchange.com/questions/689295/values-from-sysctl-a-dont-match-etc-sysctl-conf-even-after-restart).
 
+## Native SBOM testing
+
+Run the standalone Rust inventory and SBOM tests from the repository root:
+
+```sh
+cargo test --locked --manifest-path tools/sbom/Cargo.toml --target-dir target/native-sbom
+```
+
+For release-equivalent Linux x86-64 linker capture and guidance on reviewing
+attribution rules, see the [native SBOM tooling](../tools/sbom/README.md).
+
 ## PostgreSQL
 
 Unit tests and "PM mode" use an embedded Postgres instance installed automatically
