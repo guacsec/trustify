@@ -200,3 +200,31 @@ When changing document generation or measurement boundaries, bump
 `WORKLOAD_VERSION` and establish a new baseline. To measure an older revision,
 carry the identical benchmark onto that revision; do not compare different
 workload versions as an implementation speedup.
+
+## Peak memory during advisory extraction
+
+The benchmark uses a fresh embedded PostgreSQL instance for each run. Make
+`pg_dump` and `psql` available on PATH and leave `EXTERNAL_TEST_DB` unset. Seed a
+snapshot once so the baseline and candidate see the same generated IDs.
+
+```sh
+export CORRELATION_BENCH_SNAPSHOT=/tmp/advisory-fanout.sql
+export CORRELATION_BENCH_CONFIG='{"sboms":160,"packages":1000,"advisory_pairs":1,"targets_per_advisory":1000}'
+cargo test --release -p trustify-module-correlation \
+  --test performance -- seed_advisory_fanout --ignored --exact
+cargo test --release -p trustify-module-correlation --test performance --no-run
+```
+
+Build the unchanged baseline and the candidate with the same benchmark code.
+Run each test executable under `/usr/bin/time -v` on Linux or
+`/usr/bin/time -l` on macOS, with the same snapshot and workload configuration.
+
+1. Run the baseline with `--ignored --exact record_advisory_fanout_baseline --nocapture`.
+2. Set `CORRELATION_BENCH_EXPECTED_EVIDENCE_IDS` to the baseline's `evidence_ids` checksum.
+   Run the candidate with `--ignored --exact replay_advisory_fanout --nocapture`.
+
+Each run uses one worker and a 10,000-match batch target, checks the evidence
+count, and rolls back its writes so the next run sees the same data. The candidate
+also fails if the evidence IDs differ from the baseline. The reported extraction
+time starts after snapshot restoration. Compare process RSS with the same setup
+for both builds.

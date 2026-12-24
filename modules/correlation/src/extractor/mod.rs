@@ -6,6 +6,7 @@
 //! work against the trait. Adding a new identifier type means adding a module
 //! here and registering it in [`Extractors::default`].
 
+mod advisory_cursor;
 pub mod class;
 pub mod context;
 pub mod cpe;
@@ -24,6 +25,7 @@ use crate::{
     error::Error,
     model::{ConfidenceFactor, IdentifierRef, MatchedValue, combine},
 };
+use futures_util::stream::BoxStream;
 use sea_orm::DatabaseTransaction;
 use std::collections::BTreeMap;
 use trustify_entity::correlation_evidence::AssertionStatus;
@@ -138,6 +140,9 @@ pub struct NodeMatch {
     pub assertion: Assertion,
 }
 
+/// Complete groups of advisory matches in ascending order by SBOM and node ID.
+pub type AdvisoryMatches<'a> = BoxStream<'a, Result<Vec<NodeMatch>, Error>>;
+
 /// One identifier type the correlation engine can match on.
 ///
 /// Only [`Extractor::id`] and [`Extractor::sbom_identifiers`] are required.
@@ -207,11 +212,11 @@ pub trait Extractor: Send + Sync {
     }
 
     /// Find SBOM nodes matching the assertions of an advisory.
-    async fn match_advisory(
-        &self,
+    async fn match_advisory<'a>(
+        &'a self,
         _advisory_id: Uuid,
-        _tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
-        Ok(Vec::new())
+        _tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        Ok(Box::pin(futures_util::stream::empty()))
     }
 }

@@ -43,7 +43,7 @@ below. The executables do not read `OPENAI_API_KEY`, `OPENAI_API_BASE`, or
 | `IMPORTER_WORKING_DIR`                   | Where the importer downloads documents prior to ingesting them                      | `tempdir`                               |
 | `OIDC_ALLOW_HTTP` | Set to `true` to allow trusted plain-HTTP issuers in `trustd api`, including for authentication, Swagger UI, and Exploit Intelligence. For an HTTP issuer, signing keys must come from the same origin. Set to `false` to require HTTPS even in development mode. | `false` by default, `true` with `--devmode` or `--embedded-oidc` |
 | `TRUSTD_CORRELATION_WORKERS` | Concurrent background correlation tasks per API or worker process; `0` uses available CPU parallelism | `1` |
-| `TRUSTD_CORRELATION_MATCH_BATCH` | Target number of buffered SBOM matches per correlation task before writing evidence; must be > 0; a single node can exceed it | `100000` |
+| `TRUSTD_CORRELATION_MATCH_BATCH` | Target number of buffered matches per correlation task before writing advisory or SBOM evidence; must be > 0; a single node can exceed it | `100000` |
 | `TRUSTD_CORRELATION_WORK_MEM` | Transaction-local PostgreSQL `work_mem` for correlation tasks (e.g. `256MiB`); unset uses the database setting; not a total worker memory limit |  |
 | `TRUSTD_AWS_USE_IMDS` | Opt into the AWS default credential chain for IMDS-only credentials (e.g. EC2); only the exact value `true` enables this |  |
 | `TRUSTD_CHANGE_LOG_RETENTION`            | Retention of the change log entries, which notify clients and wake up workers (humantime)| `1d`                                    |

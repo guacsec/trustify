@@ -13,7 +13,10 @@
 //! advisory lists for the CPE. It is only used for a node if no listed assertion of the same
 //! advisory, vulnerability, and CPE matches it, and reported as `cpe_default` evidence.
 
-use super::{Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef, indexed};
+use super::{
+    AdvisoryMatches, Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef,
+    advisory_cursor::matching_nodes, indexed,
+};
 use crate::{
     error::Error,
     model::{
@@ -21,6 +24,7 @@ use crate::{
         MatchedValue,
     },
 };
+use futures_util::TryStreamExt;
 use sea_orm::{
     ActiveEnum, ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait,
     FromQueryResult, QueryFilter, Statement, TryIntoModel,
@@ -344,15 +348,30 @@ WHERE {MATCH_CONDITION}
     /// Both directions must produce the same matches (and so the same evidence IDs), which is why
     /// they share `MATCH_CONDITION`.
     #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn match_advisory(
-        &self,
+    async fn match_advisory<'a>(
+        &'a self,
         advisory_id: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
-        let rows = NodeRow::find_by_statement(Statement::from_sql_and_values(
-            DbBackend::Postgres,
-            format!(
-                r#"
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        let stated = AssertionRow::find_by_statement(trustify_common::db::sql(
+            &format!(
+                "SELECT {ASSERTION_COLUMNS} FROM advisory_vulnerability_cpe a \
+                 JOIN cpe ac ON ac.id = a.cpe_id WHERE a.advisory_id = $1"
+            ),
+            [advisory_id.into()],
+        ))
+        .all(tx)
+        .await?;
+        if stated.is_empty() {
+            return Ok(Box::pin(futures_util::stream::empty()));
+        }
+        let values = matched_values(&stated, tx).await?;
+        let rows = matching_nodes(
+            "advisory_cpe",
+            Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                format!(
+                    r#"
 SELECT DISTINCT r.sbom_id, r.node_id, {ASSERTION_COLUMNS}
 FROM advisory_vulnerability_cpe a
 JOIN cpe ac ON ac.id = a.cpe_id
@@ -361,28 +380,29 @@ JOIN sbom_node_cpe_ref r ON r.cpe_id = sc.id
 LEFT JOIN version_range vr ON vr.id = a.version_range_id
 WHERE a.advisory_id = $1 AND {MATCH_CONDITION}
 "#
+                ),
+                [advisory_id.into()],
             ),
-            [advisory_id.into()],
-        ))
-        .all(tx)
-        .instrument(info_span!("matching cpes"))
+            |row: &NodeRow| (row.sbom_id, &row.node_id),
+            tx,
+        )
         .await?;
-
-        let rows =
-            without_shadowed_defaults(rows, |r| ((r.sbom_id, r.node_id.clone()), &r.assertion));
-        let matched_values = matched_values(rows.iter().map(|r| &r.assertion), tx).await?;
-
-        rows.into_iter()
-            .map(|row| {
-                Ok(NodeMatch {
-                    node: NodeRef {
-                        sbom_id: row.sbom_id,
-                        node_id: row.node_id,
-                    },
-                    assertion: assertion(row.assertion, &matched_values)?,
+        Ok(Box::pin(rows.and_then(move |rows| {
+            let rows = without_shadowed_defaults(rows, |row| ((), &row.assertion));
+            let matches = rows
+                .into_iter()
+                .map(|row| {
+                    Ok(NodeMatch {
+                        node: NodeRef {
+                            sbom_id: row.sbom_id,
+                            node_id: row.node_id,
+                        },
+                        assertion: assertion(row.assertion, &values)?,
+                    })
                 })
-            })
-            .collect()
+                .collect();
+            futures_util::future::ready(matches)
+        })))
     }
 }
 

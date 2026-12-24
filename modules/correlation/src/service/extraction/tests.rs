@@ -1,5 +1,7 @@
 use super::*;
-use crate::extractor::{Extractor, NodeIdentifier, NodeMatch, worker::run_extraction_workers};
+use crate::extractor::{
+    AdvisoryMatches, Extractor, NodeIdentifier, worker::run_extraction_workers,
+};
 use std::num::NonZeroUsize;
 use test_context::test_context;
 use test_log::test;
@@ -170,11 +172,11 @@ impl Extractor for FailingExtractor {
         Ok(vec![])
     }
 
-    async fn match_advisory(
-        &self,
+    async fn match_advisory<'a>(
+        &'a self,
         _: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
         // This mutation must roll back with the failed extraction.
         tx.execute_unprepared("UPDATE correlation_extraction_state SET completed_revision = 99")
             .await?;
@@ -287,14 +289,14 @@ impl Extractor for PausedExtractor {
         Ok(vec![])
     }
 
-    async fn match_advisory(
-        &self,
+    async fn match_advisory<'a>(
+        &'a self,
         _: Uuid,
-        _: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
+        _: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
         self.0.wait().await;
         self.0.wait().await;
-        Ok(vec![])
+        Ok(Box::pin(futures_util::stream::empty()))
     }
 }
 
