@@ -43,6 +43,7 @@ pub async fn run_extraction_worker(
     let connection: &DatabaseConnection = &db;
     let extractors = Extractors::default()
         .with_match_batch(config.match_batch)
+        .with_advisory_config(config.advisory_match, config.advisory_write)
         .with_detail_connection(connection.clone());
     let mut cleaned: Option<Instant> = None;
     let mut rx = broadcaster.subscribe();

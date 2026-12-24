@@ -21,6 +21,9 @@ worker:
 | `--correlation-workers` | `TRUSTD_CORRELATION_WORKERS` | `1`; `0` selects available CPU parallelism |
 | `--correlation-match-batch` | `TRUSTD_CORRELATION_MATCH_BATCH` | `100000` |
 
+The [advisory matching and writing options](../docs/env-vars.md#concurrency-and-background-workers)
+are also available for dataset runs.
+
 Work memory applies per PostgreSQL sort or hash operation inside worker
 transactions, so each worker can use more than the configured amount. Increasing
 the worker count can increase total memory consumption. The match batch bounds

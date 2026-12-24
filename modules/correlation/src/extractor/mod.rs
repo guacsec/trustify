@@ -6,6 +6,7 @@
 //! work against the trait. Adding a new identifier type means adding a module
 //! here and registering it in [`Extractors::default`].
 
+mod advisory_cursor;
 pub mod class;
 pub mod context;
 pub mod cpe;
@@ -24,10 +25,45 @@ use crate::{
     error::Error,
     model::{ConfidenceFactor, IdentifierRef, MatchedValue, combine},
 };
-use sea_orm::DatabaseTransaction;
+use futures_util::stream::BoxStream;
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QuerySelect,
+    QueryTrait,
+    sea_query::{Expr, ExprTrait, SimpleExpr},
+};
 use std::collections::BTreeMap;
-use trustify_entity::correlation_evidence::AssertionStatus;
+use trustify_entity::{advisory, correlation_evidence::AssertionStatus};
 use uuid::Uuid;
+
+/// Keep the assertions of current advisories.
+///
+/// A deprecated advisory was superseded by a later revision. Its statements never take part in a
+/// verdict, so they aren't matched, and no evidence is stored for them. An advisory whose
+/// deprecation changes is queued, to add or remove its evidence.
+fn current_advisory<C: ColumnTrait>(advisory: C) -> SimpleExpr {
+    Expr::exists(
+        advisory::Entity::find()
+            .select_only()
+            .expr(Expr::val(1))
+            .filter(
+                Expr::col((advisory::Entity, advisory::Column::Id))
+                    .equals(advisory.as_column_ref()),
+            )
+            .filter(advisory::Column::Deprecated.eq(false))
+            .into_query(),
+    )
+}
+
+/// Whether an advisory exists, and isn't deprecated.
+async fn is_current(advisory: Uuid, connection: &impl ConnectionTrait) -> Result<bool, Error> {
+    Ok(advisory::Entity::find_by_id(advisory)
+        .select_only()
+        .column(advisory::Column::Deprecated)
+        .into_tuple::<bool>()
+        .one(connection)
+        .await?
+        == Some(false))
+}
 
 /// A node (component) inside an SBOM.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -138,6 +174,10 @@ pub struct NodeMatch {
     pub assertion: Assertion,
 }
 
+/// Groups of advisory matches in ascending order by SBOM and node ID.
+/// A node may span groups only when no evidence key needs to be merged across them.
+pub type AdvisoryMatches<'a> = BoxStream<'a, Result<Vec<NodeMatch>, Error>>;
+
 /// One identifier type the correlation engine can match on.
 ///
 /// Only [`Extractor::id`] and [`Extractor::sbom_identifiers`] are required.
@@ -207,11 +247,21 @@ pub trait Extractor: Send + Sync {
     }
 
     /// Find SBOM nodes matching the assertions of an advisory.
-    async fn match_advisory(
-        &self,
+    async fn match_advisory<'a>(
+        &'a self,
         _advisory_id: Uuid,
-        _tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
-        Ok(Vec::new())
+        _tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        Ok(Box::pin(futures_util::stream::empty()))
+    }
+
+    /// Find matches using the advisory worker's resource budgets.
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        _config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        self.match_advisory(advisory_id, tx).await
     }
 }

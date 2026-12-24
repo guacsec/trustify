@@ -128,7 +128,8 @@ async fn assert_current(
     Ok(())
 }
 
-/// Historical evidence is retained and becomes eligible again when its replacement is deleted.
+/// The evidence of a superseded advisory is removed, and extracted again when its replacement is
+/// deleted.
 #[test_context(TrustifyContext)]
 #[test_log::test(actix_web::test)]
 async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> anyhow::Result<()> {
@@ -171,7 +172,7 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
     publish(ctx).await?;
     assert_current(ctx, sbom, v2, VerdictStatus::Fixed).await?;
 
-    // SBOM-direction extraction may store historical facts, but cannot make them eligible.
+    // neither direction stores evidence of the superseded advisory
     let tx = ctx.db.begin().await?;
     Extractors::default().extract_for_sbom(sbom, &tx).await?;
     tx.commit().await?;
@@ -182,7 +183,7 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
             .filter(correlation_evidence::Column::AdvisoryId.eq(v1))
             .count(&ctx.db)
             .await?,
-        v1_evidence,
+        0,
     );
 
     let tx = ctx.db.begin().await?;
@@ -205,24 +206,32 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
         FreshnessStatus::Stale
     );
     tx.commit().await?;
-    // No extraction: restoring eligibility must reuse the older version's stored evidence.
+    // the older version is current again, and was queued to restore its evidence
+    extract(ctx).await?;
     publish(ctx).await?;
     assert_current(ctx, sbom, v1, VerdictStatus::Affected).await?;
+    assert_eq!(
+        correlation_evidence::Entity::find()
+            .filter(correlation_evidence::Column::AdvisoryId.eq(v1))
+            .count(&ctx.db)
+            .await?,
+        v1_evidence,
+    );
 
     // The latest semantics migration invalidates snapshots and gates incompatible workers.
     let migrations = Migrator::new(ctx.storage.clone(), Options::default()).migrations();
-    let context_sets = migrations
-        .iter()
-        .find(|m| m.name() == "m0002810_share_evidence_context_sets")
-        .unwrap();
-    let evidence_view = migrations
-        .iter()
-        .find(|m| m.name() == "m0002840_evidence_detail_context_set")
-        .unwrap();
+    // the last one replaces the tables the others change by views
+    let steps = [
+        "m0002810_share_evidence_context_sets",
+        "m0002840_evidence_detail_context_set",
+        "m0002980_correlation_node",
+    ]
+    .map(|name| migrations.iter().find(|m| m.name() == name).unwrap());
     let tx = ctx.db.begin().await?;
     let manager = SchemaManager::new(&tx);
-    evidence_view.down(&manager).await?;
-    context_sets.down(&manager).await?;
+    for step in steps.iter().rev() {
+        step.down(&manager).await?;
+    }
     tx.commit().await?;
     let db = ReadWrite::new(ctx.db.clone());
     assert!(!projection::run_step(&db, &WorkerConfig::default()).await?);
@@ -232,8 +241,9 @@ async fn deprecated_advisory_correlation_lifecycle(ctx: &TrustifyContext) -> any
         FreshnessStatus::Stale
     );
     let manager = SchemaManager::new(&tx);
-    context_sets.up(&manager).await?;
-    evidence_view.up(&manager).await?;
+    for step in steps {
+        step.up(&manager).await?;
+    }
     let revision = tx
         .query_one_raw(sql(
             "SELECT resolver_version FROM correlation_verdict_revision",

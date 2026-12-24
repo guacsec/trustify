@@ -11,11 +11,9 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub vulnerability_id: String,
     pub status: VerdictStatus,
-    #[sea_orm(column_type = "JsonBinary")]
-    pub snapshot: Json,
+    pub snapshot: Vec<u8>,
     pub remediation_count: i64,
-    /// SHA-256 of the snapshot's text, telling whether a computation changed it. Empty for
-    /// verdicts not computed since it was introduced.
+    /// SHA-256 of the uncompressed typed verdict JSON.
     pub snapshot_hash: Vec<u8>,
 }
 

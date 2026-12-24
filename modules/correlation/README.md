@@ -156,6 +156,8 @@ Migration `m0002610` installs snapshot tables and invalidation metadata. It back
 metadata; existing SBOMs start uncomputed and the worker processes them asynchronously. It does
 not resolve verdicts inside the migration. Deploy matching backend and UI versions together.
 
+See [published verdict storage](VERDICT_SNAPSHOTS.md) for the m0003010 upgrade, verdict rebuild and rollback.
+
 ### Query advisories by identifier
 
 ```shell
@@ -186,6 +188,13 @@ missed notifications, and change-log retention cannot discard work. Multiple API
 can process different events; failures roll back evidence and retry after 30 seconds
 without blocking other events. Notifications wake the worker, with a one-second polling
 fallback. Refresh jobs also get a turn during continuous ingestion.
+
+Only current advisories have evidence. Ingesting a later revision of an advisory deprecates
+the earlier ones, whose statements never take part in a verdict. Whenever the deprecation of
+an advisory changes, it is queued: the worker removes the evidence of a deprecated one, and
+extracts one which is current again because its later revision was deleted. Until then, that
+advisory is missing from the verdicts, as with any queued advisory. The removal is retried
+later while another transaction, e.g. an SBOM refresh, still writes evidence of the advisory.
 
 Zero ingestion lag means all committed ingestion work visible at `checked_at` has been
 handled. It does not mean matching settings are current or that external advisory feeds
@@ -255,6 +264,45 @@ backlog after upgrading. Downgrading removes the ingestion queue while preservin
 Migration `m0002620` stops queuing SBOMs for ingestion extraction and removes their queued
 events: their unchecked or outdated state already schedules a refresh job. Downgrading
 requeues never-extracted SBOMs.
+
+Migration `m0003000` queues advisories whose deprecation changes. It does not remove the evidence
+already stored for deprecated advisories: verdicts ignore it, and it goes away with the next
+refresh of each SBOM. Refreshing all SBOMs, by pausing and resuming processing, removes all of it.
+PostgreSQL reuses the space, but doesn't return it to the file system. After a downgrade, do the
+same: the previous version doesn't extract an advisory which becomes current again.
+
+### Compact node keys and upgrades
+
+Migration `m0002980` assigns a UUIDv7 to each distinct SBOM and node name in the
+derived data. Evidence, published verdicts and dirty groups share that key. The
+`correlation_evidence` and `correlation_verdict` views expose the original node names.
+Evidence IDs still derive from those names. For storage measurements include the
+`correlation_node` dictionary, `correlation_evidence_row`, `correlation_verdict_row`
+and their indexes. Deleting the SBOM removes its dictionary entries.
+
+Schedule a maintenance window for upgrade or downgrade. Stop ingestion and all
+server and worker replicas, take a backup, and check free space for rewriting both
+tables, their indexes, temporary sort files and WAL. Run the normal SeaORM migration
+once. It takes exclusive locks and preserves evidence, context links, published
+snapshots, queue entries and pending verdict revisions. Check the row counts and
+run `ANALYZE` on the rewritten tables before starting the matching server version.
+For rollback, stop replicas again and run the down migration before starting the old
+version. It restores textual node keys from the dictionary. No document reimport
+is required in either direction.
+
+Advisory workers register distinct node names in bounded batches. When workers use
+a separate connection for shared details, a failed extraction may leave unused
+dictionary entries for that SBOM. Retries reuse them. Evidence and pending verdict
+changes still roll back together.
+
+To replay a pre-upgrade database locally, set `CORRELATION_PROFILE_COMPACT_SAMPLE=1`
+along with `CORRELATION_PROFILE_DATABASE`, `CORRELATION_PROFILE_IDS` (comma-separated
+advisory UUIDs) and `CORRELATION_PROFILE_WORKERS`. Run
+`cargo test --release -p trustify-module-correlation --test advisory_replay -- --ignored --nocapture`.
+Each replay builds transaction-local copies of the selected evidence and node keys,
+times extraction, reports a digest over the logical rows, and rolls back. Leave the
+sample variable unset for migrated databases. Compare equivalent samples and use
+the committed performance tests separately to measure new writes and lock waits.
 
 `cargo xtask generate-dump` drains the advisory queue and SBOM refresh jobs after ingestion
 and before writing the database dump. The dump includes correlation evidence and completion metadata. If any

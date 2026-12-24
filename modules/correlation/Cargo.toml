@@ -22,10 +22,13 @@ opentelemetry = { workspace = true, features = ["metrics"] }
 sea-orm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
+zstd = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
 tracing = { workspace = true }
+tempfile = { workspace = true }
 utoipa = { workspace = true, features = ["actix_extras", "uuid", "time", "rc_schema"] }
 utoipa-actix-web = { workspace = true }
 uuid = { workspace = true }

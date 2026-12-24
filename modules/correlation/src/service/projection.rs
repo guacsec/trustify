@@ -14,6 +14,7 @@ use crate::{
         CurrentSbom, FreshnessStatus, ResolutionRequest, SbomVerdictCounts, SbomVerdictPage,
         VerdictFreshness, VerdictLag, VerdictStatus, VerdictSummary, WorkProgress,
     },
+    snapshot::{Decoder, Encoder},
 };
 use sea_orm::{
     ActiveEnum, ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, ExprTrait,
@@ -159,18 +160,22 @@ impl CorrelationService {
             .map(|row| row.member_node_id.clone())
             .collect::<Vec<_>>();
         let names = class::names(sbom_id, members, tx).await?;
-        let items = selected
-            .items
-            .into_iter()
-            .map(|row| {
-                let mut verdict: VerdictSummary =
-                    serde_json::from_value(row.snapshot).map_err(Error::MatchedValue)?;
-                if !request.include_explanation {
-                    verdict.resolution.explanation = None;
-                }
-                Ok(class::for_member(verdict, &row.member_node_id, &names))
-            })
-            .collect::<Result<_, Error>>()?;
+        let explain = request.include_explanation;
+        let items = on_worker(move || {
+            let mut decoder = Decoder::decoder()?;
+            selected
+                .items
+                .into_iter()
+                .map(|row| {
+                    let mut verdict = decoder.decode(&row.snapshot)?;
+                    if !explain {
+                        verdict.resolution.explanation = None;
+                    }
+                    Ok(class::for_member(verdict, &row.member_node_id, &names))
+                })
+                .collect::<Result<_, Error>>()
+        })
+        .await?;
         Ok(SbomVerdictPage {
             items,
             total,
@@ -236,7 +241,7 @@ const MEMBER: &str = "coalesce(correlation_node_class.node_id, correlation_verdi
 struct VerdictRow {
     node_id: String,
     member_node_id: String,
-    snapshot: serde_json::Value,
+    snapshot: Vec<u8>,
 }
 
 /// Read the published counts, stored with the verdicts by [`rebuild`]. A verdict counts once per
@@ -539,52 +544,51 @@ async fn write_verdicts(
         return Ok(());
     }
     // serializing thousands of snapshots is CPU-heavy, keep it off the async runtime
-    let (nodes, vulnerabilities, statuses, snapshots, remediation_counts) = on_worker(move || {
-        let mut nodes = Vec::with_capacity(verdicts.len());
-        let mut vulnerabilities = Vec::with_capacity(verdicts.len());
-        let mut statuses = Vec::with_capacity(verdicts.len());
-        let mut snapshots = Vec::with_capacity(verdicts.len());
-        let mut remediation_counts = Vec::with_capacity(verdicts.len());
-        for verdict in verdicts {
-            let distinct = verdict
-                .evidence
-                .iter()
-                .flat_map(|e| e.remediations.iter().map(move |r| (e.advisory_id, r)))
-                .collect::<HashSet<_>>();
-            remediation_counts.push(distinct.len() as i64);
-            snapshots.push(serde_json::to_value(&verdict).map_err(Error::MatchedValue)?);
-            statuses.push(StoredVerdictStatus::from(verdict.status).to_value());
-            nodes.push(verdict.component.node_id);
-            vulnerabilities.push(verdict.vulnerability.id);
-        }
-        Ok((
-            nodes,
-            vulnerabilities,
-            statuses,
-            snapshots,
-            remediation_counts,
-        ))
-    })
-    .await?;
+    let (nodes, vulnerabilities, statuses, snapshots, remediation_counts, hashes) =
+        on_worker(move || {
+            let mut nodes = Vec::with_capacity(verdicts.len());
+            let mut vulnerabilities = Vec::with_capacity(verdicts.len());
+            let mut statuses = Vec::with_capacity(verdicts.len());
+            let mut snapshots = Vec::with_capacity(verdicts.len());
+            let mut hashes = Vec::with_capacity(verdicts.len());
+            let mut encoder = Encoder::encoder()?;
+            let mut remediation_counts = Vec::with_capacity(verdicts.len());
+            for verdict in verdicts {
+                let distinct = verdict
+                    .evidence
+                    .iter()
+                    .flat_map(|e| e.remediations.iter().map(move |r| (e.advisory_id, r)))
+                    .collect::<HashSet<_>>();
+                remediation_counts.push(distinct.len() as i64);
+                let (frame, hash) = encoder.encode(&verdict)?;
+                snapshots.push(frame);
+                hashes.push(hash);
+                statuses.push(StoredVerdictStatus::from(verdict.status).to_value());
+                nodes.push(verdict.component.node_id);
+                vulnerabilities.push(verdict.vulnerability.id);
+            }
+            Ok((
+                nodes,
+                vulnerabilities,
+                statuses,
+                snapshots,
+                remediation_counts,
+                hashes,
+            ))
+        })
+        .await?;
 
     // Unchanged verdicts are left out before the insert: `ON CONFLICT DO UPDATE` locks every
     // conflicting row, even ones its condition doesn't update. Only this computation writes the
-    // SBOM's verdicts, as it holds the SBOM's claim. The hash is of the stored snapshot's text,
-    // which, unlike the serialized value, doesn't depend on the order of object keys.
+    // SBOM's verdicts, as it holds the SBOM's claim.
     tx.execute_raw(sql(
-        r#"INSERT INTO correlation_verdict (sbom_id, node_id, vulnerability_id, status, snapshot, remediation_count, snapshot_hash)
-SELECT $1::uuid, v.node_id, v.vulnerability_id, v.status, v.snapshot, v.remediation_count, v.snapshot_hash
-FROM (
-    SELECT node_id, vulnerability_id, status, snapshot, remediation_count,
-           sha256(convert_to(snapshot::text, 'UTF8')) AS snapshot_hash
-    FROM (
-        SELECT unnest($2::text[]) AS node_id, unnest($3::text[]) AS vulnerability_id,
-               unnest($4::text[])::verdict_status AS status, unnest($5::jsonb[]) AS snapshot,
-               unnest($6::bigint[]) AS remediation_count
-    ) AS input
-) v
-LEFT JOIN correlation_verdict c ON c.sbom_id = $1 AND c.node_id = v.node_id AND c.vulnerability_id = v.vulnerability_id
-WHERE c.sbom_id IS NULL OR (c.snapshot_hash, c.status, c.remediation_count) <> (v.snapshot_hash, v.status, v.remediation_count)
+        r#"INSERT INTO correlation_verdict_row (sbom_id, node_id, vulnerability_id, status, snapshot, remediation_count, snapshot_hash)
+SELECT $1::uuid, n.id, v.vulnerability_id, v.status::verdict_status, v.frame, v.remediation_count, v.snapshot_hash
+FROM unnest($2::text[], $3::text[], $4::text[], $5::bytea[], $6::bigint[], $7::bytea[])
+    AS v(node_id, vulnerability_id, status, frame, remediation_count, snapshot_hash)
+LEFT JOIN correlation_node n ON n.sbom_id = $1 AND n.node_id = v.node_id
+LEFT JOIN correlation_verdict_row c ON c.sbom_id = $1 AND c.node_id = n.id AND c.vulnerability_id = v.vulnerability_id
+WHERE c.sbom_id IS NULL OR (c.snapshot_hash, c.status, c.remediation_count) <> (v.snapshot_hash, v.status::verdict_status, v.remediation_count)
 ON CONFLICT (sbom_id, node_id, vulnerability_id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot, remediation_count = excluded.remediation_count, snapshot_hash = excluded.snapshot_hash"#,
         vec![
             id.into(),
@@ -593,6 +597,7 @@ ON CONFLICT (sbom_id, node_id, vulnerability_id) DO UPDATE SET status = excluded
             statuses.into(),
             snapshots.into(),
             remediation_counts.into(),
+            hashes.into(),
         ],
     ))
     .await?;
@@ -609,10 +614,10 @@ async fn prune_obsolete_verdicts(
     reads
         .execute_raw(sql(
             "DECLARE obsolete_verdicts NO SCROLL CURSOR FOR \
-         SELECT v.node_id, v.vulnerability_id FROM correlation_verdict v \
+         SELECT n.node_id, v.vulnerability_id FROM correlation_verdict_row v JOIN correlation_node n ON n.id=v.node_id \
          WHERE v.sbom_id=$1 AND NOT EXISTS (\
-             SELECT 1 FROM correlation_evidence e JOIN advisory a ON a.id=e.advisory_id \
-             WHERE e.sbom_id=v.sbom_id AND e.node_id=v.node_id COLLATE \"default\" \
+             SELECT 1 FROM correlation_evidence_row e JOIN advisory a ON a.id=e.advisory_id \
+             WHERE e.sbom_id=v.sbom_id AND e.node_id=v.node_id \
                AND e.vulnerability_id=v.vulnerability_id COLLATE \"default\" AND a.deprecated IS NOT TRUE\
          )",
             [id.into()],
@@ -658,8 +663,8 @@ async fn rebuild(
         && inputs.full_input_revision <= inputs.completed_input_revision
     {
         dirty = EvidenceGroup::find_by_statement(sql(
-            "SELECT node_id, vulnerability_id FROM correlation_verdict_dirty_group \
-             WHERE sbom_id=$1 AND input_revision>$2 AND input_revision<=$3 ORDER BY node_id, vulnerability_id",
+            "SELECT n.node_id, g.vulnerability_id FROM correlation_verdict_dirty_group g JOIN correlation_node n ON n.id=g.node_id \
+             WHERE g.sbom_id=$1 AND input_revision>$2 AND input_revision<=$3 ORDER BY n.node_id, g.vulnerability_id",
             [id.into(), inputs.completed_input_revision.into(), inputs.input_revision.into()],
         )).all(reads).instrument(info_span!("loading dirty verdict groups")).await?;
     }

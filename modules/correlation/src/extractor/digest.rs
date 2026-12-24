@@ -1,14 +1,18 @@
 //! Correlation by digest: `sbom_node_checksum` ↔ `advisory_vulnerability_hash`.
 
-use super::{Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef, indexed};
+use super::{
+    AdvisoryMatches, Assertion, ComponentMatch, Extractor, NodeIdentifier, NodeMatch, NodeRef,
+    advisory_cursor::matching_nodes, current_advisory, indexed,
+};
 use crate::{
     error::Error,
     model::{ConfidenceFactor, ConfidenceReason, IdentifierKind, IdentifierRef, MatchedValue},
 };
+use futures_util::TryStreamExt;
 use sea_orm::{ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter};
 use std::collections::HashMap;
 use tracing::{Instrument, info_span, instrument};
-use trustify_common::hashing::normalize_algorithm;
+use trustify_common::{db::sql, hashing::normalize_algorithm};
 use trustify_entity::{advisory_vulnerability_hash, query::ForNodes, sbom_node_checksum};
 use uuid::Uuid;
 
@@ -139,72 +143,85 @@ impl Extractor for DigestExtractor {
         Ok(result)
     }
 
-    /// Look up SBOM checksums by the digests of an advisory.
-    ///
-    /// Loads the advisory's hashes, then all `sbom_node_checksum` rows having one of their values,
-    /// in chunks. A checksum matches when its normalized algorithm equals the hash's algorithm.
-    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
-    async fn match_advisory(
-        &self,
+    /// Look up SBOM checksums by value, then compare normalized algorithms.
+    async fn match_advisory<'a>(
+        &'a self,
         advisory_id: Uuid,
-        tx: &DatabaseTransaction,
-    ) -> Result<Vec<NodeMatch>, Error> {
-        let advisory_hashes = advisory_vulnerability_hash::Entity::find()
+        tx: &'a DatabaseTransaction,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        self.match_advisory_configured(advisory_id, tx, Default::default())
+            .await
+    }
+
+    #[instrument(skip(self, tx), err(level = tracing::Level::INFO))]
+    async fn match_advisory_configured<'a>(
+        &'a self,
+        advisory_id: Uuid,
+        tx: &'a DatabaseTransaction,
+        config: crate::service::tuning::AdvisoryMatchConfig,
+    ) -> Result<AdvisoryMatches<'a>, Error> {
+        let hashes = advisory_vulnerability_hash::Entity::find()
             .filter(advisory_vulnerability_hash::Column::AdvisoryId.eq(advisory_id))
             .all(tx)
-            .instrument(info_span!("loading advisory hashes"))
             .await?;
-
-        if advisory_hashes.is_empty() {
-            return Ok(Vec::new());
+        if hashes.is_empty() {
+            return Ok(Box::pin(futures_util::stream::empty()));
         }
-
-        let mut value_map = HashMap::<&str, Vec<&advisory_vulnerability_hash::Model>>::new();
-        for ah in &advisory_hashes {
-            value_map.entry(ah.value.as_str()).or_default().push(ah);
+        let mut value_map = HashMap::<_, Vec<_>>::new();
+        for hash in hashes {
+            value_map.entry(hash.value.clone()).or_default().push(hash);
         }
-
-        let values = value_map.keys().copied().collect::<Vec<_>>();
-        let checksums = load_checksums_by_values(&values, tx).await?;
-
-        let mut result = Vec::new();
-        for cs in checksums {
-            let Some(entries) = value_map.get(cs.value.as_str()) else {
-                continue;
-            };
-            let algorithm = normalize_algorithm(&cs.r#type);
-            for ah in entries {
-                if algorithm == ah.algorithm {
-                    result.push(NodeMatch {
-                        node: NodeRef {
-                            sbom_id: cs.sbom_id,
-                            node_id: cs.node_id.clone(),
-                        },
-                        assertion: Assertion {
-                            source_assertions: [super::SourceAssertionRef::Digest(ah.id)].into(),
-                            extractor: ID,
-                            advisory_id,
-                            vulnerability_id: ah.vulnerability_id.clone(),
-                            status: ah.status,
-                            confidence: CONFIDENCE,
-                            factors: vec![ConfidenceFactor::new(
-                                ConfidenceReason::Digest,
-                                CONFIDENCE,
-                            )],
-                            matched_value: MatchedValue::new(format_digest(
-                                &ah.algorithm,
-                                &ah.value,
-                            )),
-                            context_id: ah.assertion_context_id,
-                            requires_context: false,
-                            version_range_id: None,
-                        },
-                    });
+        let rows = matching_nodes(
+            "advisory_digest",
+            sql(
+                "SELECT c.* FROM sbom_node_checksum c WHERE c.value = ANY($1::text[])",
+                [value_map.keys().cloned().collect::<Vec<_>>().into()],
+            ),
+            |row: &sbom_node_checksum::Model| (row.sbom_id, &row.node_id),
+            tx,
+            config.fetch_rows,
+        )
+        .await?;
+        Ok(Box::pin(rows.map_ok(move |checksums| {
+            let mut result = Vec::new();
+            for cs in checksums {
+                let Some(entries) = value_map.get(&cs.value) else {
+                    continue;
+                };
+                let algorithm = normalize_algorithm(&cs.r#type);
+                for ah in entries {
+                    if algorithm == ah.algorithm {
+                        result.push(NodeMatch {
+                            node: NodeRef {
+                                sbom_id: cs.sbom_id,
+                                node_id: cs.node_id.clone(),
+                            },
+                            assertion: Assertion {
+                                source_assertions: [super::SourceAssertionRef::Digest(ah.id)]
+                                    .into(),
+                                extractor: ID,
+                                advisory_id,
+                                vulnerability_id: ah.vulnerability_id.clone(),
+                                status: ah.status,
+                                confidence: CONFIDENCE,
+                                factors: vec![ConfidenceFactor::new(
+                                    ConfidenceReason::Digest,
+                                    CONFIDENCE,
+                                )],
+                                matched_value: MatchedValue::new(format_digest(
+                                    &ah.algorithm,
+                                    &ah.value,
+                                )),
+                                context_id: ah.assertion_context_id,
+                                requires_context: false,
+                                version_range_id: None,
+                            },
+                        });
+                    }
                 }
             }
-        }
-
-        Ok(result)
+            result
+        })))
     }
 }
 
@@ -217,25 +234,11 @@ async fn load_advisory_hashes_by_values(
     for chunk in values.chunks(5000) {
         let rows = advisory_vulnerability_hash::Entity::find()
             .filter(advisory_vulnerability_hash::Column::Value.is_in(chunk.iter().copied()))
+            .filter(current_advisory(
+                advisory_vulnerability_hash::Column::AdvisoryId,
+            ))
             .all(connection)
             .instrument(info_span!("loading advisory hashes by value"))
-            .await?;
-        results.extend(rows);
-    }
-    Ok(results)
-}
-
-/// Load sbom_node_checksum rows matching any of the given hash values.
-async fn load_checksums_by_values(
-    values: &[&str],
-    connection: &impl ConnectionTrait,
-) -> Result<Vec<sbom_node_checksum::Model>, Error> {
-    let mut results = Vec::new();
-    for chunk in values.chunks(5000) {
-        let rows = sbom_node_checksum::Entity::find()
-            .filter(sbom_node_checksum::Column::Value.is_in(chunk.iter().copied()))
-            .all(connection)
-            .instrument(info_span!("loading checksums by value"))
             .await?;
         results.extend(rows);
     }
