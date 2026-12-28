@@ -44,7 +44,6 @@ sea-query = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 cyclonedx-rs = { workspace = true }
 serde_json = { workspace = true }
-temp-env = { workspace = true }
 spdx-expression = { workspace = true }
 spdx-rs = { workspace = true }
 sqlx = { workspace = true }
@@ -63,7 +62,6 @@ walker-common = { workspace = true, features = ["bzip2", "lzma", "flate2"] }
 rand = { workspace = true }
 rstest = { workspace = true }
 serde_json = { workspace = true }
-temp-env = { workspace = true }
 test-log = { workspace = true, features = ["log", "trace"] }
 time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["full"] }
